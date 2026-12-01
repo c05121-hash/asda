@@ -419,6 +419,7 @@ function shotCamera(input: PromptInput): Cam {
     case "profile":
       return profileCam(input.profileType ?? p.profilePic, input);
     case "selfie":
+      if (input.cards.composition?.postCrop) return cropSourceCam(input, expr);
       if (input.cards.composition?.framing) return closeFramingCam(input, expr, hide);
       return {
         type: "Front-camera selfie the character took themselves.",
@@ -459,6 +460,7 @@ function shotCamera(input: PromptInput): Cam {
         pose: `Casual night look${wear.hat || wear.mask ? ` (${[wear.hat && "cap on", wear.mask && "face mask on"].filter(Boolean).join(", ")})` : ""}. ${hide} Expression: ${expr}.`,
       };
     case "daily":
+      if (input.cards.composition?.postCrop) return cropSourceCam(input, expr);
       if (input.cards.composition?.framing) return closeFramingCam(input, expr, hide);
       if (input.cards.composition?.selfie)
         return {
@@ -488,6 +490,18 @@ function closeFramingCam(input: PromptInput, expr: string, hide: string): Cam {
     type: "Front-camera selfie the character took themselves, framed exactly as the COMPOSITION REFERENCE says.",
     camera: `The COMPOSITION REFERENCE decides the distance and the crop and overrides a normal arm's-length head-and-shoulders selfie: the phone is held very close (about 15–25 cm), the frame cuts through the face where the reference says (parts of the face may be cut off by the frame edges), tilted and off-axis; smartphone front-camera wide lens with slight close-range distortion, real ambient light. ${input.scene ? `Place: ${input.scene}.` : ""}`,
     pose: `Playful, candid expression (${expr}). One hand holds the phone (not visible); no other hands needed. ${hide}`,
+  };
+}
+
+/**
+ * 나중에 잘라 낼 원본 셀카 (postCrop 카드). 얼굴 전체가 화면 안에 크게, 눈·입술이 선명하게 나와야
+ * 얼굴 위치를 찾아 기울이고 잘라 낼 수 있다
+ */
+function cropSourceCam(input: PromptInput, expr: string): Cam {
+  return {
+    type: "Close front-camera selfie the character took themselves.",
+    camera: `Front camera held close (about 25–35 cm), at or slightly above eye level, the head tilted a little; the whole face from the hairline to the chin is inside the frame and fills most of it, with some hair, the neck and a bit of the shoulders around it; both eyes and the lips in sharp focus with real lash and skin detail; smartphone front-camera wide lens with slight close-range distortion, real ambient light. ${input.scene ? `Place: ${input.scene}.` : ""}`,
+    pose: `Playful, candid expression (${expr}), looking into the lens. One hand holds the phone (not visible); no hands, hair strands or objects in front of the eyes or the lips. No skin smoothing, no studio light.`,
   };
 }
 
@@ -577,7 +591,7 @@ export function buildPhotoPrompt(input: PromptInput): { text: string; aspect: st
     `LOCATION AND CONTEXT: ${input.scene ? `${input.scene} (this is where she is now)` : sit.activityEn}. Weather: ${sit.weatherEn}. Time: ${sit.timeEn}. ${sit.indoor ? "Indoors." : "Outdoors in the cold."} Background people, if any, wear their own different ordinary clothes — never the character's cap, jacket, bag or other outfit items.`,
     `PHOTO TYPE: ${cam.type}${storyNote}`,
     `CAMERA AND COMPOSITION: ${cam.camera} ${cam.pose} Photography habits: ${look.photography.phone}; ${look.photography.tidiness === "messy" ? "background a little messy" : look.photography.tidiness === "tidy" ? "background fairly tidy" : "ordinary lived-in background"}.`,
-    input.cards.composition ? `COMPOSITION REFERENCE (text only): ${input.cards.composition.text}` : "",
+    input.cards.composition ? `COMPOSITION REFERENCE (text only): ${input.cards.composition.sourceText ?? input.cards.composition.text}` : "",
     input.cards.style ? `STYLE REFERENCE (text only): ${input.cards.style.text}` : "",
     `VISUAL STYLE: ${visualStyle(look)}`,
     `REFERENCE INSTRUCTIONS: ${refInstructions(input.refs, look)}`,

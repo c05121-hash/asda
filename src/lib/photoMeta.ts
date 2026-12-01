@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { QaResult, ShotKind } from "./lookTypes";
+import type { PostCropInfo } from "./postCrop";
 
 // 생성한 사진마다 메타데이터(프롬프트, 참고 이미지, 모델, 시간, 품질 검사)를 남긴다.
 // .data/photo-meta/<id>.json + 목록 index.jsonl. 개발자 패널과 재사용(같은 옷·같은 종류) 판단에 쓴다.
@@ -32,6 +33,11 @@ export type PhotoMeta = {
   exposure?: { level: "modest" | "normal" | "bold"; used: "covered" | "everyday" | "fitted" | "revealing"; refusedFrom?: string };
   /** DM 말풍선에 붙이면 좋은 말 (예: 쌩얼 주의) */
   captionHint?: string;
+  /**
+   * 생성한 뒤에 기울이고 잘라 낸 사진 (예: 눈 클로즈업). url은 자른 사진, sourceUrl은 품질 검사를 한 원본.
+   * qa·attempts는 원본 기준이다
+   */
+  postCrop?: PostCropInfo & { sourceUrl?: string };
   model: string;
   createdAt: string;
   ms: number;
