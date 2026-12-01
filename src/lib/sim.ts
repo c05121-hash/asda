@@ -1,9 +1,13 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { generateAvatar, saveAvatar } from "./avatar";
 import { genderOf, idealOf, statsOf, type Character } from "./characters";
 import { computeCompat, overall, playerStats, START_MONEY, statsNear, type Compat, type Gender, type Stats } from "./compat";
 import { generateHeroineSetup } from "./encounter";
+import { startIdentityJob } from "./identity";
+import { normalizeLook } from "./lookGen";
+import { basicsOf, saveLook } from "./lookStore";
+import type { Look } from "./lookTypes";
+import { generateDraftProfile } from "./photoPipeline";
 import { getGemini, getModel } from "./gemini";
 import { clampAffinity, describeProfile, loadPlayer, updatePlayer, type Notice, type PlayerState } from "./player";
 import { createCharacter, listCharactersBy, listPublicCharacters } from "./store";
@@ -247,14 +251,22 @@ export async function spawnAdmirer(playerId: string, base: Stats) {
   const stats = statsNear(base, seed, 10);
   const style = Math.random() < 0.5 ? "realistic" : "anime";
   let imageUrl: string | null = null;
+  let look: Look | null = null;
   try {
-    imageUrl = await saveAvatar(await generateAvatar({ ...setup, gender, looks: stats.looks }, style));
-  } catch {}
+    // 새 이미지 파이프라인: 외형 → 기준 정면 → 프로필 사진
+    const r = await generateDraftProfile({ ...setup, gender, imageStyle: style, looks: stats.looks, wealth: stats.wealth }, null, seed);
+    imageUrl = r.url;
+    look = r.look;
+  } catch (err) {
+    console.error("선디엠 인물 프로필 생성 실패", err instanceof Error ? err.message : err);
+  }
   const c = await createCharacter(
     { ...setup, gender, visibility: "private", isAdult: false, imageUrl, imageStyle: style },
     playerId,
     { stats, origin: "crowd" },
   );
+  if (look) await saveLook(c, normalizeLook(look, basicsOf(c)).look);
+  startIdentityJob(c);
   await updatePlayer(playerId, (st) => {
     st.follows[c.id] = { status: "request_in", since: Date.now() };
     st.affinity[c.id] = 35;

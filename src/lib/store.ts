@@ -38,6 +38,11 @@ export async function listPublicCharacters(): Promise<Character[]> {
   return [...mine, ...builtinCharacters];
 }
 
+/** 개발자 마이그레이션용: 모든 캐릭터 (기본 + 사용자, 비공개 포함) */
+export async function listAllCharacters(): Promise<Character[]> {
+  return [...builtinCharacters, ...(await readUserCharacters())];
+}
+
 export async function listCharactersBy(creatorId: string): Promise<Character[]> {
   return (await readUserCharacters())
     .filter((c) => c.creatorId === creatorId && c.origin !== "crowd")

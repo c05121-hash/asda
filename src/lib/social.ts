@@ -3,9 +3,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Type } from "@google/genai";
-import { generatePhoto, saveAvatar, type PhotoKind } from "./avatar";
+import { saveAvatar, savePublicImage } from "./avatar";
 import { builtinCharacters, type Character } from "./characters";
 import { getGemini, getModel } from "./gemini";
+import { ensureIdentity } from "./identity";
+import { getLook } from "./lookStore";
+import { DM_PHOTO_KINDS, SHOT_LABEL, type DmPhotoKind, type Look } from "./lookTypes";
+import { SLOTS, situationAt, type Slot } from "./outfit";
+import { takePhoto } from "./photoPipeline";
 
 const DATA = process.env.DATA_DIR || path.join(process.cwd(), ".data");
 
@@ -25,7 +30,7 @@ async function writeJson(file: string, data: unknown) {
 
 /* ───────── 피드 · 스토리 하이라이트 ───────── */
 
-export type Post = { id: string; image: string; caption: string; kind: PhotoKind; date: string };
+export type Post = { id: string; image: string; caption: string; kind: DmPhotoKind | "story"; date: string };
 export type Highlight = { id: string; title: string; image: string; caption: string };
 export type Feed = { posts: Post[]; highlights: Highlight[] };
 
@@ -39,41 +44,42 @@ export function getFeed(c: Character): Promise<Feed> {
   return readJson(feedFile(c), { posts: [], highlights: [] });
 }
 
+const MODES = ["out", "work", "workout", "home"] as const;
+const postItem = {
+  type: Type.OBJECT,
+  properties: {
+    caption: { type: Type.STRING, description: "인스타 감성 한국어 캡션 1~2문장 (해시태그 0~2개)" },
+    kind: { type: Type.STRING, enum: [...DM_PHOTO_KINDS] },
+    scene: { type: Type.STRING, description: "English: place, action, pose only (the outfit is decided by the server)" },
+    daysAgo: { type: Type.INTEGER },
+    slot: { type: Type.STRING, enum: [...SLOTS] },
+    mode: { type: Type.STRING, enum: [...MODES], description: "out=외출복, work=근무복, workout=운동복, home=집옷" },
+  },
+  required: ["caption", "kind", "scene", "daysAgo", "slot", "mode"],
+};
 const feedPlanSchema = {
   type: Type.OBJECT,
   properties: {
-    posts: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          caption: { type: Type.STRING, description: "인스타 감성 한국어 캡션 1~2문장 (해시태그 0~2개)" },
-          kind: { type: Type.STRING, enum: ["selfie", "ootd_top", "ootd_full", "daily"] },
-          scene: { type: Type.STRING, description: "English photo scene: outfit, place, time, pose" },
-          daysAgo: { type: Type.INTEGER },
-        },
-        required: ["caption", "kind", "scene", "daysAgo"],
-      },
-    },
+    posts: { type: Type.ARRAY, items: postItem },
     highlights: {
       type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          title: { type: Type.STRING, description: "하이라이트 이름 (6자 이내)" },
-          caption: { type: Type.STRING },
-          kind: { type: Type.STRING, enum: ["selfie", "ootd_top", "ootd_full", "daily"] },
-          scene: { type: Type.STRING },
-        },
-        required: ["title", "caption", "kind", "scene"],
-      },
+      items: { ...postItem, properties: { ...postItem.properties, title: { type: Type.STRING, description: "하이라이트 이름 (6자 이내)" } }, required: [...postItem.required, "title"] },
     },
   },
   required: ["posts", "highlights"],
 };
 
-/** 캐릭터의 취미·직업에 맞는 피드 게시물과 하이라이트를 만든다 (이미지 생성 포함) */
+/** 피드 계획에 넣는 촬영 습관 요약 */
+function habitsKo(look: Look) {
+  const p = look.photography;
+  return `거울 셀카 ${p.mirrorSelfie}/100, 항공샷 OOTD ${p.topDown}/100, 전신 ${p.fullBody}/100, 얼굴 노출 ${p.faceExposure}, 자주 찍는 것: ${p.subjects.join(", ") || "일상"}, 패션: ${look.fashion.primary}·${look.fashion.secondary}`;
+}
+
+/** 캐릭터의 취미·직업·촬영 습관에 맞는 피드 게시물과 하이라이트를 만든다 (이미지 생성 포함) */
 export async function generateFeed(c: Character, opts = { posts: 4, highlights: 2 }): Promise<Feed> {
+  // 기준 이미지가 없으면 먼저 만든다 (피드 얼굴이 프로필·DM과 같도록)
+  const look = await ensureIdentity(c).catch(() => getLook(c));
+  const now = await situationAt(c, { look });
   const res = await getGemini().models.generateContent({
     model: getModel(),
     contents: `SNS 계정을 가진 인물의 피드를 만드세요. 게시물 ${opts.posts}개, 스토리 하이라이트 ${opts.highlights}개.
@@ -81,49 +87,43 @@ export async function generateFeed(c: Character, opts = { posts: 4, highlights: 
 소개: ${c.description}
 성격: ${c.personality}
 취미: ${c.hobbies?.join(", ") ?? ""}
-게시물은 셀카, 항공샷 OOTD, 전신 OOTD, 일상 사진을 고루 섞고, 직업과 취미가 드러나게. 하이라이트는 여행, 취미, 일상처럼 주제별로.
-모두 옷을 입은 일상 사진. 등장인물은 성인.`,
+촬영 습관: ${habitsKo(look)}
+지금은 ${now.date} (서울, 겨울). 게시물은 최근 1~20일 사이(daysAgo), 하이라이트는 지난 몇 달 사이의 순간.
+사진 종류(kind)는 selfie·mirror·ootd_top·ootd_full·night·daily·friend 중에서 촬영 습관에 맞게 고루 섞고, 직업과 취미가 드러나게 (얼굴을 잘 안 보여 주는 사람은 daily·ootd_top 위주).
+각 사진의 시간대(slot)와 옷 상황(mode)을 장면에 맞게 정하세요 (예: 헬스장 운동 = workout, 집 = home).
+scene은 영어로 장소·행동·포즈만. 하이라이트는 여행, 취미, 일상처럼 주제별로.
+모두 옷을 입은 평범한 일상 사진. 등장인물은 성인. 광고·화보 같은 장면은 피하세요.`,
     config: { responseMimeType: "application/json", responseSchema: feedPlanSchema, temperature: 1 },
   });
   const plan = JSON.parse(res.text ?? "{}");
-  const today = Date.now();
+  const today = Date.parse(`${now.date}T12:00:00Z`);
   // 기본 캐릭터 이미지는 레포에 넣을 수 있게 public/에 저장
   const save =
-    c.creatorId === "system"
-      ? async (buf: Buffer) => {
-          const name = `${randomUUID().slice(0, 8)}.webp`;
-          const dir = path.join(process.cwd(), "public", "characters", c.id);
-          await mkdir(dir, { recursive: true });
-          await writeFile(path.join(dir, name), buf);
-          return `/characters/${c.id}/${name}`;
-        }
-      : saveAvatar;
-  const posts: Post[] = [];
+    c.creatorId === "system" ? (buf: Buffer) => savePublicImage(`characters/${c.id}/${randomUUID().slice(0, 8)}.webp`, buf) : saveAvatar;
+  type Planned = { caption: string; kind: DmPhotoKind; scene: string; daysAgo: number; slot: Slot; mode: (typeof MODES)[number]; title?: string };
   // 이미지 하나가 실패해도 나머지는 살린다
-  const tryPhoto = async (kind: PhotoKind, scene: string) => {
+  const tryPhoto = async (p: Planned) => {
     try {
-      return await save(await generatePhoto(c, kind, scene));
+      const kind = (DM_PHOTO_KINDS as readonly string[]).includes(p.kind) ? p.kind : "daily";
+      const date = new Date(today - Math.max(1, Math.round(p.daysAgo || 1)) * 86_400_000).toISOString().slice(0, 10);
+      const { url } = await takePhoto(c, { kind, scene: String(p.scene ?? "").slice(0, 400), purpose: "feed", date, slot: SLOTS.includes(p.slot) ? p.slot : "afternoon", mode: MODES.includes(p.mode) ? p.mode : undefined, save });
+      return { url, date, kind };
     } catch (err) {
       console.error("피드 이미지 실패", c.id, err instanceof Error ? err.message : err);
       return null;
     }
   };
-  for (const p of (plan.posts ?? []).slice(0, opts.posts)) {
-    const url = await tryPhoto(p.kind, p.scene);
-    if (!url) continue;
-    posts.push({
-      id: randomUUID().slice(0, 8),
-      image: url,
-      caption: p.caption,
-      kind: p.kind,
-      date: new Date(today - Math.max(1, p.daysAgo) * 86_400_000).toISOString().slice(0, 10),
-    });
+  const posts: Post[] = [];
+  for (const p of ((plan.posts ?? []) as Planned[]).slice(0, opts.posts)) {
+    const r = await tryPhoto(p);
+    if (!r) continue;
+    posts.push({ id: randomUUID().slice(0, 8), image: r.url, caption: p.caption, kind: r.kind, date: r.date });
   }
   const highlights: Highlight[] = [];
-  for (const h of (plan.highlights ?? []).slice(0, opts.highlights)) {
-    const url = await tryPhoto(h.kind, h.scene);
-    if (!url) continue;
-    highlights.push({ id: randomUUID().slice(0, 8), title: h.title, image: url, caption: h.caption });
+  for (const h of ((plan.highlights ?? []) as Planned[]).slice(0, opts.highlights)) {
+    const r = await tryPhoto({ ...h, daysAgo: Math.max(21, h.daysAgo || 30) });
+    if (!r) continue;
+    highlights.push({ id: randomUUID().slice(0, 8), title: String(h.title ?? SHOT_LABEL[r.kind]).slice(0, 8), image: r.url, caption: h.caption });
   }
   posts.sort((a, b) => b.date.localeCompare(a.date));
   const feed = { posts, highlights };
@@ -189,10 +189,9 @@ const storyPlanSchema = {
   properties: {
     situation: { type: Type.STRING, description: "오늘 있었던 일 한두 문장 (한국어)" },
     caption: { type: Type.STRING, description: "스토리에 붙이는 짧은 글 (한국어, 20자 내외)" },
-    kind: { type: Type.STRING, enum: ["selfie", "ootd_top", "ootd_full", "daily"] },
-    scene: { type: Type.STRING, description: "English photo scene" },
+    scene: { type: Type.STRING, description: "English photo scene: place, action, pose (the outfit is decided by the server)" },
   },
-  required: ["situation", "caption", "kind", "scene"],
+  required: ["situation", "caption", "scene"],
 };
 
 const generating = new Set<string>();
@@ -207,15 +206,18 @@ export function ensureDailyStories(date: string, characters: Character[] = built
       for (const c of characters) {
         const cond = conditionFor(date, c.id);
         if (!cond || existing.some((s) => s.characterId === c.id && s.condition !== "chat")) continue;
+        // 지금 시간대에 실제로 하고 있는 일·오늘 입은 옷과 맞는 스토리
+        const now = await situationAt(c, { date });
         const res = await getGemini().models.generateContent({
           model: getModel(),
           contents: `${c.name}(${c.age ?? ""}세, ${c.job ?? ""}, 취미: ${c.hobbies?.join(", ") ?? ""})의 오늘 SNS 스토리를 만드세요.
 오늘 일어난 일의 종류: ${CONDITION_LABEL[cond]} (${cond}). 성격: ${c.personality}
+지금 하는 일: ${now.activity.ko} (${now.activity.place}). 사진은 지금 이 순간에 맞게.
 "incident"라면 소소하지만 신경 쓰이는 일(감기, 넘어짐, 일이 꼬임, 좋은 소식 등)로. 현실적인 한국 일상. 옷을 입은 일상 사진.`,
           config: { responseMimeType: "application/json", responseSchema: storyPlanSchema, temperature: 1 },
         });
         const plan = JSON.parse(res.text ?? "{}");
-        const image = await saveAvatar(await generatePhoto(c, plan.kind, plan.scene));
+        const { url: image } = await takePhoto(c, { kind: "story", scene: String(plan.scene ?? "").slice(0, 400), purpose: "story", date });
         await addStory({ characterId: c.id, date, condition: cond, situation: plan.situation, caption: plan.caption, image });
       }
     } catch (err) {
