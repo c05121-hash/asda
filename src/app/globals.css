@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #191b2e;      /* 밤의 다락 */
+  --ink-raised: #23263d;
+  --paper: #ece7dc;    /* 종이 */
+  --mist: #9a9cb3;     /* 보조 글씨 */
+  --lamp: #f2c879;     /* 스탠드 불빛 */
+  --line: #34374f;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-ink-raised: var(--ink-raised);
+  --color-paper: var(--paper);
+  --color-mist: var(--mist);
+  --color-lamp: var(--lamp);
+  --color-line: var(--line);
+  --font-sans: var(--font-plex);
+  --font-serif: var(--font-batang);
+}
+
+html {
+  background: var(--ink);
+  color: var(--paper);
+  color-scheme: dark;
+}
+
+body {
+  font-family: var(--font-plex), system-ui, sans-serif;
+  word-break: keep-all;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
+}
+
+/* 페이지에서 단 하나의 움직임: 캐릭터 답이 쓰이는 동안 깜빡이는 펜 끝 */
+@keyframes nib {
+  50% { opacity: 0; }
+}
+.nib::after {
+  content: "";
+  display: inline-block;
+  width: 0.5ch;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--lamp);
+  animation: nib 1s steps(1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nib::after { animation: none; }
+}
