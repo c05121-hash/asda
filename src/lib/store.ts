@@ -12,10 +12,17 @@ const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), ".data");
 const FILE = path.join(DATA_DIR, "characters.json");
 
 async function readUserCharacters(): Promise<Character[]> {
-  try {
-    return JSON.parse(await readFile(FILE, "utf8")) as Character[];
-  } catch {
-    return [];
+  // 파일이 정말 없을 때만 빈 목록. 있는데 못 읽으면 다시 읽고, 끝내 안 되면 오류
+  // (빈 목록을 돌려주면 다음 저장 때 모든 캐릭터가 지워진다)
+  for (let i = 0; ; i++) {
+    try {
+      return JSON.parse(await readFile(FILE, "utf8")) as Character[];
+    } catch (err) {
+      const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
+      if (missing && i >= 2) return [];
+      if (i >= 5) throw new Error("캐릭터 목록 파일을 읽지 못했어요.");
+      await new Promise((r) => setTimeout(r, 100 * (i + 1)));
+    }
   }
 }
 

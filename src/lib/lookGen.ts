@@ -463,11 +463,28 @@ function ageBand(age: number) {
 
 // 외모 수준 묘사는 "얼마나 예쁘고 다듬어졌는지"만 말한다. 눈·쌍꺼풀·입술·얼굴형·얼굴 크기 같은 구조는 넣지 않는다
 // (넣으면 사용자가 고른 무쌍·작은 얼굴·분위기와 부딪혀 매번 같은 얼굴이 나온다)
+/** 요즘 한국 인스타 셀카 화장 (사용자가 '정답'으로 보낸 레퍼런스의 공통점). 눈·코·입 구조는 FACE를 따르고 화장만 정한다 */
+export const ULZZANG_MAKEUP =
+  "trendy Korean Instagram selfie makeup: pale dewy 'glass skin' base with a soft-focus finish, strong soft-pink blush across both cheeks and the bridge of the nose, a tiny glowing highlight on the nose tip, softly highlighted aegyo-sal (the puffy fold under the eyes), defined lower lashes and a short soft puppy eyeliner, light-brown circle lenses that make the eyes look big and glossy, natural straight brows, small plump glossy pink gradient lips";
+export const ULZZANG_LIGHT =
+  "light Korean Instagram selfie makeup: dewy pale base, soft pink blush on the cheeks and nose, softly highlighted aegyo-sal, light-brown circle lenses, glossy pink gradient lips";
+/** 예전에 저장된 외형의 화장 문구 (불러올 때 새 화장으로 바꾼다) */
+const OLD_PRETTY_MAKEUP = "polished but natural makeup: luminous light base, soft contour, light shimmer on the lids, a subtle eyeliner wing, glossy rosy or berry lips";
+const OLD_LIGHT_MAKEUP = "light natural Korean daily makeup: light dewy base, natural flush on the cheeks, soft straight brows, glossy pink or coral gradient lips";
+
+/** 예전 기본 화장 문구를 쓰는 여성 외형을 요즘 셀카 화장으로 바꾼다 (사용자가 직접 정한 화장은 그대로) */
+export function upgradeMakeup(look: Look, b: Pick<LookBasics, "gender" | "age">): Look {
+  if (gk(b) !== "F" || b.age > 31) return look;
+  const m = look.fashion?.makeup;
+  const next = m === OLD_PRETTY_MAKEUP ? ULZZANG_MAKEUP : m === OLD_LIGHT_MAKEUP ? ULZZANG_LIGHT : m;
+  return next === m ? look : { ...look, fashion: { ...look.fashion, makeup: next } };
+}
+
 const MID_F =
-  "youthful Korean Instagram-selfie prettiness: clear, bright 'glass skin' with a natural flush on the cheeks, well-balanced harmonious features, neat brows, glossy natural lip color and light natural Korean daily makeup";
+  "youthful Korean Instagram-selfie prettiness: clear, bright 'glass skin' with a natural pink flush on the cheeks, well-balanced harmonious features, a small face framed by soft hair, neat brows, glossy pink lips and light Korean selfie makeup";
 const MID_M = "clear skin, neat well-balanced features, tidy brows and light everyday grooming";
 const HIGH_F =
-  "a striking, memorable 'visual center' beauty that stands out at first glance: flawless luminous skin (fine natural texture still visible), every feature refined and in perfect harmony, a slender neck, polished but natural makeup, the eyes the clear focal point — the kind of face people turn to look at, yet still a real person";
+  "a striking, memorable 'visual center' beauty in the current Korean Instagram 'ulzzang' style that stands out at first glance: a very small, short face that looks delicate and is framed by hair, pale flawless dewy skin with a soft pink flush, every feature refined and in perfect harmony, a slender neck, the eyes the clear big glossy focal point — the kind of face people turn to look at, yet still a real person";
 const HIGH_M = "a strikingly handsome face: clear skin, refined well-defined features in perfect harmony, a slender neck and model-like proportions";
 
 /** 외모 수준에 맞는 묘사. 낮아도 존중하는 사실적인 묘사로 */
@@ -775,6 +792,9 @@ const HAIR_F: HairTpl[] = [
   { length: "shoulder", bangs: "none", parting: "side", texture: "straight", usualStyle: "plain shoulder-length hair, a little flat, simply tucked behind the ears, not styled", w: (b) => (appealTier(looksOf(b)) === "plain" ? 60 : 0) },
   { length: "waist", bangs: "see-through", parting: "center", texture: "straight", usualStyle: "long, very glossy straight hair worn down, sleek and well-kept, with airy see-through bangs over the forehead", w: (b) => (appealTier(looksOf(b)) === "veryPretty" ? 30 : 0) },
   { length: "waist", bangs: "none", parting: "center", texture: "straight", usualStyle: "long, very glossy straight hair worn down, sleek and well-kept, tucked behind one ear", w: (b) => (appealTier(looksOf(b)) === "veryPretty" ? 20 : 0) },
+  // 요즘 셀카 머리: 부스스한 웨이브 + 시스루 앞머리 + 얼굴 옆을 덮는 잔머리 (얼굴이 작아 보인다)
+  { length: "chest", bangs: "see-through", parting: "center", texture: "wavy", usualStyle: "long, soft, slightly messy waves with wispy see-through bangs and long face-framing strands that fall over the outer cheeks, making the face look small", w: (b) => (b.age > 29 ? 2 : appealTier(looksOf(b)) === "veryPretty" ? 45 : appealTier(looksOf(b)) === "pretty" ? 35 : appealTier(looksOf(b)) === "average" ? 14 : 0) },
+  { length: "collarbone", bangs: "curtain", parting: "center", texture: "slight wave", usualStyle: "collarbone-length soft layered hair with curtain bangs and face-framing side strands curving toward the chin, slightly messy", w: (b) => (b.age > 29 ? 2 : appealTier(looksOf(b)) === "plain" ? 0 : 16) },
 ];
 const HAIR_M: HairTpl[] = [
   { length: "short", bangs: "comma", parting: "6:4", texture: "down perm", usualStyle: "comma-hair style: bangs swept into a soft comma curve exposing part of the forehead, sides pressed with a down perm", w: (b) => (b.age <= 29 ? 24 : 8) },
@@ -952,9 +972,9 @@ export function generateFashion(b: LookBasics, seed: string): FashionProfile {
   let makeup = "no makeup (maybe sunscreen and lip balm)";
   if (F) {
     if (tier === "plain") makeup = "simple basic makeup: light cushion base, filled-in brows, a little mascara and a lip tint — nothing elaborate";
-    else if (tier === "veryPretty" || tier === "pretty") makeup = "polished but natural makeup: luminous light base, soft contour, light shimmer on the lids, a subtle eyeliner wing, glossy rosy or berry lips";
+    else if (tier === "veryPretty" || tier === "pretty") makeup = age <= 31 ? ULZZANG_MAKEUP : "polished but natural makeup: luminous light base, soft contour, light shimmer on the lids, a subtle eyeliner wing, glossy rosy or berry lips";
     else if (s.gymJob || athleticOf(s) > 0.6) makeup = "minimal makeup: sunscreen, tinted lip balm, groomed brows";
-    else if (age <= 25) makeup = pretty || tier === "average" ? "light natural Korean daily makeup: light dewy base, natural flush on the cheeks, soft straight brows, glossy pink or coral gradient lips" : "light everyday makeup: soft tinted lips, natural brows, thin or no eyeliner, real skin texture visible";
+    else if (age <= 25) makeup = pretty || tier === "average" ? ULZZANG_LIGHT : "light everyday makeup: soft tinted lips, natural brows, thin or no eyeliner, real skin texture visible";
     else if (age <= 29) makeup = "light-to-moderate everyday makeup: even base, soft eyeliner, MLBB lips";
     else makeup = "minimal neat makeup: light base, natural brows, nude lips";
   }
@@ -1190,16 +1210,19 @@ export function normalizeLook(look: Look, b: Pick<LookBasics, "age" | "gender" |
   // 실사↔2D는 저장된 imageStyle을 따르며 저절로 바뀌지 않는다
   const artStyle = renderStyle === "anime" ? (look.artStyle && ART_STYLES.includes(look.artStyle) ? look.artStyle : chooseArtStyle(look.seed)) : undefined;
   return {
-    look: {
-      ...look,
-      renderStyle,
-      artStyle,
-      body,
-      face: normalizeFace(look.face, b),
-      hair: normalizeHair(look.hair),
-      fashion,
-      updatedAt: new Date().toISOString(),
-    },
+    look: upgradeMakeup(
+      {
+        ...look,
+        renderStyle,
+        artStyle,
+        body,
+        face: normalizeFace(look.face, b),
+        hair: normalizeHair(look.hair),
+        fashion,
+        updatedAt: new Date().toISOString(),
+      },
+      b,
+    ),
     fixes,
   };
 }

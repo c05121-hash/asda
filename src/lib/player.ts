@@ -206,10 +206,17 @@ const DIR = path.join(process.env.DATA_DIR || path.join(process.cwd(), ".data"),
 const file = (id: string) => path.join(DIR, `${id}.json`);
 
 export async function loadPlayer(id: string): Promise<PlayerState> {
-  try {
-    return { ...EMPTY, ...JSON.parse(await readFile(file(id), "utf8")) };
-  } catch {
-    return structuredClone(EMPTY);
+  // 파일이 정말 없을 때만 새 플레이어. 있는데 못 읽으면(다른 쓰기와 겹침 등) 다시 읽고, 끝내 안 되면 오류를 낸다
+  // (빈 상태를 돌려주면 updatePlayer가 그걸 저장해서 플레이 기록이 통째로 사라진다)
+  for (let i = 0; ; i++) {
+    try {
+      return { ...EMPTY, ...JSON.parse(await readFile(file(id), "utf8")) };
+    } catch (err) {
+      const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
+      if (missing && i >= 2) return structuredClone(EMPTY);
+      if (i >= 5) throw new Error(`플레이어 파일을 읽지 못했어요: ${id}`);
+      await new Promise((r) => setTimeout(r, 100 * (i + 1)));
+    }
   }
 }
 

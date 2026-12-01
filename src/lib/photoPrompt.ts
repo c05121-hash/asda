@@ -400,7 +400,11 @@ function outfitText(all: WardrobeItem[], indoor: boolean, kind: ShotKind, wear: 
 export function presentationText(look: Look): string {
   const tier = appealTier(look.face.appeal ?? DEFAULT_LOOKS);
   if (tier === "plain") return "An everyday, unpolished but clean and neat look in an ordinary phone photo; do not beautify the face beyond the APPEARANCE LEVEL in FACE.";
-  return `Match the APPEARANCE LEVEL in FACE${tier === "veryPretty" ? " (a striking, memorable face)" : ""}. Flattering soft light where the scene allows, good phone-camera quality (sharp focus on the face, clean exposure), glossy well-kept hair. Youthful Korean Instagram selfie feel with phone-camera realism (slight grain, soft-focus edges, sometimes a mild warm or pastel filter). Not a studio, stage, ad or idol photoshoot.`;
+  const ulzzang =
+    look.fashion?.makeup?.startsWith("trendy Korean Instagram selfie makeup") || look.fashion?.makeup?.startsWith("light Korean Instagram selfie makeup")
+      ? " Current Korean Instagram 'ulzzang' selfie look: the face looks small and delicate, framed by hair over the outer cheeks; pale dewy skin with the pink blush from MAKEUP; big glossy eyes; in selfies the phone is a little above eye level (about 35–45 cm away, never so close that the face looks wide) with the chin slightly down and the head tilted; a beauty-app soft-focus filter with low contrast and a soft pink or warm tint."
+      : "";
+  return `Match the APPEARANCE LEVEL in FACE${tier === "veryPretty" ? " (a striking, memorable face)" : ""}. Flattering soft light where the scene allows, good phone-camera quality (sharp focus on the face, clean exposure), glossy well-kept hair. Youthful Korean Instagram selfie feel with phone-camera realism (slight grain, soft-focus edges, sometimes a mild warm or pastel filter).${ulzzang} Not a studio, stage, ad or idol photoshoot.`;
 }
 
 /* ───────── 사진 종류별 카메라·구도 ───────── */
@@ -617,7 +621,50 @@ const IDENTITY_SHOT_TEXT: Record<IdentityShot, string> = {
     "Full-body reference from head to shoes: standing naturally with the weight slightly on one leg and arms relaxed, wearing a plain fitted top, straight-leg jeans and plain white sneakers so the body proportions are clearly readable; plain wall and floor, daylight; camera at waist height about 3 m away with a normal lens (no wide-angle stretch). Legs NOT elongated — keep the real leg ratio and head-to-body ratio from BODY PROFILE.",
 };
 
+/** 요즘 인스타 셀카 화장을 쓰는 외형인지 (예쁨 이상 여성) */
+export const isUlzzang = (look: Look) => /^(trendy|light) Korean Instagram selfie makeup/.test(look.fashion?.makeup ?? "");
+
+// 셀카 스타일 기준 이미지: '기준 사진'이라고 하면 모델이 증명사진처럼 밋밋하게 그려서, 예쁜 인스타 셀카로 찍는다
+const ULZ_SHOT_TEXT: Record<IdentityShot, string> = {
+  front:
+    "Close front-camera selfie in the style of a trendy Korean Instagram selfie: the phone held a little ABOVE eye level about 35–45 cm away, the face toward the lens with both eyes looking into it, chin tucked slightly down, head tilted about 10–15 degrees, strands of hair falling over the outer cheeks so the face looks small, one hand may lightly touch the cheek or hair without covering the eyes, nose or mouth; her usual expression (soft and cute, a slight pout or a faint smile); framed from the top of the head to the collarbones; plain soft pink or white wall; soft daylight; beauty-app soft-focus filter with a soft pink tint.",
+  threeQuarter: "Close front-camera selfie with the head turned about 45 degrees and the eyes back toward the lens, chin slightly down, hair framing the face, same wall and soft daylight; framed from the top of the head to the collarbones.",
+  side: "Photo a friend took of her side profile (90 degrees) from shoulder height, top of the head to the collarbones, showing the forehead, nose, lips, chin and jaw line and hairline; same wall and soft daylight; 2x portrait lens.",
+  upper: "Waist-up photo a friend took with a 2x lens from about 2 m: standing relaxed and cute, facing the camera, one hand touching her hair; same wall and soft daylight; the face clearly visible and sharp.",
+  full: "Full-body photo a friend took from about 3.5 m with a normal lens (no wide-angle stretch): head to shoes, standing naturally with the weight on one leg and a cute relaxed pose, facing the camera, plain fitted top, straight jeans and white sneakers, plain wall and floor, soft daylight; the face clearly visible.",
+};
+
+/** 셀카 스타일 기준 이미지용 짧은 얼굴 묘사: 피부 결·비대칭 같은 세부 대신 구조와 분위기만 */
+function ulzzangFace(s: PromptSubject, look: Look): string {
+  const f = look.face;
+  const eyes = `${f.eyeSize} ${f.eyeShape} eyes (${f.eyelid === "monolid" ? "monolids" : f.eyelid === "inner double" ? "inner double eyelids" : f.eyelid === "hooded" ? "hooded lids" : "double eyelids"}, ${f.eyeTilt === "up" ? "slightly upturned outer corners" : f.eyeTilt === "down" ? "slightly droopy outer corners" : "level eye line"})`;
+  return [
+    `An original fictional ${s.age}-year-old Korean woman named ${s.name} (not resembling any real celebrity or influencer), a striking beauty in the current Korean Instagram 'ulzzang' selfie style.`,
+    (f.size ?? "small") === "small" ? "A VERY SMALL, short face: narrow pointed chin, slim jaw, soft slightly full upper cheeks, and very little face width showing between the hair on both sides." : "",
+    `Face: ${faceSizeText(f.size ?? "small", true)}; ${f.shape} face with a ${f.jawline} jawline and a small chin; ${eyes}; ${f.noseHeight} nose bridge with a small refined tip; ${f.lipThickness === "thick" ? "plump" : f.lipThickness} lips; ${f.skinTone} skin.`,
+    f.marks.length ? `Marks: ${f.marks.join("; ")}.` : "",
+    `Impression: ${f.impression || f.faceType}${f.vibe ? `; vibe: ${f.vibe}` : ""}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function buildIdentityPrompt(shot: IdentityShot, s: PromptSubject, look: Look, hasFrontRef: boolean): { text: string; aspect: string; size: [number, number] } {
+  if (look.renderStyle !== "anime" && s.gender !== "남성" && isUlzzang(look)) {
+    const lines = [
+      "Create a realistic Instagram photo of a fictional adult character. It is also used to keep her face consistent across later photos, so the face must be clearly visible and sharp.",
+      hasFrontRef && shot !== "front" ? "This must be the SAME PERSON as the attached front image: identical face, eyes and eyelids, nose, lips, jaw, marks, hair color and hairline. Only the camera angle and framing change." : "",
+      `WHO: ${ulzzangFace(s, look)}`,
+      `PHOTO: ${ULZ_SHOT_TEXT[shot]}`,
+      `HAIR: ${hairSpec(look, "out", false)} No hat or hair accessories.`,
+      `MAKEUP: ${look.fashion.makeup}.`,
+      shot === "upper" || shot === "full" ? `BODY PROFILE: ${bodyBlock(look)}` : "",
+      `STYLE: ${presentationText(look)}`,
+      `AVOID: ${AVOID_LIST}, oversized head, wide flat face, passport-photo or mugshot look, dull flat lighting, blank stare.`,
+      SAFETY(s.age),
+    ];
+    return { text: lines.filter(Boolean).join("\n"), aspect: "3:4", size: [768, 1024] };
+  }
   const anime = look.renderStyle === "anime" && look.artStyle;
   const lines = [
     anime

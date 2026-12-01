@@ -136,7 +136,7 @@ export const fashionSchema = z.object({
   palette: z.array(str(30)).max(8),
   avoid: z.array(str(120)).max(10),
   notes: str(200),
-  makeup: str(300),
+  makeup: str(800),
   exposure: z.enum(EXPOSURE_LEVELS).optional(),
 });
 

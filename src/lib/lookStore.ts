@@ -1,8 +1,8 @@
 import "server-only";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { statsOf, type Character } from "./characters";
-import { BUILTIN_ART_STYLE, generateLook, normalizeFace, normalizeLook, BUILTIN_LOOKS_FLOOR } from "./lookGen";
+import { BUILTIN_ART_STYLE, generateLook, normalizeFace, normalizeLook, upgradeMakeup, BUILTIN_LOOKS_FLOOR } from "./lookGen";
 import { lookSchema } from "./lookSchema";
 import type { Look, LookBasics } from "./lookTypes";
 
@@ -79,13 +79,25 @@ export function defaultLook(c: Character): Look {
  * 캐릭터 외형. 저장본이 없으면 시드로 만들고, 사용자 캐릭터는 그 자리에서 저장한다.
  * (기본 캐릭터는 개발자 마이그레이션 때만 파일로 쓴다)
  */
+const exists = (f: string) => access(f).then(() => true, () => false);
+
 export async function getLook(c: Character): Promise<Look> {
-  const saved = await loadLook(c);
+  let saved = await loadLook(c);
+  // 파일이 있는데 못 읽었으면(다른 쓰기와 겹쳐 잠깐 안 보임 등) 잠시 뒤 다시 읽는다
+  for (let i = 0; !saved && i < 5 && (await exists(lookFile(c))); i++) {
+    await new Promise((r) => setTimeout(r, 150 * (i + 1)));
+    saved = await loadLook(c);
+  }
   if (saved) {
     // 실사↔2D는 캐릭터의 imageStyle을 따른다 (자동 변환 없음: 사용자가 바꾼 경우에만 달라진다)
     if (saved.renderStyle !== "realistic") return normalizeLook(saved, basicsOf(c)).look;
     // 얼굴 묘사는 불러올 때마다 다시 만든다 (얼굴 크기·분위기 같은 새 항목이 예전 외형에도 반영되게. 특징 값은 그대로)
-    return { ...saved, face: normalizeFace(saved.face, basicsOf(c)) };
+    return upgradeMakeup({ ...saved, face: normalizeFace(saved.face, basicsOf(c)) }, basicsOf(c));
+  }
+  // 파일이 있는데 끝내 못 읽으면 절대 기본 외형으로 덮어쓰지 않는다 (사용자가 만든 외형이 사라진다). 망가진 파일은 따로 남겨 둔다
+  if (await exists(lookFile(c))) {
+    await copyFile(lookFile(c), `${lookFile(c)}.unreadable-${Date.now()}`).catch(() => {});
+    throw new Error(`외형 파일을 읽지 못했어요: ${c.id}`);
   }
   const look = defaultLook(c);
   if (!isBuiltin(c)) await saveLook(c, look);
