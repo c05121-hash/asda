@@ -98,6 +98,7 @@ export const faceSchema = z.object({
   defaultExpression: z.enum(EXPRESSIONS),
   impression: str(40),
   faceType: z.enum(FACE_TYPES),
+  appeal: num(0, 100).optional(),
   description: str(2000).optional().default(""),
 });
 

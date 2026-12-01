@@ -14,6 +14,8 @@ const schema = z.object({
   variant: z.enum(["mirror", "friend"]).optional(),
   /** 시간대 (없으면 지금) */
   slot: z.enum(SLOTS).optional(),
+  /** 이 구도 카드로 (references.ts의 id) */
+  card: z.string().trim().max(60).optional(),
 });
 
 // 사진 종류 하나를 미리 만들어 보고 품질 점수를 확인한다 (외형 편집 화면용). 30초~1분 걸린다.

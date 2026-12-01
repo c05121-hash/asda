@@ -73,7 +73,8 @@ export async function createCharacter(
     creatorId,
     createdAt: new Date().toISOString(),
     ideal: randomIdeal(`${id}:${Math.random()}`, gender),
-    stats: extra.stats ?? statsNear({ looks: 68, wealth: 55, education: 58, career: 55 }, id, 20),
+    // 직접 만든 캐릭터는 외모를 예쁜 쪽으로 시작한다 (플레이어 수준에 맞출 때는 extra.stats로 넘어온다)
+    stats: extra.stats ?? statsNear({ looks: 82, wealth: 55, education: 58, career: 55 }, id, 12),
     ...(extra.origin ? { origin: extra.origin } : {}),
   };
   await writeUserCharacters([c, ...list]);

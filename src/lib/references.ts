@@ -6,7 +6,7 @@
 import { rng } from "./compat";
 import type { Look, ShotKind } from "./lookTypes";
 
-export type RefTag = "indoor" | "outdoor" | "night" | "day" | "faceHidden" | "faceVisible" | "pets" | "cap" | "winter" | "home" | "transit" | "campus" | "cafe" | "gym" | "pcbang" | "food" | "desk" | "work" | "shop";
+export type RefTag = "indoor" | "outdoor" | "night" | "day" | "faceHidden" | "faceVisible" | "pets" | "cap" | "winter" | "home" | "transit" | "campus" | "cafe" | "gym" | "pcbang" | "food" | "desk" | "work" | "shop" | "mask" | "car" | "salon";
 
 export type RefCard = {
   id: string;
@@ -20,6 +20,16 @@ export type RefCard = {
   place?: string;
   /** 이 태그가 없으면 고르지 않는다 (예: 원룸 현관 거울은 집에 있을 때만) */
   needs?: RefTag[];
+  /** 이 중 하나라도 있어야 고른다 */
+  needsAny?: RefTag[];
+  /** 이 호감도 아래면 고르지 않는다 (DM에서만 알 수 있다) */
+  minAffinity?: number;
+  /** 주로 이 성별의 구도 (다른 성별은 덜 고른다) */
+  gender?: "남성" | "여성";
+  /** 일상(daily) 사진이라도 캐릭터 얼굴이 나오는 셀카 구도 */
+  selfie?: boolean;
+  /** 어울리는 때 (장소·시간·분위기·호감도, 한국어) */
+  fits?: string;
 };
 
 export const COMPOSITION_CARDS: RefCard[] = [
@@ -46,6 +56,7 @@ export const COMPOSITION_CARDS: RefCard[] = [
     tags: ["outdoor", "night", "faceHidden", "winter"],
     text: "Night shot outdoors: hood up over the hair, a plain disposable mask over the lower face, one hand resting on top of the head, looking away from the camera; a brick wall and a small parking lot behind; harsh direct phone flash or orange streetlight; visible noise and grain.",
     noteKo: "(c) 후드·마스크, 손 머리 위, 벽돌 벽 주차장, 플래시",
+    needs: ["mask"],
   },
   {
     id: "mirror-phone-cover",
@@ -68,7 +79,7 @@ export const COMPOSITION_CARDS: RefCard[] = [
     role: "composition",
     kinds: ["ootd_top", "story"],
     tags: ["outdoor", "day", "faceHidden"],
-    text: "Self-taken top-down OOTD on crosswalk stripes or sidewalk paving blocks; strong phone wide-angle distortion (shoulders large at the top, shoes small at the bottom); headphones around the neck or earphones in; face cropped out above the frame.",
+    text: "Self-taken top-down OOTD on crosswalk stripes or sidewalk paving blocks; strong phone wide-angle distortion (shoulders large at the top, shoes small at the bottom); her raised arm or the edge of the phone at the top corner, the chin or hair at the top edge; only the free hand visible lower.",
     noteKo: "(f) 횡단보도·보도블록, 광각 왜곡, 헤드폰, 얼굴 잘림",
   },
   {
@@ -76,8 +87,9 @@ export const COMPOSITION_CARDS: RefCard[] = [
     role: "composition",
     kinds: ["ootd_top", "profile"],
     tags: ["outdoor", "day", "cap", "faceHidden"],
-    text: "Self-taken top-down outfit photo where the baseball cap brim hides the face completely; the top of the cap, shoulders, outfit and shoes standing on gray pavement fill the frame.",
-    noteKo: "(g) 볼캡 챙이 얼굴을 가린 항공샷",
+    text: "Self-taken top-down outfit photo wearing a baseball cap: the brim and the lower face (lips, chin) peek in at the top edge, her raised arm holding the phone enters from a top corner, outfit and shoes standing on gray pavement fill the frame.",
+    noteKo: "(g) 볼캡 쓴 항공샷 (얼굴 전체를 가리지는 않게)",
+    needs: ["cap"],
   },
   {
     id: "bed-closeup",
@@ -134,7 +146,7 @@ export const COMPOSITION_CARDS: RefCard[] = [
     tags: ["indoor", "transit", "winter", "faceHidden"],
     text: "Seated subway selfie in winter: black mask and scarf, only the eyes visible, the seat and dark window reflections behind, flat fluorescent light.",
     noteKo: "(n) 지하철 좌석, 검정 마스크·목도리, 눈만 보임",
-    needs: ["transit"],
+    needs: ["transit", "mask"],
   },
   // 아래는 참고 사진이 아니라 흔한 한국 인스타 구도
   {
@@ -312,6 +324,89 @@ export const COMPOSITION_CARDS: RefCard[] = [
     noteKo: "자연스러운 셀카",
   },
   {
+    id: "bed-pillow-selfie",
+    role: "composition",
+    kinds: ["night", "selfie", "story"],
+    tags: ["indoor", "home", "night", "faceVisible"],
+    text: "Lying on her side in bed, cheek pressed into an ivory satin pillow, the phone held slightly above, the face filling most of the frame and tilted, a plain white tee, warm dim bedside light, a sleepy pouty look.",
+    noteKo: "(참고 셀카 1) 침대에 옆으로 누워 베개에 볼 대고 찍은 셀카",
+    needs: ["home", "night"],
+    minAffinity: 60,
+    fits: "늦은 밤 집, 잘 준비할 때, 호감도 높을 때",
+  },
+  {
+    id: "car-seat-selfie",
+    role: "composition",
+    kinds: ["daily", "selfie", "story"],
+    tags: ["indoor", "car", "day", "faceVisible"],
+    text: "Passenger or back-seat selfie in a car: the seatbelt across the chest diagonally, arm-extended front camera from a low side angle, subject off-center, snack bags and a backpack on the seat, daylight through the windows.",
+    noteKo: "(참고 셀카 2) 차 조수석·뒷좌석 안전벨트 셀카",
+    needs: ["car"],
+    selfie: true,
+    fits: "이동 중, 여행 가는 차 안",
+  },
+  {
+    id: "chin-hand-closeup",
+    role: "composition",
+    kinds: ["selfie", "profile"],
+    tags: ["indoor", "home", "cafe", "faceVisible"],
+    text: "Close selfie with the chin resting in her palm, head slightly tilted, a soft pastel phone filter, a little soft focus.",
+    noteKo: "(참고 셀카 3) 손바닥에 턱 괴고 찍은 근접 셀카",
+    needsAny: ["home", "cafe"],
+    fits: "집이나 카페",
+  },
+  {
+    id: "v-sign-closeup",
+    role: "composition",
+    kinds: ["selfie"],
+    tags: ["faceVisible"],
+    text: "Playful very close selfie: eyes closed and smiling, V-sign fingers right in front of the lens partly covering one eye or the nose, the fingers soft-focused.",
+    noteKo: "(참고 셀카 4) 눈 감고 웃으며 렌즈 앞 브이",
+    minAffinity: 40,
+    fits: "기분 좋을 때, 호감도 중간 이상",
+  },
+  {
+    id: "food-wink-selfie",
+    role: "composition",
+    kinds: ["daily", "selfie"],
+    tags: ["indoor", "cafe", "food", "faceVisible"],
+    text: "Holding a fork with a strawberry or a bite of dessert near her cheek and winking, the food big and slightly soft in the foreground, cafe table behind.",
+    noteKo: "(참고 셀카 5) 포크에 딸기·디저트 들고 윙크",
+    needsAny: ["cafe", "food"],
+    selfie: true,
+    fits: "카페, 디저트 먹을 때",
+  },
+  {
+    id: "low-angle-closeup",
+    role: "composition",
+    kinds: ["selfie", "night"],
+    tags: ["faceVisible"],
+    text: "Extreme close-up selfie with the phone below the chin, the face cropped at the forehead, looking down into the lens, the collar of the outer jacket at the bottom of the frame.",
+    noteKo: "(참고 셀카 6) 턱 아래에서 올려 찍은 근접 셀카 (주로 남자)",
+    gender: "남성",
+    fits: "편한 때, 밤",
+  },
+  {
+    id: "salon-mirror-selfie",
+    role: "composition",
+    kinds: ["mirror", "profile"],
+    tags: ["indoor", "salon", "cafe", "day", "faceVisible", "faceHidden"],
+    text: "Mirror selfie in a bright minimal interior (hair salon or cafe): the phone with a clear case held at eye level partly covering the face, head turned to a three-quarter angle, nails visible, upper-to-mid body in the mirror.",
+    noteKo: "(참고 셀카 7) 미용실·카페의 밝은 거울 셀카, 폰으로 얼굴 일부 가림",
+    place: "in front of a large mirror in a bright minimal hair salon or cafe",
+    needsAny: ["salon", "cafe"],
+    fits: "미용실 다녀온 날, 외출한 날",
+  },
+  {
+    id: "lobby-mirror",
+    role: "composition",
+    kinds: ["mirror", "ootd_full"],
+    tags: ["indoor", "campus", "work", "faceVisible", "faceHidden"],
+    text: "Full-length mirror selfie at a mirrored wall or pillar in a building lobby: the phone held at chest or face height and visible in the reflection, head to shoes in frame, a little of the lobby floor and entrance behind.",
+    noteKo: "건물 로비 전신 거울 (흔한 구도)",
+    place: "at a full-length mirrored wall in the lobby of the building she is in",
+  },
+  {
     id: "rack-browse",
     role: "composition",
     kinds: ["daily", "story"],
@@ -336,8 +431,8 @@ export const STYLE_CARDS: RefCard[] = [
 
 /** 프로필 유형·전신 방식별로 쓸 수 있는 구도 카드 */
 export const CARD_ALLOW: Record<string, string[]> = {
-  mirror_partial: ["mirror-phone-cover", "elevator-mirror", "entrance-mirror"],
-  natural_selfie: ["profile-natural", "turned-closeup-selfie", "backlit-window"],
+  mirror_partial: ["mirror-phone-cover", "elevator-mirror", "entrance-mirror", "salon-mirror-selfie"],
+  natural_selfie: ["profile-natural", "turned-closeup-selfie", "backlit-window", "chin-hand-closeup"],
   cafe: ["friend-cafe", "snack-lips"],
   night_flash: ["night-street-flash", "night-hood-mask"],
   side_profile: ["profile-side"],
@@ -345,16 +440,30 @@ export const CARD_ALLOW: Record<string, string[]> = {
   friend_taken: ["friend-walking", "friend-cafe"],
   travel: [],
   mood_no_face: ["backlit-window"],
-  "ootd_full:mirror": ["elevator-mirror", "entrance-mirror", "fitting-room", "gym-mirror"],
+  "ootd_full:mirror": ["elevator-mirror", "entrance-mirror", "fitting-room", "gym-mirror", "lobby-mirror"],
   "ootd_full:friend": ["corridor-fullbody", "friend-walking"],
 };
 
-export type CardContext = { kind: ShotKind; tags: RefTag[]; look: Look; seed: string; /** 이 카드들 중에서만 (프로필 유형·전신 방식에 맞게) */ allow?: string[] };
+export type CardContext = {
+  kind: ShotKind;
+  tags: RefTag[];
+  look: Look;
+  seed: string;
+  /** 이 카드들 중에서만 (프로필 유형·전신 방식에 맞게) */
+  allow?: string[];
+  /** DM 호감도 (모르면 제한 없음) */
+  affinity?: number;
+  gender?: "남성" | "여성";
+  /** 이 구도 카드를 쓴다 (개발자 미리보기용) */
+  force?: string;
+};
 
 function scoreCard(card: RefCard, ctx: CardContext) {
   if (card.role === "composition" && ctx.allow && !ctx.allow.includes(card.id)) return 0;
   if (card.kinds.length && !card.kinds.includes(ctx.kind)) return 0;
   if (card.needs?.some((t) => !ctx.tags.includes(t))) return 0;
+  if (card.needsAny && !card.needsAny.some((t) => ctx.tags.includes(t))) return 0;
+  if (card.minAffinity != null && ctx.affinity != null && ctx.affinity < card.minAffinity) return 0;
   let v = 1;
   for (const t of card.tags) if (ctx.tags.includes(t)) v += 1.5;
   // 실내/실외, 낮/밤이 어긋나면 크게 깎는다
@@ -371,6 +480,7 @@ function scoreCard(card: RefCard, ctx: CardContext) {
   if (card.tags.includes("pets") && !ctx.tags.includes("pets")) v = 0;
   if (card.tags.includes("cap") && !ctx.tags.includes("cap")) v *= 0.2;
   for (const t of ["gym", "pcbang", "cafe", "campus", "transit", "work", "food"] as RefTag[]) if (card.tags.includes(t) && !ctx.tags.includes(t)) v *= 0.2;
+  if (card.gender && ctx.gender && card.gender !== ctx.gender) v *= 0.3;
   return v;
 }
 
@@ -389,7 +499,8 @@ function pickCard(cards: RefCard[], ctx: CardContext, salt: string): RefCard | n
 
 /** 이번 요청에 맞는 구도 카드 1장과 분위기 카드 1장 */
 export function chooseCards(ctx: CardContext): { composition: RefCard | null; style: RefCard | null } {
-  const composition = pickCard(COMPOSITION_CARDS, ctx, "comp");
+  const forced = ctx.force ? COMPOSITION_CARDS.find((c) => c.id === ctx.force) : undefined;
+  const composition = forced ?? pickCard(COMPOSITION_CARDS, ctx, "comp");
   const p = ctx.look.photography;
   const toneCard: Partial<Record<typeof p.colorTone, string>> = { faded: "faded-filter", cool: "cool-clean", bright: "bright-airy", warm: "warm-indoor" };
   let style = pickCard(STYLE_CARDS, ctx, "style");

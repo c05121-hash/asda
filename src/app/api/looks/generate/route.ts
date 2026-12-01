@@ -38,6 +38,8 @@ export async function POST(req: Request) {
     base ??= await getLook(c);
   }
   if (!basics) return Response.json({ error: "캐릭터 기본 정보(나이·성별 등)가 필요해요." }, { status: 400 });
+  // 편집 화면에서 외모 수준을 직접 바꿨으면 그 값으로 다시 만든다
+  if (base?.face?.appeal != null) basics = { ...basics, looks: base.face.appeal };
 
   if (d.part === "validate") {
     if (!base) return Response.json({ error: "검사할 외형이 없어요." }, { status: 400 });

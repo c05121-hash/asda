@@ -23,9 +23,13 @@ const WEIGHT: Record<QaKey, number> = {
   context: 1,
   noText: 1.5,
   renderStyle: 2,
+  handLogic: 1.5,
+  cleanDetails: 1,
+  cameraHolder: 2,
+  appeal: 1.5,
 };
 // 이 점수 아래면 다시 만든다
-const CRITICAL: Partial<Record<QaKey, number>> = { identity: 6, ageStyle: 7, notCommercial: 5, smartphoneFeel: 5, anatomy: 5, hands: 4, noText: 6, renderStyle: 6, mirror: 5, composition: 5 };
+const CRITICAL: Partial<Record<QaKey, number>> = { identity: 6, ageStyle: 7, hairMatch: 6, notCommercial: 5, smartphoneFeel: 5, anatomy: 5, hands: 4, noText: 6, renderStyle: 6, mirror: 5, composition: 5, handLogic: 6, cleanDetails: 5, cameraHolder: 6, appeal: 5 };
 
 const DESCRIPTION: Record<QaKey, string> = {
   identity: "Same person as the identity reference (face geometry, eyes, nose, lips, jaw, skin tone, marks; for a cropped face judge hair, build and visible features). -1 if no identity reference was given.",
@@ -33,7 +37,7 @@ const DESCRIPTION: Record<QaKey, string> = {
   faceStructure: "Face matches the described face structure; natural asymmetry, not a generic doll face. -1 if no face visible.",
   bodyProportion: "Body proportions/build match the described body (not elongated legs, consistent frame). -1 if body not visible.",
   outfitMatch: "Clothing matches the described current outfit, with no item duplicated (e.g. wearing a jacket while also holding a second copy of it). -1 if no outfit was specified or clothing is not visible.",
-  hairMatch: "Hair color/length/style matches. -1 if hair not visible.",
+  hairMatch: "Hair matches HAIR and the identity reference: same color shade (not lighter, darker, redder or more orange), same bangs (present/absent and type), parting, length and texture. Be strict. -1 if hair not visible.",
   composition: "Matches the requested photo type and camera setup (e.g. top-down self-taken, mirror selfie, friend-taken full body).",
   smartphoneFeel: "Looks like a real smartphone photo an ordinary person took (or for 2D: a casual SNS moment), with natural imperfections.",
   notCommercial: "NOT an ad, stock photo, fashion editorial, studio shoot or professional model pose. 10 = clearly ordinary personal photo.",
@@ -43,6 +47,10 @@ const DESCRIPTION: Record<QaKey, string> = {
   context: "Background/location/time match the described context.",
   noText: "No readable text, captions, watermarks, logos, borders or circular frames/masks. 10 = none.",
   renderStyle: "Rendering style matches the requirement (photorealistic vs the fixed 2D art style) and the identity reference's style.",
+  handLogic: "Hands are physically possible for who holds the camera (see HAND RULE): count the character's visible hands; if the character holds the phone, at most one OTHER hand may be visible and the phone is only visible in a mirror reflection. -1 if there is no HAND RULE.",
+  cleanDetails: "No stray cords, strings, loose drawstrings or dangling straps on the clothes; no duplicated garments; background people do NOT wear the character's distinctive outfit items (same cap, jacket or bag).",
+  cameraHolder: "Who appears to hold the camera matches CAMERA HOLDER: a self-taken shot must read as taken by the character herself (front camera at arm's length, her reflection holding the phone, or her own raised arm for a top-down shot) — not by a third person, tripod or drone; a friend-taken shot must read as taken by someone else. -1 if there is no CAMERA HOLDER.",
+  appeal: "The face matches APPEARANCE LEVEL (plain-but-neat, typical pretty, or striking) for this character — neither prettier nor plainer than described — while staying a natural phone photo of a real adult (no caricature, no idol/ad retouching). -1 if the face is not visible.",
 };
 
 const schema = {
@@ -56,8 +64,11 @@ const schema = {
     issues: { type: Type.ARRAY, items: { type: Type.STRING }, maxItems: "6" },
     fix: { type: Type.STRING, description: "One short English instruction (max 60 words) for the image model to fix the most important problems on the next attempt. Empty if nothing to fix." },
     apparentAge: { type: Type.STRING, description: "Rough impression like 'looks early 20s' (an estimate, not a measurement)" },
+    bangsMismatch: { type: Type.BOOLEAN, description: "true if the visible hair has bangs/fringe when HAIR says none, or lacks the bangs HAIR requires, or the bang type clearly differs. false if hair not visible." },
+    hairColorShift: { type: Type.BOOLEAN, description: "true if the hair color is a different shade from HAIR / the identity reference (one shade or more lighter, darker, redder, more orange or ashier). false if hair not visible." },
+    unwantedHeadwear: { type: Type.BOOLEAN, description: "true if the character wears a hat, cap, beanie, face mask or sunglasses that OUTFIT lists as NOT worn (or none was listed)." },
   },
-  required: ["scores", "issues", "fix", "apparentAge"],
+  required: ["scores", "issues", "fix", "apparentAge", "bangsMismatch", "hairColorShift", "unwantedHeadwear"],
 };
 
 export type QaExpect = {
@@ -72,6 +83,12 @@ export type QaExpect = {
   hair?: string;
   outfit?: string;
   context?: string;
+  /** 누가 폰을 들고 있는지에 따른 손 규칙 (셀카·거울·항공샷). 없으면 손 논리 항목은 해당 없음 */
+  handRule?: string;
+  /** 누가 찍었어야 하는지 (스스로/친구/1인칭) */
+  cameraHolder?: string;
+  /** 외모 수준 설명 */
+  appeal?: string;
 };
 
 const NA: Partial<Record<ShotKind | "identity", QaKey[]>> = {
@@ -92,7 +109,7 @@ export function qaRank(qa: QaResult | null | undefined): number {
     const s = qa.scores[k as QaKey];
     if (s != null && s < (min as number)) v -= 25;
   }
-  return v;
+  return v - (qa.flags?.length ?? 0) * 25;
 }
 
 export function qaThreshold() {
@@ -116,7 +133,7 @@ Score each criterion 0-10 (10 = perfect). Use -1 only where the criterion says s
 REQUEST: ${expect.request}
 STATED AGE: ${expect.age} (judge only the visual impression; this is an estimate, not a measurement)
 REQUIRED RENDERING: ${expect.renderStyle === "anime" ? `2D illustration, fixed art style: ${expect.artStyle ?? "anime"}` : "photorealistic smartphone photo"}
-${expect.face ? `FACE: ${expect.face}\n` : ""}${expect.body ? `BODY: ${expect.body}\n` : ""}${expect.hair ? `HAIR: ${expect.hair}\n` : ""}${expect.outfit ? `OUTFIT: ${expect.outfit}\n` : ""}${expect.context ? `CONTEXT: ${expect.context}\n` : ""}
+${expect.face ? `FACE: ${expect.face}\n` : ""}${expect.body ? `BODY: ${expect.body}\n` : ""}${expect.hair ? `HAIR: ${expect.hair}\n` : ""}${expect.outfit ? `OUTFIT: ${expect.outfit}\n` : ""}${expect.context ? `CONTEXT: ${expect.context}\n` : ""}${expect.handRule ? `HAND RULE: ${expect.handRule}\n` : ""}${expect.cameraHolder ? `CAMERA HOLDER: ${expect.cameraHolder}\n` : ""}${expect.appeal ? `APPEARANCE LEVEL: ${expect.appeal}\n` : ""}
 List concrete issues (short English). Give one fix instruction for the image model.`,
       },
     ];
@@ -130,6 +147,9 @@ List concrete issues (short English). Give one fix instruction for the image mod
     if (!refs.length) na.add("identity");
     if (expect.kind !== "mirror" && expect.kind !== "ootd_full") na.add("mirror");
     if (!expect.outfit) na.add("outfitMatch");
+    if (!expect.handRule) na.add("handLogic");
+    if (!expect.cameraHolder) na.add("cameraHolder");
+    if (!expect.appeal) na.add("appeal");
     const scores: Partial<Record<QaKey, number | null>> = {};
     let sum = 0;
     let wsum = 0;
@@ -144,8 +164,19 @@ List concrete issues (short English). Give one fix instruction for the image mod
       sum += s * WEIGHT[k];
       wsum += WEIGHT[k];
     }
+    // 머리(앞머리·색)와 원치 않는 모자는 점수와 별개로 반드시 다시 만든다
+    const flags: string[] = [];
+    if (!na.has("hairMatch") && scores.hairMatch != null) {
+      if (d.bangsMismatch === true) flags.push("bangsMismatch");
+      if (d.hairColorShift === true) flags.push("hairColorShift");
+      if (flags.length) {
+        sum -= (scores.hairMatch - Math.min(scores.hairMatch, 4)) * WEIGHT.hairMatch;
+        scores.hairMatch = Math.min(scores.hairMatch, 4);
+      }
+    }
+    if (d.unwantedHeadwear === true && expect.outfit) flags.push("unwantedHeadwear");
     const overall = wsum ? Math.round((sum / wsum) * 10) : 0;
-    const critical = Object.entries(CRITICAL).some(([k, min]) => scores[k as QaKey] != null && (scores[k as QaKey] as number) < (min as number));
+    const critical = flags.length > 0 || Object.entries(CRITICAL).some(([k, min]) => scores[k as QaKey] != null && (scores[k as QaKey] as number) < (min as number));
     return {
       scores,
       overall,
@@ -153,6 +184,7 @@ List concrete issues (short English). Give one fix instruction for the image mod
       issues: (d.issues ?? []).map(String).slice(0, 6),
       fix: String(d.fix ?? "").slice(0, 500),
       apparentAge: String(d.apparentAge ?? "").slice(0, 60),
+      ...(flags.length ? { flags } : {}),
       checkedAt,
     };
   } catch (err) {

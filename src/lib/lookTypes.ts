@@ -70,7 +70,7 @@ export const LENGTH3 = ["short", "medium", "long"] as const;
 export const NOSE_TIPS = ["rounded", "button", "pointed", "slightly bulbous"] as const;
 export const JAWLINES = ["soft", "rounded", "defined", "angular", "v-line"] as const;
 export const SKIN_TONES = ["fair cool", "fair neutral", "light warm", "medium warm", "tan", "deep tan"] as const;
-export const SKIN_TEXTURES = ["clear with visible pores", "slightly oily t-zone", "dry patches", "a few faint acne marks", "light freckling"] as const;
+export const SKIN_TEXTURES = ["clear with visible pores", "slightly oily t-zone", "dry patches", "a few faint acne marks", "light freckling", "clear, smooth with a natural glow", "slightly uneven tone with visible pores"] as const;
 export const EXPRESSIONS = ["calm neutral", "slight closed-mouth smile", "bright open smile", "subtle pout", "sleepy relaxed", "cool deadpan"] as const;
 
 export type Face = {
@@ -107,6 +107,8 @@ export type Face = {
   impression: string;
   /** 얼굴상 */
   faceType: FaceType;
+  /** 외모 수준 0~100 (만들 때 정해 둔다. 플레이어 수준에 맞춘 캐릭터는 낮을 수도 있다) */
+  appeal?: number;
   description: string;
 };
 
@@ -339,6 +341,10 @@ export const QA_KEYS = [
   "context",
   "noText",
   "renderStyle",
+  "handLogic",
+  "cleanDetails",
+  "cameraHolder",
+  "appeal",
 ] as const;
 export type QaKey = (typeof QA_KEYS)[number];
 export const QA_LABEL: Record<QaKey, string> = {
@@ -357,6 +363,10 @@ export const QA_LABEL: Record<QaKey, string> = {
   context: "배경·상황",
   noText: "글자·워터마크 없음",
   renderStyle: "실사/2D 유지",
+  handLogic: "손 개수·촬영 논리",
+  cleanDetails: "잔실밥·배경 인물",
+  cameraHolder: "찍은 사람 일치",
+  appeal: "외모 수준 일치",
 };
 
 export type QaResult = {
@@ -369,6 +379,8 @@ export type QaResult = {
   fix: string;
   /** 모델이 본 인상 (추정치일 뿐 실제 나이를 잰 값이 아님) */
   apparentAge?: string;
+  /** 꼭 지켜야 하는데 어긴 것 (예: 앞머리 불일치, 머리색 변화, 실내 모자) */
+  flags?: string[];
   checkedAt: string;
   error?: string;
 };

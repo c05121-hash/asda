@@ -6,7 +6,8 @@ import { generateImage, inlineWebp } from "./imageQueue";
 import { basicsOf, getLook, saveLook, updateLook } from "./lookStore";
 import { IDENTITY_SHOTS, type IdentityPack, type IdentityShot, type Look, type QaResult } from "./lookTypes";
 import { saveMeta } from "./photoMeta";
-import { buildIdentityPrompt, type PromptSubject } from "./photoPrompt";
+import { buildIdentityPrompt, hairCheckText, type PromptSubject } from "./photoPrompt";
+import { DEFAULT_LOOKS, appealText } from "./lookGen";
 import { checkPhoto, qaRank } from "./photoQA";
 
 // 캐릭터 기준 이미지(Identity Pack): 정면 → 45도 → 옆 → 상반신 → 전신.
@@ -40,7 +41,8 @@ export async function generateIdentityShot(shot: IdentityShot, s: IdentitySubjec
           artStyle: look.artStyle,
           face: look.face.description,
           body: shot === "full" || shot === "upper" ? look.body.description : undefined,
-          hair: look.hair.description,
+          hair: hairCheckText(look),
+          appeal: appealText(look.face.appeal ?? DEFAULT_LOOKS, s),
         })
       : null;
     const cur: ShotResult = { bytes, prompt: text, model: res.model, qa, ms: res.ms, tries: res.tries };

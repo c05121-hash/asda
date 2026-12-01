@@ -56,6 +56,8 @@ const KO: Record<string, string> = {
   tan: "구릿빛",
   "deep tan": "짙은 구릿빛",
   "clear with visible pores": "맑음 (모공 보임)",
+  "clear, smooth with a natural glow": "맑고 윤기 있음",
+  "slightly uneven tone with visible pores": "톤이 조금 고르지 않음 (모공 보임)",
   "slightly oily t-zone": "T존 약간 번들",
   "dry patches": "건조한 편",
   "a few faint acne marks": "옅은 여드름 자국",
