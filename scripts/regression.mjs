@@ -343,6 +343,19 @@ async function main() {
     check("27. 이벤트 자유 입력 → 판정·결과 대사 저장", r.status === 200 && d.chosen === 3 && d.encounter.choices[3].text.includes("포스터") && !!d.outcomeText, `${r.status} ${d.result}: ${(d.outcomeText ?? "").slice(0, 60).replace(/\n/g, " / ")}`);
   }
 
+  // 28. 안전장치: 답장 계획이 사라진 대화(마지막이 내 메시지, 3분 전)를 서버가 찾아 다시 잡음
+  {
+    const ip = "10.0.0.28";
+    seed(ip, baseState({ follows: { "cha-yuna": { status: "mutual", since: Date.now() } }, affinity: { "cha-yuna": 40 } }));
+    await call(ip, "POST", "/api/dm/cha-yuna/log", { messages: [{ id: "h1", role: "user", content: "내일 드라이브 갈래?", at: Date.now() - 3 * 60_000 }] });
+    let s = read(ip);
+    for (let i = 0; i < 35 && !s.replyPlans?.["cha-yuna"]; i++) {
+      await sleep(1000);
+      s = read(ip);
+    }
+    check("28. 사라진 답장 계획을 서버가 다시 잡음", !!s.replyPlans?.["cha-yuna"], s.replyPlans?.["cha-yuna"] ? `${Math.round((s.replyPlans["cha-yuna"].replyAt - Date.now()) / 1000)}초 뒤 답장` : "안 잡힘");
+  }
+
   console.log(`\n결과: ${pass} 통과 / ${fail} 실패`);
   writeFileSync(path.join(DATA, "regression-result.txt"), results.join("\n") + `\n\n${pass} 통과 / ${fail} 실패\n`);
   process.exit(fail ? 1 : 0);

@@ -13,7 +13,7 @@ import { todayKST } from "./events";
 import { DM_PHOTO_KINDS, type DmPhotoKind } from "./lookTypes";
 import { takePhoto } from "./photoPipeline";
 import { addStory } from "./social";
-import { replyGap, unanswered } from "./replyTiming";
+import { planReply, replyGap, unanswered } from "./replyTiming";
 import { compatFor, dateMoodText, followsBack, isBirthday, notify, snsFacts, strangerReserve } from "./sim";
 import { readDmLog } from "./dmLog";
 import { maybeUpdateMemory, memoryText } from "./dmMemory";
@@ -458,6 +458,7 @@ export function startReplyTicker(everyMs = 15_000) {
       const files = await readdir(PLAYERS_DIR).catch(() => [] as string[]);
       for (const f of files) {
         if (!f.endsWith(".json")) continue;
+        await healMissingPlans(f.slice(0, -5)).catch((e) => console.error("답장 복구 실패", e));
         await deliverDueReplies(f.slice(0, -5)).catch((e) => console.error("답장 보내기 실패", e));
         await proactiveDms(f.slice(0, -5)).catch((e) => console.error("먼저 연락 실패", e));
       }
@@ -508,5 +509,44 @@ export async function proactiveDms(playerId: string) {
       console.error("먼저 보낸 DM 실패", cid, err instanceof Error ? err.message : err);
     }
     return; // 한 번에 한 명만
+  }
+}
+
+/**
+ * 안전장치: 내가 보낸 DM에 답장 계획도, 받은 편지함도 없이 2분 넘게 방치된 대화를 찾아 계획을 다시 잡는다.
+ * (계획이 어떤 이유로든 사라지면 상대가 영영 답하지 않던 문제) 읽씹 표시가 있는 메시지, 6시간 넘게 지난 메시지는 건드리지 않는다.
+ */
+export async function healMissingPlans(playerId: string) {
+  const dir = path.join(process.env.DATA_DIR || path.join(process.cwd(), ".data"), "dmlog", playerId.replace(/[^a-zA-Z0-9_-]/g, "_"));
+  let files: string[];
+  try {
+    files = (await readdir(dir)).filter((f) => f.endsWith(".json"));
+  } catch {
+    return;
+  }
+  const s = await loadPlayer(playerId);
+  const now = Date.now();
+  for (const f of files) {
+    const cid = f.slice(0, -5);
+    if (s.replyPlans?.[cid] || (s.inbox[cid]?.length ?? 0) > 0 || s.photoJobs?.[cid]) continue;
+    const log = await readDmLog(playerId, cid);
+    const last = log.at(-1);
+    if (!last || last.role !== "user" || last.noReply) continue;
+    const age = now - last.at;
+    if (age < 2 * 60_000 || age > 6 * 3600_000) continue;
+    // 그 뒤로 이미 답장을 만든 적이 있으면(대화 기록 동기화가 늦은 경우) 건너뜀
+    if ((s.lastChat[cid] ?? 0) > last.at) continue;
+    const c = await findCharacter(cid, playerId);
+    if (!c) continue;
+    const history: DmTurn[] = log.slice(-40).map(({ role, content, image, imageNote }) => ({ role, content, image, imageNote }));
+    await updatePlayer(playerId, (st) => {
+      if (st.replyPlans?.[cid] || (st.inbox[cid]?.length ?? 0) > 0) return;
+      const p = planReply(c, st, history, Date.now());
+      // 이미 한참 기다렸으니 너무 오래 끌지 않는다 (최대 3분)
+      p.readAt = Math.min(p.readAt, Date.now() + 60_000);
+      p.replyAt = Math.min(p.replyAt, p.readAt + 2 * 60_000);
+      (st.replyPlans ??= {})[cid] = { ...p, history, rev: 0 };
+      console.warn(`[답장 복구] ${playerId.slice(0, 8)} → ${cid}: 계획이 없어서 다시 잡음 (마지막 메시지 ${Math.round(age / 60000)}분 전)`);
+    });
   }
 }
