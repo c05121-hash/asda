@@ -50,7 +50,7 @@ async function migrateOne(c: Character, steps: MigrateStep[], log: (s: string) =
   }
   if (steps.includes("feed")) {
     const old = await getFeed(c);
-    const feed = await generateFeed(c, { posts: 4, highlights: 2 });
+    const feed = await generateFeed(c, { posts: 2, highlights: 0 });
     // 기본 캐릭터의 예전 피드 이미지는 레포에서 지운다 (새 피드가 만들어졌을 때만)
     if (c.creatorId === "system" && feed.posts.length) {
       const keep = new Set([...feed.posts.map((p) => p.image), ...feed.highlights.map((h) => h.image)]);
@@ -75,14 +75,17 @@ export function startMigration(chars: Character[], steps: MigrateStep[]): Migrat
   };
   (async () => {
     try {
-      for (const c of chars) {
-        job.current = c.id;
-        try {
-          await migrateOne(c, steps, log);
-        } catch (err) {
-          log(`${c.name}: 실패 — ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
+      // 캐릭터끼리는 동시에 진행한다 (이미지 호출 수는 imageQueue가 제한)
+      await Promise.all(
+        chars.map(async (c) => {
+          job.current = c.id;
+          try {
+            await migrateOne(c, steps, log);
+          } catch (err) {
+            log(`${c.name}: 실패 — ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }),
+      );
       job.state = "done";
     } catch {
       job.state = "error";
