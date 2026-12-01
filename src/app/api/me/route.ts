@@ -45,6 +45,7 @@ export async function GET() {
     inboxCount: Object.fromEntries(Object.entries(s.inbox).map(([k, v]) => [k, v.length])),
     partners: s.partners,
     reputation: s.reputation,
+    adult: Boolean(s.adult),
     money: s.money,
     job: s.job,
     investments: s.investments,
@@ -78,14 +79,16 @@ export async function PUT(req: Request) {
 const patchSchema = z.object({
   isPublic: z.boolean().optional(),
   readNotifications: z.boolean().optional(),
+  adult: z.boolean().optional(),
 });
 
-/** 계정 공개 전환, 알림 읽음 처리 */
+/** 계정 공개 전환, 알림 읽음 처리, 19세 이상 확인 */
 export async function PATCH(req: Request) {
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
   await updatePlayer(await getPlayerId(), (s) => {
     if (parsed.data.isPublic !== undefined) s.isPublic = parsed.data.isPublic;
+    if (parsed.data.adult !== undefined) s.adult = parsed.data.adult;
     if (parsed.data.readNotifications) for (const n of s.notifications) n.read = true;
   });
   return Response.json({ ok: true });

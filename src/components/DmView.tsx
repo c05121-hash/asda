@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { readDm, writeDm, type DmMessage } from "@/lib/chatIndex";
-import { DATE_DAYS, DATE_PLACES, GIFTS } from "@/lib/gifts";
+import { ADULT_DATE_PLACES, DATE_DAYS, DATE_PLACES, GIFTS, isAdultPlace } from "@/lib/gifts";
+import { todayKST } from "@/lib/events";
 import { SHOT_LABEL } from "@/lib/lookTypes";
 import Avatar from "./Avatar";
 import { affinityLabel, usePlayer } from "./PlayerProvider";
@@ -118,7 +119,7 @@ export default function DmView({ character, stories }: Props) {
     }
   }
 
-  async function send(history: DmMessage[], storyContext?: string, nudge?: "idle" | "typing") {
+  async function send(history: DmMessage[], storyContext?: string, nudge?: "idle" | "typing" | "date") {
     setError(null);
     setBusy(true);
     setWaiting(true);
@@ -200,6 +201,23 @@ export default function DmView({ character, stories }: Props) {
     send([...messages, { role: "user", content: `🎁 ${g.name}`, at: Date.now() }]);
   }
 
+  // 오늘 이 사람과 잡힌 데이트 약속 → 채팅 위에 '데이트하러 가기' 버튼
+  const todayDate = (player?.dates ?? []).find((d) => d.charId === character.id && d.status === "accepted" && d.date === todayKST());
+  const places: readonly string[] = player?.adult ? [...DATE_PLACES, ...ADULT_DATE_PLACES] : DATE_PLACES;
+
+  async function goDate(id: string) {
+    if (busy) return;
+    setBusy(true);
+    const res = await fetch("/api/date/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok || data.error) return setError(data.error ?? "데이트를 진행하지 못했어요.");
+    await refresh();
+    setToast(`${character.name}님과 ${data.place} 데이트를 했어요${data.delta > 0 ? ` · 호감도 +${data.delta}` : ""}`);
+    // 데이트를 마치고 헤어진 뒤 상대가 먼저 연락한다
+    setTimeout(() => send(messages, undefined, "date"), 2500);
+  }
+
   async function askDate(place: string) {
     if (busy) return;
     setPanel(null);
@@ -251,6 +269,20 @@ export default function DmView({ character, stories }: Props) {
           <div className="h-full bg-lamp transition-[width] duration-500" style={{ width: `${affinity}%` }} />
         </div>
       </header>
+
+      {todayDate && (
+        <div className="border-b border-line bg-ink-raised">
+          <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-4 py-2.5">
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="font-semibold">오늘 {todayDate.place} 데이트 약속</span>
+              <span className="text-mist"> · 만나러 가면 데이트가 진행돼요</span>
+            </p>
+            <button type="button" onClick={() => goDate(todayDate.id)} disabled={busy} className="h-9 shrink-0 rounded-lg bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">
+              데이트하러 가기
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 overflow-y-auto" aria-live="polite" aria-busy={busy}>
         <div className="mx-auto w-full max-w-2xl px-3 pt-6 pb-4">
@@ -349,9 +381,15 @@ export default function DmView({ character, stories }: Props) {
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {DATE_PLACES.map((pl) => (
-                    <button key={pl} type="button" onClick={() => askDate(pl)} disabled={busy} className="rounded-xl border border-line px-3 py-2 text-sm disabled:opacity-40">
-                      {pl}
+                  {places.map((pl) => (
+                    <button
+                      key={pl}
+                      type="button"
+                      onClick={() => askDate(pl)}
+                      disabled={busy}
+                      className={`rounded-xl border px-3 py-2 text-sm disabled:opacity-40 ${isAdultPlace(pl) ? "border-brand text-brand" : "border-line"}`}
+                    >
+                      {isAdultPlace(pl) ? `🔞 ${pl}` : pl}
                     </button>
                   ))}
                 </div>

@@ -162,8 +162,8 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 브라우저에만 저장된 값
-    setAdult(localStorage.getItem(ADULT_KEY) === "1");
-  }, []);
+    setAdult(localStorage.getItem(ADULT_KEY) === "1" || Boolean(player?.adult));
+  }, [player?.adult]);
 
   if (!player?.profile) return <p className="py-16 text-center text-mist">불러오는 중…</p>;
   const p = player;
@@ -175,10 +175,13 @@ export default function Settings() {
     setSaving(false);
   }
 
-  function toggleAdult() {
+  async function toggleAdult() {
     if (adult) localStorage.removeItem(ADULT_KEY);
     else localStorage.setItem(ADULT_KEY, "1");
     setAdult(!adult);
+    // 서버에도 저장한다 (모텔 데이트 같은 성인 전용 기능은 서버에서 확인)
+    await fetch("/api/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ adult: !adult }) });
+    await refresh();
   }
 
   return (
@@ -210,10 +213,10 @@ export default function Settings() {
         <div className="flex items-start gap-3 px-4 py-3">
           <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded border border-paper text-[10px] font-bold">19</span>
           <div className="min-w-0 flex-1">
-            <p>성인 전용 캐릭터 보기</p>
-            <p className="mt-0.5 text-sm text-mist">만 19세 이상만 켜 주세요. 끄면 19+ 프로필과 대화를 열 때 다시 확인해요.</p>
+            <p>성인 전용 콘텐츠</p>
+            <p className="mt-0.5 text-sm text-mist">만 19세 이상만 켜 주세요. 19+ 캐릭터와 모텔 데이트가 열려요. 끄면 19+ 프로필과 대화를 열 때 다시 확인해요.</p>
           </div>
-          <Switch on={adult} onToggle={toggleAdult} label="성인 전용 캐릭터 보기" />
+          <Switch on={adult} onToggle={toggleAdult} label="성인 전용 콘텐츠" />
         </div>
       </Group>
 

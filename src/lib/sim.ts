@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { genderOf, idealOf, statsOf, type Character } from "./characters";
 import { computeCompat, overall, playerStats, START_MONEY, statsNear, type Compat, type Gender, type Stats } from "./compat";
 import { generateHeroineSetup } from "./encounter";
+import { isAdultPlace } from "./gifts";
 import { startIdentityJob } from "./identity";
 import { normalizeLook } from "./lookGen";
 import { basicsOf, saveLook } from "./lookStore";
@@ -335,7 +336,13 @@ export async function scheduleHello(playerId: string, c: Character) {
 /** 데이트가 끝나고 한두 시간 뒤 상대가 먼저 연락한다 */
 export async function scheduleAfterDate(playerId: string, c: Character, place: string) {
   const s = await loadPlayer(playerId);
-  const text = await opener(c, s, `방금 ${s.profile?.nickname ?? "상대"}와 ${place} 데이트를 하고 집에 와서 먼저 DM을 보낸다`);
+  const who = s.profile?.nickname ?? "상대";
+  const situation = !s.adult
+    ? `방금 ${who}와 ${place} 데이트를 하고 집에 와서 먼저 DM을 보낸다`
+    : isAdultPlace(place)
+      ? `방금 ${who}와 모텔에서 단둘이 시간을 보내고 헤어져 집에 와서 먼저 DM을 보낸다. 여운이 남아 은근하고 야릇하게, 성인 연인끼리처럼`
+      : `방금 ${who}와 ${place} 데이트를 하고 집에 와서 먼저 DM을 보낸다. 설렘이 남아 은근히 야릇한 플러팅을 섞어서`;
+  const text = await opener(c, s, situation);
   const at = Date.now() + Math.round((30 + Math.random() * 120) * 60_000);
   await updatePlayer(playerId, (st) => {
     (st.pending ??= []).push({ at, kind: "hello", charId: c.id, text });

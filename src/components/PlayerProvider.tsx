@@ -59,6 +59,8 @@ export type PlayerView = {
   inboxCount: Record<string, number>;
   partners: string[];
   reputation: number;
+  /** 19세 이상 확인 */
+  adult?: boolean;
   money: number | null;
   job: Job | null;
   investments: Investment[];

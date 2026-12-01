@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { usePlayer } from "./PlayerProvider";
 
 const KEY = "darak:adult-ok";
 const listeners = new Set<() => void>();
@@ -10,8 +11,10 @@ const read = () => localStorage.getItem(KEY) === "1";
 
 // 샘플 단계의 자가 확인. 실제 서비스에서는 본인인증(성인 인증)으로 바꿔야 한다.
 export default function AdultGate({ children }: { children: React.ReactNode }) {
-  const ok = useSyncExternalStore(subscribe, read, () => false);
-  if (ok) return <>{children}</>;
+  const local = useSyncExternalStore(subscribe, read, () => false);
+  const { player } = usePlayer();
+  // 이 브라우저에서 확인했거나, 계정에 19세 이상 확인이 켜져 있으면 통과
+  if (local || player?.adult) return <>{children}</>;
   return (
     <div className="mx-auto max-w-md px-6 py-24">
       <p className="font-serif text-3xl">19세 이상만 볼 수 있어요</p>
@@ -22,6 +25,7 @@ export default function AdultGate({ children }: { children: React.ReactNode }) {
           onClick={() => {
             localStorage.setItem(KEY, "1");
             listeners.forEach((l) => l());
+            fetch("/api/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ adult: true }) }).catch(() => {});
           }}
           className="h-11 rounded-xl bg-brand px-5 font-semibold text-white"
         >

@@ -131,6 +131,8 @@ export type PlayerState = {
   dates?: DatePlan[];
   /** 헤어진 상대: 캐릭터ID → 언제, 바람 때문인지. 대화 프롬프트에 들어간다 */
   breakups?: Record<string, { at: number; cheated: boolean }>;
+  /** 19세 이상 확인 (설정·성인 캐릭터 화면에서 켠다). 모텔 데이트 같은 성인 전용 기능에 쓴다 */
+  adult?: boolean;
 };
 
 export type Pending = {

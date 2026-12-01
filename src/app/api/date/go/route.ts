@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { loadClock } from "@/lib/clock";
+import { isAdultPlace } from "@/lib/gifts";
 import { todayKST } from "@/lib/events";
 import { clampAffinity, getPlayerId, loadPlayer, updatePlayer } from "@/lib/player";
 import { compatFor, notify, scheduleAfterDate } from "@/lib/sim";
@@ -23,9 +24,10 @@ export async function POST(req: Request) {
     const cp = compatFor(c, s);
     const delta = Math.round((6 + Math.random() * 8) * cp.boost);
     s.affinity[c.id] = clampAffinity((s.affinity[c.id] ?? 0) + delta);
-    s.memories[c.id] = `${s.memories[c.id] ? `${s.memories[c.id]} ` : ""}${plan.date}에 같이 ${plan.place} 데이트를 했다.`.slice(-600);
+    const what = isAdultPlace(plan.place) ? "모텔에서 단둘이 밤을 보냈다" : `같이 ${plan.place} 데이트를 했다`;
+    s.memories[c.id] = `${s.memories[c.id] ? `${s.memories[c.id]} ` : ""}${plan.date}에 ${what}.`.slice(-600);
     notify(s, { kind: "dm", text: `${c.name}님과 ${plan.place} 데이트를 했어요.`, charId: c.id });
-    return { delta, affinity: s.affinity[c.id] };
+    return { delta, affinity: s.affinity[c.id], charId: c.id, place: plan.place };
   });
   after(() => scheduleAfterDate(playerId, c, plan.place).catch((e) => console.error("데이트 후 DM 실패", e)));
   return Response.json(res ?? { error: "약속을 찾지 못했어요." });

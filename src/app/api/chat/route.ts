@@ -8,6 +8,9 @@ import { buildSystemInstruction, splitMeta, toneRule } from "@/lib/prompt";
 import { situationText } from "@/lib/outfit";
 import { compatFor, followsBack, isBirthday, notify, strangerReserve } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
+import { todayKST } from "@/lib/events";
+import { loadClock } from "@/lib/clock";
+import { isAdultPlace } from "@/lib/gifts";
 
 const MAX_HISTORY = 40;
 
@@ -21,19 +24,28 @@ const bodySchema = z.object({
         image: z.string().optional(),
       }),
     )
-    .min(1)
     .max(500),
   // 스토리에 답장하는 경우 그 스토리 내용
   story: z.string().max(600).optional(),
   // 사용자가 말이 없을 때 캐릭터가 먼저 보내는 메시지
   //  idle: 대화가 끊김 → 지금 하는 일을 말하거나 일상 사진 / typing: 입력 중이다가 지움 → "자?" 같은 반응
-  nudge: z.enum(["idle", "typing"]).optional(),
+  //  date: 방금 데이트를 마침 → 상대가 먼저 데이트 후 DM
+  nudge: z.enum(["idle", "typing", "date"]).optional(),
 });
 
-const NUDGE: Record<"idle" | "typing", string> = {
+const NUDGE: Record<"idle" | "typing" | "date", string> = {
+  date: "[상황 안내 — 사용자 메시지 아님] 방금 사용자와 데이트를 마치고 헤어져 집에 왔습니다. 당신이 먼저 DM을 보내세요. 아래 [데이트 후] 분위기대로, 성격과 말투에 맞게 두세 마디. affinity는 0.",
   idle: "[상황 안내 — 사용자 메시지 아님] 사용자가 한동안 답이 없습니다. 당신이 먼저 짧게 말을 거세요. 지금 무엇을 하고 있는지(장소·시간대에 맞게, 예: PC방이면 게임 화면, 카페면 음료) 말하고, 호감도가 20 이상이면 그 모습을 daily 사진으로 보내도 좋습니다. 재촉하거나 서운해하는 건 호감도와 성격에 맞게. affinity는 0.",
   typing: "[상황 안내 — 사용자 메시지 아님] 사용자가 메시지를 한참 입력하다가 보내지 않고 지웠습니다(입력 중 표시가 떴다가 사라짐). 그걸 눈치챈 것처럼 가볍게 반응하세요. 예: '뭐야 쓰다 말았어?', '자?', '할 말 있음 해 ㅋㅋ'. 성격과 호감도에 맞게 한두 마디. affinity는 0.",
 };
+
+/** 오늘 데이트를 한 뒤의 대화 분위기. 19세 이상 확인을 켠 계정이면 야릇한 말을 주고받는다 */
+function afterDateText(place: string, adult: boolean) {
+  if (!adult) return `[데이트 후] 오늘 사용자와 ${place} 데이트를 했습니다. 즐거웠던 순간을 떠올리며 평소보다 다정하게 말합니다.`;
+  if (isAdultPlace(place))
+    return "[데이트 후] 오늘 사용자와 모텔에서 단둘이 밤을 보냈습니다(성인끼리 합의한 관계). 그 여운이 남아 야릇한 말을 주고받습니다: 함께 있던 순간과 스킨십을 은근히 떠올리고, 설렘·부끄러움·아쉬움을 드러내고, 다음에 또 보자고 유혹하듯 말합니다. 성격과 말투에 맞게, 실제 연인끼리 DM하듯 자연스럽게.";
+  return `[데이트 후] 오늘 사용자와 ${place} 데이트를 했습니다. 설렘이 남아 있어 손잡기·눈 마주침 같은 순간을 떠올리며 은근히 야릇한 플러팅을 섞습니다. 성격에 맞게.`;
+}
 
 // 성인 캐릭터는 성적 표현 필터를 끈다. 위험 행위(DANGEROUS_CONTENT)는 항상 기본 차단 유지.
 // Google의 정책상 끌 수 없는 필터(아동 안전 등)는 이 설정과 관계없이 동작한다.
@@ -61,6 +73,7 @@ export async function POST(req: Request) {
   }
   const { characterId, messages, story, nudge } = parsed.data;
 
+  await loadClock();
   const playerId = await getPlayerId();
   const character = await findCharacter(characterId, playerId);
   if (!character) {
@@ -71,7 +84,7 @@ export async function POST(req: Request) {
   const status = player.follows[characterId]?.status;
   const stranger = status !== "mutual" && status !== "request_in";
   const affinity = player.affinity[characterId] ?? (stranger ? 10 : 20);
-  const last = messages[messages.length - 1];
+  const last = messages.at(-1);
   // 샘플 단계: 사용자별 메시지 한도 없음. 한 번에 보내는 글자 수만 제한.
   const encoder0 = new TextEncoder();
   const quiet = () =>
@@ -80,12 +93,22 @@ export async function POST(req: Request) {
     });
   const breakup = player.breakups?.[characterId];
   const brokeUp = Boolean(breakup) && !player.partners.includes(characterId);
-  if (nudge) {
+  // 오늘 한 데이트 (데이트 후 분위기, 데이트 후 먼저 DM)
+  const today = todayKST();
+  const dateToday = player.dates?.findLast((d) => d.charId === characterId && d.status === "done" && d.date === today);
+  if (nudge === "date") {
+    // 데이트 후 DM은 그 데이트마다 한 번만
+    if (!dateToday || dateToday.followed) return quiet();
+    await updatePlayer(playerId, (st) => {
+      const d = st.dates?.find((x) => x.id === dateToday.id);
+      if (d) d.followed = true;
+    });
+  } else if (nudge) {
     // 먼저 말 걸기는 내 말에 대한 답 뒤에서 한 번만. 헤어진 사이거나 상대가 연달아 보낸 뒤에는 조용히 넘어간다
     const li = messages.findLastIndex((m) => m.role === "user");
     const tail = li < 0 ? messages.length : messages.length - 1 - li;
     if (affinity < 20 || brokeUp || li < 0 || tail === 0 || tail > 4) return quiet();
-  } else if (last.role !== "user" || !last.content.trim() || last.content.length > 2000) {
+  } else if (!last || last.role !== "user" || !last.content.trim() || last.content.length > 2000) {
     return Response.json({ error: "메시지는 2,000자까지 보낼 수 있습니다." }, { status: 400 });
   }
 
@@ -131,6 +154,7 @@ export async function POST(req: Request) {
     attitudeFor(compat),
     stranger ? "[메시지 요청] 사용자는 아직 서로 팔로우하지 않은 사람입니다. 모르는 사람에게서 온 DM처럼 반응하세요 (경계하거나, 궁금해하거나, 성격대로). 마음에 들면 대화를 이어 갑니다." : "",
     isPartner ? "[연인] 사용자는 당신의 연인입니다. 연인답게 다정하고 질투도 합니다." : "",
+    dateToday ? afterDateText(dateToday.place, Boolean(player.adult)) : "",
     brokeUp
       ? breakup!.cheated
         ? "[이별] 당신은 사용자가 바람피운 걸 알고 직접 헤어지자고 했습니다(대화 기록의 이별 메시지는 당신이 보낸 것). 아직 상처받고 화가 나 있어 냉담합니다. 사용자가 진심으로 사과하고 노력하면 조금씩 풀릴 수 있습니다."
