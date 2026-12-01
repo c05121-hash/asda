@@ -6,6 +6,7 @@
 import { FACE_TYPES, rng, type FaceType } from "./compat";
 import {
   ART_STYLES,
+  BODY_LIMITS,
   BODY_TYPES,
   FASHION_STYLES,
   type ArtStyle,
@@ -364,7 +365,12 @@ export function validateBody(input: Body, b: Pick<LookBasics, "gender" | "age">)
   x.muscleLevel = clamp(ml, Math.max(0, mLo - 12), Math.min(100, mHi + 12));
   if (x.muscleLevel !== ml) fixes.push(`근육량을 '${x.bodyType}' 체형에 맞게 ${x.muscleLevel}로 고쳤어요.`);
 
-  for (const k of ["shoulderWidthCm", "chestCm", "waistCm", "hipCm", "armLengthCm", "thighCm", "calfCm"] as const) x[k] = r1(x[k]);
+  // 키 비율로 맞춘 값이 저장 허용 범위를 벗어나면 저장이 실패하므로 마지막에 범위 안으로 넣는다.
+  // (예: 키 145cm면 허리 하한 0.33×145 = 47.9cm인데 저장 하한은 50cm)
+  for (const k of ["weightKg", "shoulderWidthCm", "chestCm", "waistCm", "hipCm", "armLengthCm", "thighCm", "calfCm"] as const) {
+    const [lo, hi] = BODY_LIMITS[k];
+    x[k] = r1(clamp(x[k], lo, hi));
+  }
   x.silhouette = silhouetteOf(x, F);
   x.description = describeBody(x, b);
   return { body: x, fixes };

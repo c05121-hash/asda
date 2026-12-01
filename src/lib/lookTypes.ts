@@ -6,6 +6,19 @@ import type { FaceType, Gender } from "./compat";
 
 /* ───────── 체형 ───────── */
 
+/** 몸 치수의 허용 범위(cm·kg). 저장 검증(lookSchema)과 자동 보정(validateBody)이 같은 값을 쓴다. */
+export const BODY_LIMITS = {
+  heightCm: [140, 210],
+  weightKg: [35, 160],
+  shoulderWidthCm: [28, 60],
+  chestCm: [60, 140],
+  waistCm: [50, 130],
+  hipCm: [70, 140],
+  armLengthCm: [55, 95],
+  thighCm: [35, 85],
+  calfCm: [25, 55],
+} as const;
+
 export const BODY_TYPES = ["마른", "슬림", "평균", "탄탄", "운동형", "근육질", "볼륨감", "통통", "어깨 넓은", "하체 발달", "상체 발달", "복합"] as const;
 export type BodyType = (typeof BODY_TYPES)[number];
 
