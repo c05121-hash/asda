@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PortalCategory, PortalItem } from "@/lib/portal";
 import { usePlayer } from "./PlayerProvider";
 
@@ -26,9 +26,9 @@ function priceText(i: PortalItem) {
   }
 }
 
-export default function Portal() {
+export default function Portal({ initialQuery = "" }: { initialQuery?: string }) {
   const { player, refresh } = usePlayer();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [results, setResults] = useState<PortalItem[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +47,16 @@ export default function Portal() {
     if (!res.ok) return setError(data.error ?? "검색하지 못했어요.");
     setResults(data.results);
   }
+
+  // 탐색 화면에서 검색어를 들고 넘어오면 바로 찾는다
+  const ran = useRef(false);
+  useEffect(() => {
+    if (ran.current || !initialQuery.trim()) return;
+    ran.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 처음 한 번 검색
+    search(initialQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuery]);
 
   async function act(i: PortalItem) {
     const amount = Number(amounts[i.id]) || undefined;
@@ -80,9 +90,9 @@ export default function Portal() {
           maxLength={60}
           onChange={(e) => setQ(e.target.value)}
           placeholder="여행, 숙소, 채용, 투자, 기부…"
-          className="h-13 min-w-0 flex-1 rounded-2xl border-2 border-lamp bg-ink-raised px-5 text-lg placeholder:text-mist/60 focus:outline-none"
+          className="h-13 min-w-0 flex-1 rounded-2xl border-2 border-paper bg-ink-raised px-5 text-lg placeholder:text-mist/60 focus:outline-none"
         />
-        <button type="submit" disabled={loading} className="h-13 shrink-0 rounded-2xl bg-lamp px-6 font-semibold text-ink disabled:opacity-50">
+        <button type="submit" disabled={loading} className="h-13 shrink-0 rounded-2xl bg-brand px-6 font-semibold text-white disabled:opacity-50">
           검색
         </button>
       </form>
@@ -106,7 +116,7 @@ export default function Portal() {
       </p>
 
       {loading && <p className="mt-8 text-mist" role="status">검색하는 중…</p>}
-      {error && <p role="alert" className="mt-8 text-lamp">{error}</p>}
+      {error && <p role="alert" className="mt-8 text-lamp-ink">{error}</p>}
 
       {results && !loading && (
         <ol className="mt-6 divide-y divide-line">
@@ -138,7 +148,7 @@ export default function Portal() {
                       <span className="text-sm text-mist">만 원</span>
                     </>
                   )}
-                  <button type="button" onClick={() => act(i)} className="h-10 rounded-lg bg-ink-raised px-4 text-sm font-semibold text-lamp">
+                  <button type="button" onClick={() => act(i)} className="h-10 rounded-lg bg-ink-raised px-4 text-sm font-semibold text-lamp-ink">
                     {ACTION[i.category]}
                   </button>
                 </div>
@@ -159,7 +169,7 @@ export default function Portal() {
                 <li key={inv.id} className="flex items-center gap-3 py-2.5 text-sm">
                   <span className="flex-1">{inv.name}</span>
                   <span className="tabular-nums">{won(inv.value)}</span>
-                  <span className={`w-20 text-right tabular-nums ${gain >= 0 ? "text-lamp" : "text-mist"}`}>
+                  <span className={`w-20 text-right tabular-nums ${gain >= 0 ? "text-lamp-ink" : "text-mist"}`}>
                     {gain >= 0 ? "+" : ""}
                     {gain.toLocaleString("ko-KR")}
                   </span>

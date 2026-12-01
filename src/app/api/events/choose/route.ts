@@ -43,7 +43,7 @@ export async function POST(req: Request) {
         s.memories[id] ??= memory;
         return {
           result: pick.fit,
-          outcome: `${day.encounter.outcomes.good}\n\n…그런데 인사만 하고 맞팔은 오지 않았다. 상대가 보기엔 아직 급이 안 맞는 듯하다. (궁합 ${compat.score}점)`,
+          outcome: `${day.encounter.outcomes.good}\n\n…그런데 인사만 하고 맞팔은 오지 않았다. 상대가 보기엔 아직 뭔가 안 맞는 듯하다. 무엇을 보는 사람인지 알아내야 할 것 같다.`,
           characterId: id,
           needsHeroine: false,
           heroineHint: day.encounter.heroineHint,

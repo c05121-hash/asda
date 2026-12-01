@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { readDm, writeDm, type DmMessage } from "@/lib/chatIndex";
 import Avatar from "./Avatar";
 import { affinityLabel, usePlayer } from "./PlayerProvider";
@@ -208,9 +208,9 @@ export default function DmView({ character, stories }: Props) {
   return (
     <div className="flex h-dvh flex-col">
       <header className="border-b border-line bg-ink pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-3 py-2.5">
-          <Link href="/dm" className="grid size-10 place-items-center text-paper" aria-label="메시지 목록으로">
-            <svg viewBox="0 0 24 24" aria-hidden className="size-6 fill-none stroke-current" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-3 py-2.5 md:max-w-none md:px-6 md:py-3.5">
+          <Link href="/dm" className="grid size-10 place-items-center text-paper md:hidden" aria-label="메시지 목록으로">
+            <svg viewBox="0 0 24 24" aria-hidden className="size-6 fill-none stroke-current" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M15 4.5 7.5 12l7.5 7.5" /></svg>
           </Link>
           <Link href={`/characters/${character.id}`} className="flex min-w-0 flex-1 items-center gap-3">
             <Avatar name={character.name} id={character.id} imageUrl={character.imageUrl} size={36} />
@@ -232,7 +232,8 @@ export default function DmView({ character, stories }: Props) {
           <div className="mb-8 flex flex-col items-center text-center">
             <Avatar name={character.name} id={character.id} imageUrl={character.imageUrl} size={88} />
             <p className="mt-3 text-lg font-semibold">{character.name}</p>
-            <Link href={`/characters/${character.id}`} className="mt-3 rounded-lg bg-ink-raised px-4 py-1.5 text-sm">
+            <p className="text-sm text-mist">{affinityLabel(affinity)} · 다락</p>
+            <Link href={`/characters/${character.id}`} className="mt-3 rounded-lg bg-ink-raised px-4 py-1.5 text-sm font-semibold">
               프로필 보기
             </Link>
           </div>
@@ -240,10 +241,18 @@ export default function DmView({ character, stories }: Props) {
           <ol className="space-y-1">
             {all.map((m, i) => {
               const next = all[i + 1];
+              const prev = all[i - 1];
               const lastOfGroup = !next || next.role !== m.role;
+              // 한 시간 넘게 비면 가운데에 시각을 찍는다
+              const stamp = m.at > 0 && (!prev || prev.at === 0 || m.at - prev.at > 3_600_000);
               return (
+                <Fragment key={i}>
+                  {stamp && (
+                    <li className="py-3 text-center text-xs font-semibold text-mist">
+                      {new Date(m.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" })}
+                    </li>
+                  )}
                 <Bubble
-                  key={i}
                   m={m}
                   showAvatar={m.role === "model" && lastOfGroup}
                   character={character}
@@ -251,6 +260,7 @@ export default function DmView({ character, stories }: Props) {
                   seen={m.role === "user" && i === lastUserIndex && (i < all.length - 1 || Boolean(m.noReply))}
                   noReply={Boolean(m.noReply) && i === all.length - 1}
                 />
+                </Fragment>
               );
             })}
             {draft.map((t, i) => (
@@ -266,7 +276,7 @@ export default function DmView({ character, stories }: Props) {
             )}
           </ol>
           {error && (
-            <p role="alert" className="mt-4 text-center text-sm text-lamp">
+            <p role="alert" className="mt-4 text-center text-sm text-lamp-ink">
               {error}
             </p>
           )}
@@ -300,7 +310,7 @@ export default function DmView({ character, stories }: Props) {
           <label htmlFor="msg" className="sr-only">
             메시지
           </label>
-          <div className="flex min-h-11 flex-1 items-end rounded-3xl border border-line bg-ink-raised pr-1 focus-within:border-mist">
+          <div className="flex min-h-11 flex-1 items-end rounded-3xl border border-line bg-ink pr-1 focus-within:border-mist">
             <textarea
               id="msg"
               value={input}
@@ -316,7 +326,7 @@ export default function DmView({ character, stories }: Props) {
               className="field-sizing-content max-h-36 min-h-11 flex-1 resize-none bg-transparent px-4 py-2.5 leading-relaxed placeholder:text-mist/70 focus:outline-none"
             />
             {input.trim() && (
-              <button type="submit" disabled={busy} className="mb-1 h-9 rounded-full px-3 font-semibold text-lamp disabled:opacity-40">
+              <button type="submit" disabled={busy} className="mb-1 h-9 rounded-full px-3 font-semibold text-brand disabled:opacity-40">
                 보내기
               </button>
             )}
@@ -364,8 +374,8 @@ function Bubble({
           )}
           {m.content && (
             <p
-              className={`rounded-3xl px-4 py-2.5 leading-relaxed whitespace-pre-wrap ${
-                mine ? "bg-lamp text-ink" : "bg-ink-raised"
+              className={`rounded-[22px] px-3.5 py-2 text-[15px] leading-snug whitespace-pre-wrap ${
+                mine ? "bg-brand text-white" : "bg-ink-raised"
               }`}
             >
               {m.content}

@@ -1,40 +1,24 @@
-import { connection } from "next/server";
 import { Suspense } from "react";
-import DmInbox, { type InboxPerson } from "@/components/DmInbox";
-import { getPlayerId, loadPlayer } from "@/lib/player";
-import { findCharacter } from "@/lib/store";
+import { SendIcon } from "@/components/icons";
+import Inbox from "./inbox-data";
 
-async function Inbox() {
-  await connection();
-  const playerId = await getPlayerId();
-  const s = await loadPlayer(playerId);
-  const people: InboxPerson[] = [];
-  for (const [id, f] of Object.entries(s.follows)) {
-    const c = await findCharacter(id, playerId);
-    const waiting = s.inbox[id] ?? [];
-    if (c)
-      people.push({
-        id,
-        name: c.name,
-        imageUrl: c.imageUrl,
-        status: f.status,
-        since: f.since,
-        greeting: waiting.at(-1)?.text ?? c.greeting,
-        affinity: s.affinity[id] ?? 0,
-        unread: waiting.length,
-        partner: s.partners.includes(id),
-      });
-  }
-  return <DmInbox people={people} />;
-}
+export const metadata = { title: "메시지 · 다락" };
 
 export default function DmPage() {
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-10 sm:px-8 md:pt-14">
-      <h1 className="px-1 text-2xl font-semibold">메시지</h1>
-      <Suspense fallback={<p className="mt-8 px-1 text-mist">불러오는 중…</p>}>
-        <Inbox />
-      </Suspense>
-    </main>
+    <>
+      <main className="pb-10 md:hidden">
+        <Suspense fallback={<p className="px-6 py-16 text-center text-mist">불러오는 중…</p>}>
+          <Inbox />
+        </Suspense>
+      </main>
+      <div className="hidden h-dvh flex-col items-center justify-center px-6 text-center md:flex">
+        <span className="grid size-24 place-items-center rounded-full border-2 border-paper">
+          <SendIcon className="size-12" />
+        </span>
+        <p className="mt-4 text-xl">내 메시지</p>
+        <p className="mt-1 text-sm text-mist">맞팔한 사람에게 메시지를 보내 보세요. 답장은 호감도와 상대의 기분에 따라 달라요.</p>
+      </div>
+    </>
   );
 }

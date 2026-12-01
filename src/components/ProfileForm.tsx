@@ -56,17 +56,17 @@ export default function ProfileForm({ submitLabel, next }: { submitLabel: string
     if (next) router.push(next);
   }
 
-  const input = "mt-2 w-full rounded-xl border border-line bg-ink-raised px-4 py-3 placeholder:text-mist/60 focus:border-lamp focus:outline-none";
+  const input = "mt-2 w-full rounded-xl border border-line bg-ink-raised px-4 py-3 placeholder:text-mist/60 focus:border-paper focus:outline-none";
 
   return (
     <form onSubmit={onSubmit} className="space-y-6">
       <div className="grid gap-6 sm:grid-cols-[1fr_8rem]">
         <div>
-          <label htmlFor="nickname" className="font-medium">닉네임<span className="ml-1 text-lamp" aria-hidden>*</span></label>
+          <label htmlFor="nickname" className="font-medium">닉네임<span className="ml-1 text-lamp-ink" aria-hidden>*</span></label>
           <input id="nickname" required maxLength={20} value={v.nickname} onChange={(e) => setV({ ...v, nickname: e.target.value })} className={input} />
         </div>
         <div>
-          <label htmlFor="age" className="font-medium">나이<span className="ml-1 text-lamp" aria-hidden>*</span></label>
+          <label htmlFor="age" className="font-medium">나이<span className="ml-1 text-lamp-ink" aria-hidden>*</span></label>
           <input id="age" type="number" inputMode="numeric" required min={19} max={99} value={v.age} onChange={(e) => setV({ ...v, age: Number(e.target.value) })} className={input} />
         </div>
       </div>
@@ -74,7 +74,7 @@ export default function ProfileForm({ submitLabel, next }: { submitLabel: string
         <legend className="font-medium">성별</legend>
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {(["남성", "여성", "기타", "밝히지 않음"] as const).map((g) => (
-            <label key={g} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm ${v.gender === g ? "border-lamp" : "border-line text-mist"}`}>
+            <label key={g} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm ${v.gender === g ? "border-paper" : "border-line text-mist"}`}>
               <input type="radio" name="gender" className="sr-only" checked={v.gender === g} onChange={() => setV({ ...v, gender: g })} />
               {g}
             </label>
@@ -86,7 +86,7 @@ export default function ProfileForm({ submitLabel, next }: { submitLabel: string
         <p className="mt-1 text-sm text-mist">누가 먼저 연락해 올지, 누구와 연애할 수 있는지에 쓰여요. 동성 친구와의 대화는 언제든 할 수 있어요.</p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {(["여성", "남성", "모두"] as const).map((g) => (
-            <label key={g} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm ${v.interestedIn === g ? "border-lamp" : "border-line text-mist"}`}>
+            <label key={g} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm ${v.interestedIn === g ? "border-paper" : "border-line text-mist"}`}>
               <input type="radio" name="interestedIn" className="sr-only" checked={v.interestedIn === g} onChange={() => setV({ ...v, interestedIn: g })} />
               {g}
             </label>
@@ -117,9 +117,9 @@ export default function ProfileForm({ submitLabel, next }: { submitLabel: string
           )}
         </div>
       ))}
-      {error && <p role="alert" className="text-lamp">{error}</p>}
+      {error && <p role="alert" className="text-lamp-ink">{error}</p>}
       <div className="flex items-center gap-4">
-        <button type="submit" disabled={saving} className="h-12 rounded-xl bg-lamp px-6 font-semibold text-ink disabled:opacity-50">{submitLabel}</button>
+        <button type="submit" disabled={saving} className="h-12 rounded-xl bg-brand px-6 font-semibold text-white disabled:opacity-50">{submitLabel}</button>
         {saved && !next && <p role="status" className="text-sm text-mist">저장했어요.</p>}
       </div>
     </form>

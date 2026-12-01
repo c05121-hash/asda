@@ -1,55 +1,48 @@
 import Link from "next/link";
-import { connection } from "next/server";
 import { Suspense } from "react";
-import CharacterList from "@/components/CharacterList";
-import MyProfile from "@/components/MyProfile";
-import MySns, { type PersonRef } from "@/components/MySns";
-import { toSummary } from "@/lib/characters";
-import { getPlayerId, loadPlayer } from "@/lib/player";
-import { allCharactersFor } from "@/lib/sim";
+import MeView from "@/components/MeView";
+import { nowMs } from "@/lib/events";
+import { getPlayerId } from "@/lib/player";
 import { listCharactersBy } from "@/lib/store";
 
-async function Mine() {
-  const list = (await listCharactersBy(await getPlayerId())).map(toSummary);
-  return <CharacterList items={list} empty={<p className="border-t border-line pt-6 text-mist">이벤트에서 만든 히로인이나 직접 만든 캐릭터가 여기 모여요.</p>} />;
-}
+export const metadata = { title: "내 프로필 · 다락" };
 
-/** 알림·연인 목록에 쓰는 이름과 사진 */
-async function Sns() {
-  await connection();
-  const id = await getPlayerId();
-  const s = await loadPlayer(id);
-  const chars = await allCharactersFor(id);
-  const people: Record<string, PersonRef> = {};
-  for (const c of chars) if (s.follows[c.id] || s.partners.includes(c.id)) people[c.id] = { name: c.name, imageUrl: c.imageUrl };
-  return <MySns people={people} />;
+/** 내가 만든 캐릭터와 이벤트에서 만난 히로인 (그리드) */
+async function Created() {
+  const list = await listCharactersBy(await getPlayerId());
+  const grid =
+    list.length === 0 ? (
+      <div className="px-6 py-14 text-center">
+        <p className="text-2xl font-bold">아직 만든 사람이 없어요</p>
+        <p className="mt-2 text-sm text-mist">이벤트에서 만난 히로인이나 직접 만든 캐릭터가 여기 모여요.</p>
+        <Link href="/create/character" className="mt-3 inline-block text-sm font-semibold text-brand underline underline-offset-4">
+          캐릭터 만들기
+        </Link>
+      </div>
+    ) : (
+      <ul className="grid grid-cols-3 gap-0.5 md:gap-1">
+        {list.map((c) => (
+          <li key={c.id}>
+            <Link href={`/characters/${c.id}`} className="relative block bg-ink-raised" aria-label={c.name}>
+              {c.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={c.imageUrl} alt="" loading="lazy" className="aspect-[3/4] w-full object-cover hover:opacity-90" />
+              ) : (
+                <span className="grid aspect-[3/4] w-full place-items-center text-3xl font-semibold text-mist">{c.name.slice(0, 1)}</span>
+              )}
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 px-2 pt-6 pb-1.5 text-xs font-semibold text-white">{c.name}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+  return <MeView created={grid} createdCount={list.length} now={nowMs()} />;
 }
 
 export default function MePage() {
   return (
-    <main className="mx-auto w-full max-w-3xl px-5 pt-10 pb-16 sm:px-8 md:pt-16">
-      <h1 className="sr-only">내 정보</h1>
-      <Suspense fallback={<p className="text-mist">불러오는 중…</p>}>
-        <Sns />
-      </Suspense>
-
-      <details className="mt-14 rounded-2xl border border-line px-5 py-4">
-        <summary className="cursor-pointer font-semibold">프로필 수정</summary>
-        <p className="mt-3 mb-8 text-sm text-mist">로그인이 생기기 전까지는 이 접속 환경(IP)에 저장돼요.</p>
-        <MyProfile />
-      </details>
-
-      <section className="mt-16">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">내가 만든 사람들</h2>
-          <Link href="/create" className="text-sm text-lamp">
-            새로 만들기
-          </Link>
-        </div>
-        <Suspense fallback={<p className="text-mist">불러오는 중…</p>}>
-          <Mine />
-        </Suspense>
-      </section>
-    </main>
+    <Suspense fallback={<p className="px-4 py-16 text-center text-mist">불러오는 중…</p>}>
+      <Created />
+    </Suspense>
   );
 }

@@ -42,3 +42,8 @@ export function formatKoreanDate(date: string) {
   const [, m, d] = date.split("-").map(Number);
   return `${m}월 ${d}일`;
 }
+
+/** 서버 컴포넌트에서 쓰는 현재 시각 (connection() 뒤에서만 부른다) */
+export function nowMs() {
+  return Date.now();
+}

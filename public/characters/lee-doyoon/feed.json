@@ -1,0 +1,46 @@
+{
+  "posts": [
+    {
+      "id": "8031bcd1",
+      "image": "/characters/lee-doyoon/0abe7760.webp",
+      "caption": "오늘도 활기차게 헬스장 출근 완료. 운동하러 오세요! #오운완",
+      "kind": "selfie",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "3290cb9a",
+      "image": "/characters/lee-doyoon/0becdeab.webp",
+      "caption": "수업 끝나고 바로 체육관 가는 길. 역시 과잠이 제일 편하네. #체대생",
+      "kind": "ootd_top",
+      "date": "2026-11-28"
+    },
+    {
+      "id": "a01251d9",
+      "image": "/characters/lee-doyoon/758b7c45.webp",
+      "caption": "날씨 좋아서 야외 농구 한 판 했음. 승부욕 발동해서 땀 좀 뺐네.",
+      "kind": "ootd_full",
+      "date": "2026-11-26"
+    },
+    {
+      "id": "be9e90e2",
+      "image": "/characters/lee-doyoon/0da8cf0d.webp",
+      "caption": "오늘의 특식은 직접 구운 닭다리살. 단백질 충전하고 바로 숙면 각.",
+      "kind": "daily",
+      "date": "2026-11-24"
+    }
+  ],
+  "highlights": [
+    {
+      "id": "fae02bf3",
+      "title": "득근일지",
+      "image": "/characters/lee-doyoon/383e57cf.webp",
+      "caption": "매일매일 조금씩 성장 중"
+    },
+    {
+      "id": "61b4e4dc",
+      "title": "단백질",
+      "image": "/characters/lee-doyoon/330b2ae1.webp",
+      "caption": "식단도 훈련이다"
+    }
+  ]
+}

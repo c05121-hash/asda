@@ -5,7 +5,7 @@ export const metadata = { title: "시작하기 · 다락" };
 export default function WelcomePage() {
   return (
     <main className="mx-auto w-full max-w-xl px-5 pt-12 pb-16 sm:px-8 md:pt-20">
-      <p className="font-serif text-lg text-lamp">다락</p>
+      <p className="font-serif text-lg text-lamp-ink">다락</p>
       <h1 className="mt-5 font-serif text-3xl leading-snug sm:text-4xl">
         이 도시에서 지낼
         <br />

@@ -255,3 +255,9 @@ export function statsOf(c: Character): Stats {
   const v = (k: number) => 45 + ((h >> k) % 30);
   return { looks: v(0), wealth: v(5), education: v(10), career: v(15) };
 }
+
+/** 프로필 맨 위에 보이는 계정 이름 */
+export function handleOf(c: Pick<Character, "id" | "name" | "creatorId">): string {
+  if (c.creatorId === "system") return c.id.replace(/-/g, ".");
+  return c.name;
+}

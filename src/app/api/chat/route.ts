@@ -3,7 +3,7 @@ import { z } from "zod";
 import { clampAffinity, describeProfile, getPlayerId, loadPlayer, updatePlayer } from "@/lib/player";
 import { getGemini, getModel } from "@/lib/gemini";
 import { genderOf, idealOf } from "@/lib/characters";
-import { attitudeFor, FACE_TYPES } from "@/lib/compat";
+import { attitudeFor, FACE_TYPES, IDEAL_RULE, idealPrompt } from "@/lib/compat";
 import { buildSystemInstruction, splitMeta, toneRule } from "@/lib/prompt";
 import { compatFor, notify } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
@@ -102,7 +102,8 @@ export async function POST(req: Request) {
         .join("·")}. ${player.face.summary}`
     : "";
   const relation = [
-    `[당신의 취향]\n${idealOf(character).note}`,
+    `[당신의 취향 (속으로만 앎)]\n${idealPrompt(idealOf(character))}`,
+    IDEAL_RULE,
     attitudeFor(compat),
     isPartner ? "[연인] 사용자는 당신의 연인입니다. 연인답게 다정하고 질투도 합니다." : "",
     player.reputation < 50 ? "[소문] 사용자에게 바람을 피웠다는 소문이 돌고 있습니다. 경계하고 쉽게 마음을 주지 않습니다." : "",

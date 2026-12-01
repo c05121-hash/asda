@@ -95,6 +95,12 @@ export type PlayerState = {
   /** 마지막으로 대화한 시각 / 안 읽어서 캐릭터가 다시 연락한 시각 */
   lastChat: Record<string, number>;
   lastPing: Record<string, number>;
+  /** 내가 좋아요 누른 게시물 ("캐릭터ID/게시물ID") */
+  postLikes: string[];
+  /** 저장한 게시물 */
+  saved: string[];
+  /** 게시물 댓글 (내 댓글과 캐릭터 답글) */
+  comments: Record<string, { id: string; by: string; text: string; at: number }[]>;
   /** 하루 정산을 마친 날짜 */
   settledOn?: string;
 };
@@ -124,6 +130,9 @@ const EMPTY: PlayerState = {
   donated: 0,
   lastChat: {},
   lastPing: {},
+  postLikes: [],
+  saved: [],
+  comments: {},
 };
 const DIR = path.join(process.env.DATA_DIR || path.join(process.cwd(), ".data"), "players");
 const file = (id: string) => path.join(DIR, `${id}.json`);

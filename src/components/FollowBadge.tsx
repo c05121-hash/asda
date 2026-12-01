@@ -9,7 +9,7 @@ export default function FollowBadge({ id }: { id: string }) {
   const s = player?.follows[id]?.status;
   if (!s) return null;
   return (
-    <span className={`rounded-full px-2 py-0.5 text-[11px] ${s === "mutual" ? "bg-lamp text-ink" : "border border-line text-mist"}`}>
+    <span className={`rounded-full px-2 py-0.5 text-[11px] ${s === "mutual" ? "bg-brand text-white" : "border border-line text-mist"}`}>
       {LABEL[s]}
       {s === "mutual" && player ? ` · ${player.affinity[id] ?? 0}` : ""}
     </span>

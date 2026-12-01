@@ -1,20 +1,18 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import AdultGate from "@/components/AdultGate";
-import Avatar from "@/components/Avatar";
-import FeedGrid from "@/components/FeedGrid";
-import FollowButton from "@/components/FollowButton";
-import IdealCard from "@/components/IdealCard";
-import { idealOf } from "@/lib/characters";
-import { loadPlayer } from "@/lib/player";
-import { compatFor } from "@/lib/sim";
-import Stories from "@/components/Stories";
-import { getPlayerId } from "@/lib/player";
+import { TopBar } from "@/components/AppShell";
+import FollowButton, { FollowHint } from "@/components/FollowButton";
+import { EditIcon } from "@/components/icons";
+import { Highlights, ProfileHead, ProfileTabs } from "@/components/ProfileView";
+import { StoryAvatar } from "@/components/Stories";
+import { handleOf } from "@/lib/characters";
+import { getPlayerId, loadPlayer } from "@/lib/player";
 import { getFeed } from "@/lib/social";
 import { findCharacter } from "@/lib/store";
+import Link from "next/link";
 
-// 팔로워 수는 아직 실제 데이터가 없어 캐릭터마다 고정된 그럴듯한 숫자를 쓴다
+// 팔로워 수는 실제 데이터가 없어 캐릭터마다 고정된 그럴듯한 숫자를 쓴다
 function fakeCount(id: string, base: number) {
   let h = 0;
   for (const ch of id) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
@@ -29,58 +27,49 @@ async function Profile({ params }: { params: Promise<{ id: string }> }) {
   const mine = c.creatorId === viewer;
   const feed = await getFeed(c);
   const me = await loadPlayer(viewer);
-  const compat = me.profile ? compatFor(c, me) : null;
+  const status = me.follows[c.id]?.status;
+  const big = c.creatorId === "system";
+  const followers = fakeCount(c.id, big ? 2400 : 300) + (status === "mutual" || status === "requested" ? 1 : 0);
+  const following = fakeCount(c.id + "f", 180) + (status === "mutual" || status === "follower" || status === "request_in" ? 1 : 0);
+  const handle = handleOf(c);
 
   const body = (
-    <article className="mx-auto w-full max-w-2xl px-4 pt-6 pb-16 sm:px-8 md:pt-12">
-      <div className="flex items-center justify-between">
-        <Link href="/" className="text-sm text-mist hover:text-paper">
-          탐색
-        </Link>
-        {mine && (
-          <Link href={`/characters/${c.id}/edit`} className="text-sm text-mist hover:text-paper">
-            수정하기
-          </Link>
-        )}
-      </div>
-
-      <div className="mt-6 flex items-center gap-6">
-        <Avatar name={c.name} id={c.id} imageUrl={c.imageUrl} size={88} />
-        <dl className="grid flex-1 grid-cols-3 text-center">
-          <div className="flex flex-col-reverse">
-            <dt className="text-xs text-mist">게시물</dt>
-            <dd className="text-lg font-semibold">{feed.posts.length}</dd>
-          </div>
-          <div className="flex flex-col-reverse">
-            <dt className="text-xs text-mist">팔로워</dt>
-            <dd className="text-lg font-semibold">{fakeCount(c.id, 800).toLocaleString("ko-KR")}</dd>
-          </div>
-          <div className="flex flex-col-reverse">
-            <dt className="text-xs text-mist">팔로잉</dt>
-            <dd className="text-lg font-semibold">{fakeCount(c.id + "f", 150)}</dd>
-          </div>
-        </dl>
-      </div>
-
-      <div className="mt-4">
-        <h1 className="font-semibold">{c.name}</h1>
-        <p className="text-sm text-mist">{[c.gender, c.age && `${c.age}세`, c.job].filter(Boolean).join(" · ")}</p>
-        <p className="mt-2 whitespace-pre-wrap">{c.tagline}</p>
-        {c.hobbies && c.hobbies.length > 0 && <p className="mt-1 text-sm text-mist">{c.hobbies.join(" · ")}</p>}
-      </div>
-
-      <div className="mt-5">
-        <FollowButton id={c.id} hint={c.unlock?.hint} />
-      </div>
-
-      <IdealCard name={c.name} ideal={idealOf(c)} compat={compat} />
-
-      <div className="mt-6">
-        <Stories only={c.id} />
-      </div>
-
-      <FeedGrid name={c.name} posts={feed.posts} highlights={feed.highlights} />
-    </article>
+    <>
+      <TopBar
+        title={handle}
+        back="/explore"
+        right={
+          mine ? (
+            <Link href={`/characters/${c.id}/edit`} aria-label="캐릭터 수정" className="grid size-10 place-items-center">
+              <EditIcon className="size-6" />
+            </Link>
+          ) : undefined
+        }
+      />
+      <main className="mx-auto w-full max-w-[935px] pb-10 md:px-8">
+        <ProfileHead
+          name={c.name}
+          id={c.id}
+          avatar={c.imageUrl}
+          avatarNode={<StoryAvatar id={c.id} name={c.name} imageUrl={c.imageUrl} sizes={[86, 150]} />}
+          stats={{ posts: feed.posts.length, followers, following }}
+          sub={[c.age && `${c.age}세`, c.job].filter(Boolean).join(" · ")}
+          bio={
+            <>
+              {c.tagline}
+              {c.hobbies && c.hobbies.length > 0 && <span className="block text-mist">{c.hobbies.map((h) => `#${h.replace(/\s+/g, "")}`).join(" ")}</span>}
+            </>
+          }
+          actions={<FollowButton id={c.id} />}
+          note={<FollowHint id={c.id} hint={c.unlock?.hint} />}
+        />
+        <Highlights items={feed.highlights} />
+        <ProfileTabs
+          grid={feed.posts.map((p) => ({ href: `/p/${c.id}/${p.id}`, image: p.image, alt: p.caption || `${c.name}님의 게시물` }))}
+          empty={<p className="text-mist">아직 게시물이 없어요.</p>}
+        />
+      </main>
+    </>
   );
   return c.isAdult ? <AdultGate>{body}</AdultGate> : body;
 }

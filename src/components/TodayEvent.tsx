@@ -70,7 +70,7 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
                   type="button"
                   disabled={!!busy}
                   onClick={() => call("/api/events/start", { activity: a.id }, a.id)}
-                  className="w-full rounded-2xl border border-line p-5 text-left hover:border-lamp disabled:opacity-50"
+                  className="w-full rounded-2xl border border-line p-5 text-left hover:border-paper disabled:opacity-50"
                 >
                   <span className="block text-lg font-semibold">{a.label}</span>
                   <span className="mt-1 block text-sm text-mist">{busy === a.id ? "하루를 보내는 중…" : a.hint}</span>
@@ -93,7 +93,7 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
                     type="button"
                     disabled={!!busy}
                     onClick={() => choose(i)}
-                    className="w-full rounded-2xl border border-line px-5 py-4 text-left hover:border-lamp disabled:opacity-50"
+                    className="w-full rounded-2xl border border-line px-5 py-4 text-left hover:border-paper disabled:opacity-50"
                   >
                     {c.text}
                   </button>
@@ -112,7 +112,7 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
       )}
 
       {error && (
-        <p role="alert" className="mt-6 text-lamp">
+        <p role="alert" className="mt-6 text-lamp-ink">
           {error}
         </p>
       )}
@@ -134,7 +134,7 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
       {showHeroineModal && (
         <div role="dialog" aria-modal="true" aria-labelledby="new-heroine" className="fixed inset-0 z-40 overflow-y-auto bg-ink/90 backdrop-blur">
           <div className="mx-auto max-w-2xl px-5 py-10 sm:px-8">
-            <p className="text-sm text-lamp">새로운 인연</p>
+            <p className="text-sm text-lamp-ink">새로운 인연</p>
             <h2 id="new-heroine" className="mt-2 font-serif text-3xl">오늘 만난 사람은 누구였을까요</h2>
             {day?.encounter.heroineHint && <p className="mt-3 text-mist">{day.encounter.heroineHint}</p>}
             <p className="mt-2 mb-8 text-sm text-mist">직접 설정하거나, AI 세팅으로 한 번에 만들 수 있어요.</p>
@@ -167,7 +167,7 @@ function Result({
         <p className="font-semibold">{mutual ? `${who?.name ?? "새 인연"}님과 맞팔이 됐어요` : `${who?.name ?? "새 인연"}님을 알게 됐어요`}</p>
         <p className="text-sm text-mist">{mutual ? "이제 DM을 보낼 수 있어요." : "팔로우 요청은 보낼 수 있지만, 맞팔은 다음에 다시 만나야 해요."}</p>
       </div>
-      <Link href={mutual ? `/dm/${id}` : `/characters/${id}`} className="grid h-11 place-items-center rounded-xl bg-lamp px-4 font-semibold text-ink">
+      <Link href={mutual ? `/dm/${id}` : `/characters/${id}`} className="grid h-11 place-items-center rounded-xl bg-brand px-4 font-semibold text-white">
         {mutual ? "DM 보내기" : "프로필"}
       </Link>
     </div>

@@ -23,7 +23,7 @@ export default function Avatar({ name, id, imageUrl, size = 56, className = "" }
   return (
     <span
       aria-hidden
-      className={`grid shrink-0 place-items-center rounded-full font-serif text-paper ${className}`}
+      className={`grid shrink-0 place-items-center rounded-full font-semibold text-white ${className}`}
       style={{ width: size, height: size, background: TONES[h % TONES.length], fontSize: size * 0.42 }}
     >
       {name.slice(0, 1)}

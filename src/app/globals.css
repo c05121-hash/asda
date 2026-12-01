@@ -1,12 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --ink: #191b2e;      /* 밤의 다락 */
-  --ink-raised: #23263d;
-  --paper: #ece7dc;    /* 종이 */
-  --mist: #9a9cb3;     /* 보조 글씨 */
-  --lamp: #f2c879;     /* 스탠드 불빛 */
-  --line: #34374f;
+  /* 밝은 SNS 화면. 이름은 예전 토큰을 그대로 쓴다 (ink = 바탕, paper = 글씨) */
+  --ink: #ffffff;        /* 바탕 */
+  --ink-raised: #efefef; /* 회색 버튼, 받은 말풍선 */
+  --paper: #0a0a0a;      /* 본문 글씨 */
+  --mist: #737373;       /* 보조 글씨 */
+  --line: #dbdbdb;       /* 구분선 */
+  --brand: #1d1f33;      /* 다락 남색: 주 버튼, 보낸 말풍선 */
+  --lamp: #f2b544;       /* 다락 등불: 스토리 테두리, 배지 */
+  --lamp-ink: #8a5300;   /* 등불 색 글씨 (흰 바탕 대비) */
 }
 
 @theme inline {
@@ -16,14 +19,17 @@
   --color-mist: var(--mist);
   --color-lamp: var(--lamp);
   --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-lamp-ink: var(--lamp-ink);
   --font-sans: var(--font-plex);
-  --font-serif: var(--font-batang);
+  --font-serif: var(--font-plex);
+  --font-logo: var(--font-batang);
 }
 
 html {
   background: var(--ink);
   color: var(--paper);
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
@@ -32,7 +38,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--lamp);
+  outline: 2px solid var(--brand);
   outline-offset: 3px;
 }
 
@@ -71,3 +77,20 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .typing i { animation: none; }
 }
+
+/* 두 번 눌러 좋아요: 하트가 한 번 튀어 오른다 */
+@keyframes like-pop {
+  0% { transform: scale(0.2); opacity: 0; }
+  25% { transform: scale(1.15); opacity: 1; }
+  45% { transform: scale(0.95); }
+  70% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+.like-pop { animation: like-pop 0.7s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .like-pop { animation: none; opacity: 0.9; }
+}
+
+/* 가로 스크롤 줄에서 스크롤바 숨김 */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

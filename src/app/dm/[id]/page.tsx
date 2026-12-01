@@ -26,7 +26,7 @@ async function Dm({ params }: { params: Promise<{ id: string }> }) {
         <p className="mt-3 text-mist">DM은 서로 팔로우한 사이에서만 보낼 수 있어요. 오늘의 이벤트에서 {c.name}님이 좋아할 만한 행동을 해 보세요.</p>
         {c.unlock?.hint && <p className="mt-3 text-sm text-mist">힌트: {c.unlock.hint}</p>}
         <div className="mt-8 flex gap-3">
-          <Link href="/today" className="grid h-12 place-items-center rounded-xl bg-lamp px-6 font-semibold text-ink">
+          <Link href="/today" className="grid h-12 place-items-center rounded-xl bg-brand px-6 font-semibold text-white">
             오늘의 이벤트
           </Link>
           <Link href={`/characters/${c.id}`} className="grid h-12 place-items-center rounded-xl border border-line px-5">

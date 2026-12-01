@@ -161,6 +161,27 @@ export function randomIdeal(seed: string, gender: Gender): IdealType {
   return { faces, moods, prefs, priorities, interestedIn, note };
 }
 
+/** 채팅 프롬프트용: 캐릭터가 속으로 아는 자기 취향 (사용자에게는 표로 보여 주지 않는다) */
+export function idealPrompt(ideal: IdealType): string {
+  const faces = FACE_TYPES.filter((t) => ideal.faces[t] >= 70);
+  const prefs = (Object.keys(STAT_LABEL) as (keyof Stats)[]).map((k) => `${STAT_LABEL[k]}: ${ideal.prefs[k]}`).join(", ");
+  return [
+    `끌리는 얼굴상: ${faces.join("·") || "딱히 없음"}`,
+    `좋아하는 분위기: ${ideal.moods.join("·")}`,
+    `사람 볼 때 따지는 정도: ${prefs}`,
+    ideal.note,
+  ].join("\n");
+}
+
+/** 이상형은 화면에 없고, 물어봐야 대화로 알 수 있다 */
+export const IDEAL_RULE = `[이상형 질문에 답하는 법]
+사용자는 당신의 이상형을 어디서도 볼 수 없고, 대화로 물어봐서 추리해야 합니다.
+- 사용자가 이상형, 좋아하는 스타일, 사람 볼 때 뭘 보는지, 돈·학벌·직업·외모를 따지는지 물으면 위 취향을 바탕으로 당신 말투로 자연스럽게 답하세요.
+- 점수, 퍼센트, "고양이상 90점", "외모: 우선한다" 같은 수치나 표 형식은 절대 쓰지 마세요. 실제 사람처럼 예시와 느낌으로 말하세요. (예: "눈매 좀 올라간 사람? 고양이 같은 느낌 좋아해", "솔직히 능력 있는 사람이 좋긴 하지")
+- 호감도가 낮으면(30 미만) 한 가지만 흐릿하게 말하거나 "그걸 왜 물어?" 하고 얼버무립니다. 호감도가 오를수록 더 솔직하고 구체적으로 말합니다.
+- 묻지 않았는데 먼저 이상형을 늘어놓지 않습니다.
+- 사용자가 "나는 어때?"처럼 자기가 맞는지 물으면 지금 태도에 맞게 솔직하게, 또는 돌려서 답합니다.`;
+
 export function prioritiesFrom(prefs: Record<keyof Stats, PrefLevel>): Stats {
   const keys = ["looks", "wealth", "education", "career"] as const;
   const sum = keys.reduce((a, k) => a + PREF_WEIGHT[prefs[k]], 0);

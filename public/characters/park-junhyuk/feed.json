@@ -1,0 +1,26 @@
+{
+  "posts": [
+    {
+      "id": "1f4d1292",
+      "image": "/characters/park-junhyuk/3c8b7547.webp",
+      "caption": "오늘 미팅도 무사히 끝. 판교는 벌써 겨울 냄새 나네. #직장인 #판교",
+      "kind": "selfie",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "89cd37aa",
+      "image": "/characters/park-junhyuk/2fb89adc.webp",
+      "caption": "손흥민 골 넣는 거 보려고 버텼다. 이번 주말도 고통 예정. #COYS",
+      "kind": "ootd_full",
+      "date": "2026-11-28"
+    }
+  ],
+  "highlights": [
+    {
+      "id": "d54d240e",
+      "title": "COYS",
+      "image": "/characters/park-junhyuk/83a29635.webp",
+      "caption": "고통받는 토트넘 팬의 주말 일기"
+    }
+  ]
+}

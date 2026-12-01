@@ -129,12 +129,12 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     router.refresh();
   }
 
-  const input = "w-full rounded-xl border border-line bg-ink-raised px-4 py-3 leading-relaxed placeholder:text-mist/60 focus:border-lamp focus:outline-none";
+  const input = "w-full rounded-xl border border-line bg-ink-raised px-4 py-3 leading-relaxed placeholder:text-mist/60 focus:border-paper focus:outline-none";
 
   return (
     <form onSubmit={onSubmit} className="space-y-7">
       {!initial && (
-        <div className="rounded-2xl border border-lamp/50 p-4">
+        <div className="rounded-2xl border border-paper/50 p-4">
           <p className="font-medium">AI 세팅</p>
           <p className="mt-1 text-sm text-mist">
             {fromEvent ? "오늘 만난 상황을 바탕으로 AI가 이름, 성격, 말투, 프로필 사진까지 채워요. 채운 뒤 고칠 수 있어요." : "원하는 콘셉트를 적으면 AI가 나머지를 채워요. 비워 두면 알아서 만들어요."}
@@ -147,10 +147,10 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
                 onChange={(e) => setConcept(e.target.value)}
                 maxLength={300}
                 placeholder="예: 밤마다 라디오를 진행하는 20대 후반 DJ"
-                className="min-h-11 flex-1 rounded-xl border border-line bg-ink-raised px-4 placeholder:text-mist/60 focus:border-lamp focus:outline-none"
+                className="min-h-11 flex-1 rounded-xl border border-line bg-ink-raised px-4 placeholder:text-mist/60 focus:border-paper focus:outline-none"
               />
             )}
-            <button type="button" onClick={aiSetup} disabled={settingUp || drawing} className="h-11 rounded-xl bg-lamp px-5 font-semibold text-ink disabled:opacity-50">
+            <button type="button" onClick={aiSetup} disabled={settingUp || drawing} className="h-11 rounded-xl bg-brand px-5 font-semibold text-white disabled:opacity-50">
               {settingUp ? "AI가 설정 중…" : "AI 세팅"}
             </button>
           </div>
@@ -178,7 +178,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
           <label htmlFor={f.key} className="flex items-baseline justify-between gap-4">
             <span className="font-medium">
               {f.label}
-              {f.required && <span className="ml-1 text-lamp" aria-hidden>*</span>}
+              {f.required && <span className="ml-1 text-lamp-ink" aria-hidden>*</span>}
             </span>
             <span className="text-xs text-mist">
               {v[f.key].length}/{f.max}
@@ -232,7 +232,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
           <div className="flex-1 space-y-4">
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="성별">
               {(["여성", "남성"] as const).map((g) => (
-                <label key={g} className={`cursor-pointer rounded-xl border px-4 py-3 text-center ${v.gender === g ? "border-lamp text-paper" : "border-line text-mist"}`}>
+                <label key={g} className={`cursor-pointer rounded-xl border px-4 py-3 text-center ${v.gender === g ? "border-paper text-paper" : "border-line text-mist"}`}>
                   <input type="radio" name="gender" checked={v.gender === g} onChange={() => setV({ ...v, gender: g })} className="sr-only" />
                   {g}
                 </label>
@@ -245,7 +245,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
               ] as const).map(([val, label]) => (
                 <label
                   key={val}
-                  className={`cursor-pointer rounded-xl border px-4 py-3 text-center ${v.imageStyle === val ? "border-lamp text-paper" : "border-line text-mist"}`}
+                  className={`cursor-pointer rounded-xl border px-4 py-3 text-center ${v.imageStyle === val ? "border-paper text-paper" : "border-line text-mist"}`}
                 >
                   <input type="radio" name="imageStyle" value={val} checked={v.imageStyle === val} onChange={() => setV({ ...v, imageStyle: val })} className="sr-only" />
                   {label}
@@ -256,14 +256,14 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
               type="button"
               onClick={() => drawAvatar()}
               disabled={drawing || !v.name.trim() || !v.tagline.trim()}
-              className="h-11 w-full rounded-xl border border-lamp px-4 text-lamp disabled:border-line disabled:text-mist"
+              className="h-11 w-full rounded-xl border border-paper px-4 text-lamp-ink disabled:border-line disabled:text-mist"
             >
               {drawing ? "그리는 중… (10초 정도)" : v.imageUrl ? "다시 만들기" : "이미지 만들기"}
             </button>
             {!v.name.trim() || !v.tagline.trim() ? (
               <p className="text-sm text-mist">이름과 한 줄 소개를 먼저 채워 주세요.</p>
             ) : null}
-            {imageError && <p role="alert" className="text-sm text-lamp">{imageError}</p>}
+            {imageError && <p role="alert" className="text-sm text-lamp-ink">{imageError}</p>}
           </div>
         </div>
       </fieldset>
@@ -281,7 +281,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
             ["public", "공개", "탐색 화면에 올라가 누구나 대화할 수 있어요."],
             ["private", "나만 보기", "나만 대화할 수 있어요."],
           ] as const).map(([val, label, desc]) => (
-            <label key={val} className={`cursor-pointer rounded-xl border p-4 ${v.visibility === val ? "border-lamp" : "border-line"}`}>
+            <label key={val} className={`cursor-pointer rounded-xl border p-4 ${v.visibility === val ? "border-paper" : "border-line"}`}>
               <input type="radio" name="visibility" value={val} checked={v.visibility === val} onChange={() => setV({ ...v, visibility: val })} className="sr-only" />
               <span className="block font-medium">{label}</span>
               <span className="mt-1 block text-sm text-mist">{desc}</span>
@@ -291,17 +291,17 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
       </fieldset>
 
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4">
-        <input type="checkbox" checked={v.isAdult} onChange={(e) => setV({ ...v, isAdult: e.target.checked })} className="mt-1 size-4 accent-[var(--lamp)]" />
+        <input type="checkbox" checked={v.isAdult} onChange={(e) => setV({ ...v, isAdult: e.target.checked })} className="mt-1 size-4 accent-[var(--brand)]" />
         <span>
           <span className="block font-medium">성인 전용(19+)</span>
           <span className="mt-1 block text-sm text-mist">성인 간의 성적 표현을 허용해요. 19세 이상 확인을 거친 사람만 볼 수 있어요. 등장인물은 모두 성인이어야 해요.</span>
         </span>
       </label>
 
-      {error && <p role="alert" className="text-lamp">{error}</p>}
+      {error && <p role="alert" className="text-lamp-ink">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-3 pt-2">
-        <button type="submit" disabled={saving || drawing} className="h-12 rounded-xl bg-lamp px-6 font-semibold text-ink disabled:opacity-50">
+        <button type="submit" disabled={saving || drawing} className="h-12 rounded-xl bg-brand px-6 font-semibold text-white disabled:opacity-50">
           {initial ? "변경 사항 저장" : v.visibility === "public" ? "만들고 공개하기" : "만들기"}
         </button>
         {initial && (

@@ -23,7 +23,7 @@ export default function AdultGate({ children }: { children: React.ReactNode }) {
             localStorage.setItem(KEY, "1");
             listeners.forEach((l) => l());
           }}
-          className="h-11 rounded-xl bg-lamp px-5 font-semibold text-ink"
+          className="h-11 rounded-xl bg-brand px-5 font-semibold text-white"
         >
           만 19세 이상입니다
         </button>
