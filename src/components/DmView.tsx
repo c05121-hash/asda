@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { readDm, writeDm, type DmMessage } from "@/lib/chatIndex";
+import { DATE_DAYS, DATE_PLACES, GIFTS } from "@/lib/gifts";
 import { SHOT_LABEL } from "@/lib/lookTypes";
 import Avatar from "./Avatar";
 import { affinityLabel, usePlayer } from "./PlayerProvider";
@@ -33,6 +34,8 @@ export default function DmView({ character, stories }: Props) {
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [panel, setPanel] = useState<"gift" | "date" | null>(null);
+  const [dateDays, setDateDays] = useState<number>(1);
   const endRef = useRef<HTMLDivElement>(null);
   const affinity = player?.affinity[character.id] ?? 0;
 
@@ -186,6 +189,27 @@ export default function DmView({ character, stories }: Props) {
     }
   }
 
+  async function giveGift(id: string) {
+    const g = GIFTS.find((x) => x.id === id);
+    if (!g || busy) return;
+    setPanel(null);
+    const res = await fetch("/api/gift", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ characterId: character.id, giftId: id }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return setError(data.error ?? "보내지 못했어요.");
+    refresh();
+    send([...messages, { role: "user", content: `🎁 ${g.name}`, at: Date.now() }]);
+  }
+
+  async function askDate(place: string) {
+    if (busy) return;
+    setPanel(null);
+    const res = await fetch("/api/date", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ characterId: character.id, days: dateDays, place }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return setError(data.error ?? "보내지 못했어요.");
+    const when = DATE_DAYS.find(([d]) => d === dateDays)?.[1] ?? "";
+    send([...messages, { role: "user", content: `${when} ${place} 갈래?`, at: Date.now() }]);
+  }
+
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const text = input.trim();
@@ -302,12 +326,46 @@ export default function DmView({ character, stories }: Props) {
             </button>
           </div>
         )}
-        {input.trim() && (
-          <p className="mx-auto w-full max-w-2xl px-5 pt-2 text-xs text-mist" aria-live="polite">
-            {character.name}님 화면에 &lsquo;입력 중&rsquo;으로 보여요. 쓰다 지우면 상대가 눈치챌 수 있어요.
-          </p>
+        {panel && (
+          <div className="mx-auto w-full max-w-2xl border-t border-line px-4 pt-3">
+            {panel === "gift" ? (
+              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {GIFTS.map((g) => (
+                  <li key={g.id}>
+                    <button type="button" onClick={() => giveGift(g.id)} disabled={busy || (player?.money ?? 0) < g.price} className="w-full rounded-xl border border-line px-3 py-2 text-left text-sm disabled:opacity-40">
+                      <span className="block font-medium">{g.name}</span>
+                      <span className="text-xs text-mist">{g.price.toLocaleString("ko-KR")}만 원</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  {DATE_DAYS.map(([d, label]) => (
+                    <button key={d} type="button" onClick={() => setDateDays(d)} className={`rounded-full border px-3 py-1 text-sm ${dateDays === d ? "border-paper font-semibold" : "border-line text-mist"}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {DATE_PLACES.map((pl) => (
+                    <button key={pl} type="button" onClick={() => askDate(pl)} disabled={busy} className="rounded-xl border border-line px-3 py-2 text-sm disabled:opacity-40">
+                      {pl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         )}
         <div className="mx-auto flex w-full max-w-2xl items-end gap-2 px-3 py-3">
+          <button type="button" onClick={() => setPanel(panel === "gift" ? null : "gift")} aria-label="선물" aria-pressed={panel === "gift"} className="grid size-11 shrink-0 place-items-center text-xl">
+            🎁
+          </button>
+          <button type="button" onClick={() => setPanel(panel === "date" ? null : "date")} aria-label="데이트 약속" aria-pressed={panel === "date"} className="grid size-11 shrink-0 place-items-center text-xl">
+            📅
+          </button>
           <label htmlFor="msg" className="sr-only">
             메시지
           </label>

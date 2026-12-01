@@ -9,7 +9,8 @@ import type { FaceAnalysis } from "./compat";
 // 모바일 데이터처럼 IP가 바뀌면 다른 플레이어가 된다.) 로그인이 붙으면 Supabase 사용자 ID로 바꾼다.
 export async function getPlayerId(): Promise<string> {
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "local";
+  // 외부 공개(Cloudflare 터널)일 때는 cf-connecting-ip가 실제 접속자 IP다
+  const ip = h.get("cf-connecting-ip") || h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "local";
   const salt = process.env.PLAYER_ID_SALT || "darak-dev";
   return createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 20);
 }
@@ -53,6 +54,7 @@ export type PlayerProfile = {
  */
 export type FollowStatus = "met" | "requested" | "mutual" | "follower" | "request_in";
 
+import type { DatePlan } from "./gifts";
 import type { Booking, Investment, Job, MyPost, MyStory, Notice } from "./playerTypes";
 export type { Booking, Investment, Job, MyPost, MyStory, Notice };
 
@@ -121,6 +123,21 @@ export type PlayerState = {
   settledOn?: string;
   /** 생일 축하 DM을 받은 해 (한 해에 한 번) */
   birthdayYear?: number;
+  /** 시간을 두고 천천히 들어올 반응 (좋아요·팔로우·DM) */
+  pending?: Pending[];
+  /** 방금 한 선물·데이트 신청 (다음 답장에 반영하고 지운다) */
+  actions?: Record<string, { kind: "gift" | "date"; text: string; at: number }>;
+  /** 데이트 약속 */
+  dates?: DatePlan[];
+};
+
+export type Pending = {
+  at: number;
+  kind: "like" | "crowdLikes" | "crowdFollow" | "follow" | "dm" | "reply" | "admirer" | "hello";
+  charId?: string;
+  item?: { kind: "post" | "story" | "avatar"; id?: string };
+  n?: number;
+  text?: string;
 };
 
 const EMPTY: PlayerState = {

@@ -21,7 +21,7 @@ export default async function Inbox() {
         imageUrl: c.imageUrl,
         status: f.status,
         since: f.since,
-        greeting: waiting.at(-1)?.text ?? c.greeting,
+        greeting: waiting.at(-1)?.text ?? "",
         affinity: s.affinity[id] ?? 0,
         unread: waiting.length,
         partner: s.partners.includes(id),

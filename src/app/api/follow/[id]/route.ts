@@ -1,5 +1,6 @@
 import { getPlayerId, updatePlayer } from "@/lib/player";
-import { followsBack } from "@/lib/sim";
+import { after } from "next/server";
+import { followsBack, scheduleHello } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
 
 // 팔로우: 누구에게나 할 수 있다. 만난 적 있거나, 외모가 아주 좋거나, 이상형에 맞으면 바로 맞팔.
@@ -14,6 +15,7 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/follow/[id]">)
     if (f?.status === "mutual") return Response.json({ status: "mutual" });
     const met = f ? (f.status === "requested" ? f.met !== false : true) : false;
     s.follows[id] = { status: followsBack(c, s) ? "mutual" : "requested", since: Date.now(), met };
+    if (s.follows[id].status === "mutual") after(() => scheduleHello(playerId, c).catch((e) => console.error("먼저 DM 예약 실패", e)));
     return Response.json({ status: s.follows[id].status });
   });
 }

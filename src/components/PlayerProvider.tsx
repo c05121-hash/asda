@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import type { FaceAnalysis, Stats } from "@/lib/compat";
 import type { Booking, Investment, Job, MyPost, MyStory, Notice } from "@/lib/playerTypes";
 import { setDayOffset } from "@/lib/events";
+import type { DatePlan } from "@/lib/gifts";
 
 export type FollowStatus = "met" | "requested" | "mutual" | "follower" | "request_in";
 export type Profile = {
@@ -43,6 +44,7 @@ export type DayView = {
 };
 export type PlayerView = {
   dayOffset?: number;
+  dates?: DatePlan[];
   profile: Profile | null;
   follows: Record<string, { status: FollowStatus; since: number }>;
   affinity: Record<string, number>;

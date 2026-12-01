@@ -9,7 +9,7 @@ import { basicsOf, saveLook } from "./lookStore";
 import type { Look } from "./lookTypes";
 import { generateDraftProfile } from "./photoPipeline";
 import { getGemini, getModel } from "./gemini";
-import { clampAffinity, describeProfile, loadPlayer, updatePlayer, type Notice, type PlayerState } from "./player";
+import { clampAffinity, describeProfile, loadPlayer, updatePlayer, type Notice, type Pending, type PlayerState } from "./player";
 import { createCharacter, listCharactersBy, listPublicCharacters } from "./store";
 
 /* ───────── 내 수준 · 궁합 ───────── */
@@ -100,6 +100,18 @@ export async function settleDay(playerId: string, today: string) {
       const vol = 0.012 * inv.risk;
       const r = drift + (Math.random() * 2 - 1) * vol * 1.7;
       inv.value = Math.max(0, Math.round(inv.value * (1 + r)));
+    }
+    // 약속한 날이 지났는데 안 나갔으면 서운해한다
+    for (const d of s.dates ?? []) {
+      if (d.status === "accepted" && d.date < today) {
+        d.status = "missed";
+        s.affinity[d.charId] = clampAffinity((s.affinity[d.charId] ?? 0) - 8);
+        const c = byId.get(d.charId);
+        if (c) {
+          pushInbox(s, d.charId, ["어제 약속 까먹었어?", "연락도 없이 안 나오는 건 좀 아니지 않아?", "어제 기다렸는데..."][Math.floor(Math.random() * 3)]);
+          notify(s, { kind: "dm", text: `${c.name}님이 메시지를 보냈어요.`, charId: d.charId });
+        }
+      }
     }
     // 평판은 천천히 회복
     if (s.reputation < 70) s.reputation = Math.min(70, s.reputation + 1);
@@ -213,44 +225,120 @@ export async function runWave(playerId: string, kind: WaveKind, itemId?: string)
   const crowdLikes = Math.round((pub ? 3 + crowdBase : 1 + s0.crowdFollowers * 0.05) * (0.7 + Math.random() * 0.6));
   const crowdFollow = pub ? Math.round(Math.pow(looks / 100, 4) * 90 * repFactor * Math.random()) : 0;
 
+  // 반응은 한꺼번에 오지 않는다: 몇 분~며칠에 걸쳐 조금씩 들어오게 예약한다
+  const now = Date.now();
+  const MIN = 60_000;
+  const rand = (lo: number, hi: number) => now + Math.round((lo + Math.random() * (hi - lo)) * MIN);
+  const item = { kind, id: itemId };
+  const plan: Pending[] = [];
+  // 군중 좋아요: 처음 1시간에 절반쯤, 나머지는 하루에 걸쳐
+  if (crowdLikes > 0 && kind !== "avatar") {
+    const chunks = Math.min(12, Math.max(2, Math.round(crowdLikes / 4)));
+    let left = crowdLikes;
+    for (let i = 0; i < chunks && left > 0; i++) {
+      const n = i === chunks - 1 ? left : Math.max(1, Math.round((left / (chunks - i)) * (0.6 + Math.random() * 0.8)));
+      left -= n;
+      const t = Math.pow((i + Math.random()) / chunks, 2.2); // 앞쪽에 몰리되 점점 뜸해진다
+      plan.push({ at: now + Math.round((3 + t * 1440) * MIN), kind: "crowdLikes", item, n });
+    }
+  }
+  // 군중 팔로우: 하루 이틀에 걸쳐 1~3명씩
+  let leftF = crowdFollow;
+  while (leftF > 0) {
+    const n = Math.min(leftF, 1 + Math.floor(Math.random() * 3));
+    leftF -= n;
+    plan.push({ at: rand(20, 2880), kind: "crowdFollow", n });
+  }
+  for (const a of acts) {
+    if (a.like) plan.push({ at: rand(5, 240), kind: "like", charId: a.c.id, item });
+    if (a.dm) plan.push({ at: rand(90, 720), kind: "dm", charId: a.c.id, item, text: texts.get(a.c.id) });
+    else if (a.follow) plan.push({ at: rand(30, 1440), kind: "follow", charId: a.c.id });
+    if (a.reply && texts.has(a.c.id)) plan.push({ at: rand(10, 180), kind: "reply", charId: a.c.id, text: texts.get(a.c.id) });
+  }
+  // 외모가 아주 높으면 모르는 사람(새 인물)이 먼저 연락해 온다 (몇 시간 뒤)
+  if (pub && looks >= 78 && Math.random() < ((looks - 70) / 40) * repFactor) plan.push({ at: rand(120, 1440), kind: "admirer" });
   await updatePlayer(playerId, (s) => {
-    const post = kind === "post" ? s.posts.find((p) => p.id === itemId) : undefined;
-    const story = kind === "story" ? s.stories.find((p) => p.id === itemId) : undefined;
-    if (post) post.likes += crowdLikes;
-    if (story) story.views += crowdLikes * 3 + 5;
-    s.crowdFollowers += crowdFollow;
-    if (crowdFollow > 0) notify(s, { kind: "follow", text: `새 팔로워 ${crowdFollow}명이 생겼어요.` });
-    if (crowdLikes > 0 && (post || story)) notify(s, { kind: "like", text: `${about}에 좋아요 ${crowdLikes}개가 달렸어요.` });
-    for (const a of acts) {
-      const st = s.follows[a.c.id]?.status;
-      if (a.like) {
-        if (post && !post.likedBy.includes(a.c.id)) {
-          post.likedBy.push(a.c.id);
+    (s.pending ??= []).push(...plan);
+  });
+}
+
+/** 때가 된 예약 반응을 넣는다. upTo를 주면 그 시각까지 (하루 끝내기는 전부) */
+export async function deliverPending(playerId: string, upTo = Date.now()) {
+  const names = new Map((await allCharactersFor(playerId)).map((c) => [c.id, c]));
+  let admirers = 0;
+  await updatePlayer(playerId, (s) => {
+    if (!s.pending?.length) return;
+    const due = s.pending.filter((p) => p.at <= upTo).sort((a, b) => a.at - b.at);
+    if (!due.length) return;
+    s.pending = s.pending.filter((p) => p.at > upTo);
+    let likes = 0;
+    let follows = 0;
+    for (const p of due) {
+      const c = p.charId ? names.get(p.charId) : undefined;
+      const post = p.item?.kind === "post" ? s.posts.find((x) => x.id === p.item?.id) : undefined;
+      const story = p.item?.kind === "story" ? s.stories.find((x) => x.id === p.item?.id) : undefined;
+      const about = p.item?.kind === "story" ? "스토리" : p.item?.kind === "avatar" ? "프로필 사진" : "게시물";
+      const st = p.charId ? s.follows[p.charId]?.status : undefined;
+      if (p.kind === "crowdLikes" && p.n) {
+        if (post) post.likes += p.n;
+        if (story) story.views += p.n * 3 + 2;
+        likes += p.n;
+      } else if (p.kind === "crowdFollow" && p.n) {
+        s.crowdFollowers += p.n;
+        follows += p.n;
+      } else if (p.kind === "like" && c) {
+        if (post && !post.likedBy.includes(c.id)) {
+          post.likedBy.push(c.id);
           post.likes++;
         }
-        if (story && !story.likedBy.includes(a.c.id)) story.likedBy.push(a.c.id);
-        notify(s, { kind: "like", text: `${a.c.name}님이 ${about}에 좋아요를 눌렀어요.`, charId: a.c.id });
-      }
-      if (a.dm && st !== "mutual") {
-        s.follows[a.c.id] = { status: "request_in", since: Date.now() };
-        s.affinity[a.c.id] = Math.max(s.affinity[a.c.id] ?? 0, 30);
-        pushInbox(s, a.c.id, texts.get(a.c.id) ?? "사진 보고 연락드려요 ㅎㅎ");
-        notify(s, { kind: "dm", text: `${a.c.name}님이 먼저 DM을 보냈어요.`, charId: a.c.id });
-      } else if (a.follow && st !== "mutual") {
-        s.follows[a.c.id] = { status: st === "requested" ? "mutual" : "follower", since: Date.now() };
-        notify(s, { kind: "follow", text: st === "requested" ? `${a.c.name}님이 맞팔했어요.` : `${a.c.name}님이 나를 팔로우해요.`, charId: a.c.id });
-      }
-      if (a.reply && texts.has(a.c.id)) {
-        pushInbox(s, a.c.id, texts.get(a.c.id)!);
-        notify(s, { kind: "dm", text: `${a.c.name}님이 스토리에 답장했어요.`, charId: a.c.id });
+        if (story && !story.likedBy.includes(c.id)) story.likedBy.push(c.id);
+        notify(s, { kind: "like", text: `${c.name}님이 ${about}에 좋아요를 눌렀어요.`, charId: c.id });
+      } else if (p.kind === "follow" && c && st !== "mutual") {
+        s.follows[c.id] = { status: st === "requested" ? "mutual" : "follower", since: p.at };
+        notify(s, { kind: "follow", text: st === "requested" ? `${c.name}님이 맞팔했어요.` : `${c.name}님이 나를 팔로우해요.`, charId: c.id });
+      } else if (p.kind === "dm" && c && st !== "mutual") {
+        s.follows[c.id] = { status: "request_in", since: p.at };
+        s.affinity[c.id] = Math.max(s.affinity[c.id] ?? 0, 30);
+        pushInbox(s, c.id, p.text ?? "사진 보고 연락드려요 ㅎㅎ");
+        notify(s, { kind: "dm", text: `${c.name}님이 메시지를 보냈어요.`, charId: c.id });
+      } else if ((p.kind === "reply" || p.kind === "hello") && c && p.text) {
+        pushInbox(s, c.id, p.text);
+        notify(s, { kind: "dm", text: p.kind === "reply" ? `${c.name}님이 스토리에 답장했어요.` : `${c.name}님이 메시지를 보냈어요.`, charId: c.id });
+      } else if (p.kind === "admirer") {
+        admirers++;
       }
     }
+    if (likes > 0) notify(s, { kind: "like", text: `좋아요 ${likes.toLocaleString("ko-KR")}개` });
+    if (follows > 0) notify(s, { kind: "follow", text: `새 팔로워 ${follows}명` });
   });
-
-  // 외모가 아주 높으면 모르는 사람(새 인물)이 먼저 연락해 온다
-  if (pub && looks >= 78 && Math.random() < ((looks - 70) / 40) * repFactor) {
-    await spawnAdmirer(playerId, stats).catch((e) => console.error("선디엠 인물 생성 실패", e));
+  for (let i = 0; i < Math.min(admirers, 1); i++) {
+    const s = await loadPlayer(playerId);
+    await spawnAdmirer(playerId, myStats(s)).catch((e) => console.error("선디엠 인물 생성 실패", e));
   }
+}
+
+/** 맞팔이 된 뒤, 상대가 마음이 있으면 한참 있다가 먼저 DM을 보낸다 */
+export async function scheduleHello(playerId: string, c: Character) {
+  const s = await loadPlayer(playerId);
+  const cp = compatFor(c, s);
+  const aff = s.affinity[c.id] ?? 0;
+  const chance = Math.min(0.8, (cp.romance ? 0.25 : 0.1) + cp.score / 250 + aff / 200);
+  if (Math.random() > chance) return;
+  const text = await opener(c, s, `SNS에서 서로 팔로우하게 된 ${s.profile?.nickname ?? "상대"}에게 처음으로 가볍게 DM을 보낸다`);
+  const at = Date.now() + Math.round((40 + Math.random() * 400) * 60_000);
+  await updatePlayer(playerId, (st) => {
+    (st.pending ??= []).push({ at, kind: "hello", charId: c.id, text });
+  });
+}
+
+/** 데이트가 끝나고 한두 시간 뒤 상대가 먼저 연락한다 */
+export async function scheduleAfterDate(playerId: string, c: Character, place: string) {
+  const s = await loadPlayer(playerId);
+  const text = await opener(c, s, `방금 ${s.profile?.nickname ?? "상대"}와 ${place} 데이트를 하고 집에 와서 먼저 DM을 보낸다`);
+  const at = Date.now() + Math.round((30 + Math.random() * 120) * 60_000);
+  await updatePlayer(playerId, (st) => {
+    (st.pending ??= []).push({ at, kind: "hello", charId: c.id, text });
+  });
 }
 
 function admirerGender(s: PlayerState): Gender {

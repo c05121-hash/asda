@@ -105,7 +105,16 @@ export async function POST(req: Request) {
         .slice(0, 2)
         .join("·")}. ${player.face.summary}`
     : "";
+  // 방금 한 선물·데이트 신청은 이번 답장에 반영하고 지운다
+  const action = player.actions?.[characterId];
+  const actionText = action && Date.now() - action.at < 10 * 60_000 ? action.text : "";
+  if (action) {
+    await updatePlayer(playerId, (st) => {
+      if (st.actions) delete st.actions[characterId];
+    });
+  }
   const relation = [
+    actionText,
     `[당신의 취향 (속으로만 앎)]\n${idealPrompt(idealOf(character))}`,
     IDEAL_RULE,
     attitudeFor(compat),

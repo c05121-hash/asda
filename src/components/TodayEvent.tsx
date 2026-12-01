@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { activitiesFor, dayNumber, EVENT_START, formatKoreanDate, todayKST } from "@/lib/events";
 import Avatar from "./Avatar";
 import CharacterForm from "./CharacterForm";
+import DateCards from "./DateCards";
 import { usePlayer } from "./PlayerProvider";
 
 type People = Record<string, { name: string; imageUrl: string | null }>;
@@ -53,6 +54,7 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
 
   return (
     <>
+      <DateCards today={date} />
       <header>
         <p className="text-sm text-mist">
           {formatKoreanDate(date)} · {n}일차

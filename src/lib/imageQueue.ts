@@ -16,7 +16,7 @@ export function getImageModel() {
 const supportsImageSize = (model: string) => /gemini-3.*image/i.test(model);
 
 type Task = { run: () => Promise<void> };
-type QueueState = { active: number; waiting: Task[] };
+type QueueState = { active: number; waiting: Task[]; stamps?: number[]; cooldownUntil?: number };
 
 // 개발 서버의 HMR에도 큐가 하나만 있도록 globalThis에 둔다
 const g = globalThis as unknown as { __darakImageQueue?: QueueState };
@@ -35,14 +35,32 @@ function pump() {
   }
 }
 
-/** 이미지 작업을 큐에 넣고 차례가 오면 실행한다 */
-export function enqueueImage<T>(fn: () => Promise<T>): Promise<T> {
+/** 이미지 작업을 큐에 넣고 차례가 오면 실행한다. urgent(DM 사진)는 줄 맨 앞에 선다 */
+export function enqueueImage<T>(fn: () => Promise<T>, urgent = false): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    q.waiting.push({
-      run: () => fn().then(resolve, reject),
-    });
+    const task = { run: () => fn().then(resolve, reject) };
+    if (urgent) q.waiting.unshift(task);
+    else q.waiting.push(task);
     pump();
   });
+}
+
+// 분당 호출 수 제한 + 한도 초과(429)가 나면 모두 같이 쉬기 (여러 요청이 한꺼번에 두드리지 않게)
+const rpm = () => Math.max(1, Number(process.env.IMAGE_RPM) || 5);
+async function rateGate() {
+  for (;;) {
+    const now = Date.now();
+    if ((q.cooldownUntil ?? 0) > now) {
+      await sleep(q.cooldownUntil! - now);
+      continue;
+    }
+    q.stamps = (q.stamps ?? []).filter((t) => now - t < 60_000);
+    if (q.stamps.length < rpm()) {
+      q.stamps.push(now);
+      return;
+    }
+    await sleep(60_000 - (now - q.stamps[0]) + 50);
+  }
 }
 
 export function queueStatus() {
@@ -75,15 +93,16 @@ const SAFETY_REASONS = /SAFETY|PROHIBITED|BLOCKLIST|SPII|RECITATION/i;
  * 이미지 한 장 생성 (큐 + 백오프). 이미지들은 앞에, 글은 마지막에 넣는다.
  * hiRes: 나중에 잘라 낼 원본처럼 해상도가 중요할 때, 모델이 받는 가장 큰 크기로 만든다
  */
-export async function generateImage(parts: (InlinePart | TextPart)[], aspectRatio: string, opts: { hiRes?: boolean } = {}): Promise<ImageResult> {
+export async function generateImage(parts: (InlinePart | TextPart)[], aspectRatio: string, opts: { hiRes?: boolean; urgent?: boolean } = {}): Promise<ImageResult> {
   return enqueueImage(async () => {
     const model = getImageModel();
     const imageConfig = { aspectRatio, ...(opts.hiRes && supportsImageSize(model) ? { imageSize: "4K" } : {}) };
     const start = Date.now();
-    const maxTries = Math.max(1, Number(process.env.IMAGE_RATE_RETRIES) || 6);
+    const maxTries = Math.max(1, Number(process.env.IMAGE_RATE_RETRIES) || 8);
     let empty = 0;
     for (let tries = 1; tries <= maxTries; tries++) {
       try {
+        await rateGate();
         const res = await getGemini().models.generateContent({
           model,
           contents: [{ role: "user", parts }],
@@ -98,14 +117,15 @@ export async function generateImage(parts: (InlinePart | TextPart)[], aspectRati
         if (++empty >= 3) break;
       } catch (err) {
         if (isSafetyRefusal(err) || !retryable(err) || tries === maxTries) throw err;
-        // 5초, 10초, 20초, 40초… (최대 60초) + 흔들기
-        const wait = Math.min(60_000, 5000 * 2 ** (tries - 1)) * (0.8 + Math.random() * 0.4);
+        // 5초, 10초, 20초, 40초… (최대 90초) + 흔들기. 한도 초과면 다른 요청도 같이 쉰다
+        const wait = Math.min(90_000, 5000 * 2 ** (tries - 1)) * (0.8 + Math.random() * 0.4);
+        if ((err as { status?: number }).status === 429 || /RESOURCE_EXHAUSTED/.test(String((err as Error)?.message))) q.cooldownUntil = Math.max(q.cooldownUntil ?? 0, Date.now() + wait);
         console.warn(`이미지 API 한도·일시 오류, ${Math.round(wait / 1000)}초 뒤 다시 시도 (${tries}/${maxTries})`);
         await sleep(wait);
       }
     }
     throw new Error("NO_IMAGE");
-  });
+  }, opts.urgent);
 }
 
 export const inlineWebp = (buf: Buffer, mimeType = "image/webp"): InlinePart => ({ inlineData: { mimeType, data: buf.toString("base64") } });

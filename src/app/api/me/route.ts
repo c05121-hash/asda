@@ -4,7 +4,7 @@ import { overall } from "@/lib/compat";
 import { loadClock } from "@/lib/clock";
 import { dayOffset, todayKST } from "@/lib/events";
 import { getPlayerId, loadPlayer, updatePlayer } from "@/lib/player";
-import { birthdayWishes, checkUnread, ensureMoney, myStats, settleDay } from "@/lib/sim";
+import { birthdayWishes, checkUnread, deliverPending, ensureMoney, myStats, settleDay } from "@/lib/sim";
 import { jobFrom } from "@/lib/careers";
 import { profileSchema } from "@/lib/validation";
 
@@ -13,6 +13,7 @@ export async function GET() {
   const id = await getPlayerId();
   await loadClock();
   await settleDay(id, todayKST());
+  await deliverPending(id);
   after(() => checkUnread(id).catch((e) => console.error("다시 연락 실패", e)));
   after(() => birthdayWishes(id).catch((e) => console.error("생일 축하 실패", e)));
   const s = await loadPlayer(id);
@@ -29,6 +30,7 @@ export async function GET() {
   const stats = myStats(s);
   return Response.json({
     dayOffset: dayOffset(),
+    dates: s.dates ?? [],
     profile: s.profile,
     follows: s.follows,
     affinity: s.affinity,
