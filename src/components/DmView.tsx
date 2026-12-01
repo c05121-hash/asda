@@ -121,7 +121,7 @@ export default function DmView({ character, stories }: Props) {
     const d = await fetch(`/api/dm/${character.id}`, { method: "POST" })
       .then((r) => r.json())
       .catch(() => null);
-    const items: { text: string; at: number; photo?: Photo & { story: boolean }; ignored?: boolean }[] = d?.messages ?? [];
+    const items: { text: string; at: number; photo?: Photo & { story: boolean }; ignored?: boolean; storyImage?: string }[] = d?.messages ?? [];
     if (!items.length) return false;
     for (const item of items) {
       if (item.ignored) {
@@ -136,6 +136,8 @@ export default function DmView({ character, stories }: Props) {
         continue;
       }
       setReadUpTo(Date.now());
+      // 내 스토리에 단 답장: 스토리 사진을 인용해 먼저 보여 준다
+      if (item.storyImage) setMessages((prev) => [...prev, { role: "model", content: "내 스토리에 답장함", image: item.storyImage, at: item.at - 1 }]);
       const bubbles = item.text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
       const fresh = live && Date.now() - item.at < 120_000;
       if (fresh) setReplying(true);
@@ -573,7 +575,7 @@ function Bubble({
         <div className={`flex max-w-[75%] flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
           {m.image && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={m.image} alt={mine ? (m.content ? "답장한 스토리" : "내가 보낸 사진") : `${character.name}님이 보낸 사진`} className={`rounded-2xl object-cover ${mine && m.content ? "w-28 opacity-80" : "w-60"}`} />
+            <img src={m.image} alt={mine ? (m.content ? "답장한 스토리" : "내가 보낸 사진") : `${character.name}님이 보낸 사진`} className={`rounded-2xl object-cover ${m.content ? "w-28 opacity-80" : "w-60"}`} />
           )}
           {m.content && (
             <p

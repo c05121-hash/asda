@@ -25,7 +25,8 @@ export type InboxPerson = {
 
 function Row({ p, m, request }: { p: InboxPerson; m: DmMessage | null | undefined; request?: boolean }) {
   const active = usePathname() === `/dm/${p.id}`;
-  const unread = request || !m || p.unread > 0; // 안 열어 본 대화나 새로 온 DM
+  // 새로 온 DM이 있거나, 아직 열어 보지 않은 메시지 요청일 때만 (내가 보낸 뒤 상대 답을 기다리는 동안은 표시하지 않는다)
+  const unread = p.unread > 0 || (request && !m);
   const preview = request || p.unread > 0 ? p.greeting : m ? (m.image && !m.content ? "사진을 보냈어요." : m.content) : p.greeting;
   return (
     <li>

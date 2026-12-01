@@ -143,6 +143,8 @@ export type InboxItem = {
   photo?: { kind: string; scene: string; story: boolean };
   /** 읽고 답하지 않음 (글 없이 읽음 표시만) */
   ignored?: boolean;
+  /** 내 스토리에 단 답장이면 그 스토리 사진 (DM에 인용해 보여 준다) */
+  storyImage?: string;
 };
 
 export type DmTurn = { role: "user" | "model"; content: string; image?: string; imageNote?: string };

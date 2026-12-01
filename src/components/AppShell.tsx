@@ -23,7 +23,7 @@ export function useBadges() {
   const { player } = usePlayer();
   if (!player) return { dm: 0, activity: 0 };
   const dm = Object.values(player.inboxCount ?? {}).filter((n) => n > 0).length;
-  const activity = (player.notifications ?? []).filter((n) => !n.read).length;
+  const activity = (player.notifications ?? []).filter((n) => !n.read && n.kind !== "dm").length;
   return { dm, activity };
 }
 

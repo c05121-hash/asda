@@ -66,7 +66,8 @@ function Row({ n, who, now }: { n: Notice; who?: PersonRef; now: number }) {
 /** 알림 화면: 오늘 / 이번 주 / 이전 */
 export default function Activity({ people, now }: { people: Record<string, PersonRef>; now: number }) {
   const { player, refresh } = usePlayer();
-  const unread = player?.notifications.filter((n) => !n.read).length ?? 0;
+  // 메시지(DM) 알림은 DM 탭에서 보이므로 알림 목록·배지에 넣지 않는다
+  const unread = player?.notifications.filter((n) => !n.read && n.kind !== "dm").length ?? 0;
 
   // 화면을 열고 잠시 뒤 읽음 처리
   useEffect(() => {
@@ -78,7 +79,7 @@ export default function Activity({ people, now }: { people: Record<string, Perso
   }, [unread, refresh]);
 
   if (!player) return <p className="py-16 text-center text-mist">불러오는 중…</p>;
-  const list = player.notifications;
+  const list = player.notifications.filter((n) => n.kind !== "dm");
   if (list.length === 0)
     return (
       <div className="px-6 py-20 text-center">

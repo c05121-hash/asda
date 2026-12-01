@@ -368,7 +368,9 @@ export async function deliverPending(playerId: string, upTo = Date.now()) {
         pushInbox(s, c.id, p.text ?? "사진 보고 연락드려요 ㅎㅎ");
         notify(s, { kind: "dm", text: `${c.name}님이 메시지를 보냈어요.`, charId: c.id });
       } else if ((p.kind === "reply" || p.kind === "hello") && c && p.text) {
-        pushInbox(s, c.id, p.text);
+        // 스토리 답장은 어느 스토리에 단 건지 사진을 같이 넣는다
+        if (p.kind === "reply" && story) (s.inbox[c.id] ??= []).push({ text: p.text, at: Date.now(), storyImage: story.imageUrl });
+        else pushInbox(s, c.id, p.text);
         notify(s, { kind: "dm", text: p.kind === "reply" ? `${c.name}님이 스토리에 답장했어요.` : `${c.name}님이 메시지를 보냈어요.`, charId: c.id });
       } else if ((p.kind === "comment" || p.kind === "commentReply") && c && p.key && p.text) {
         // 맞팔인 사람의 댓글(내 게시물) 또는 내 댓글에 대한 답글
