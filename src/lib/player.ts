@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { headers } from "next/headers";
 import type { FaceAnalysis } from "./compat";
+import { emitPlayer } from "./live";
 
 // 로그인 전 임시 신원: 접속 IP를 해시한 값. (같은 와이파이를 쓰는 사람은 같은 플레이어로 묶이고,
 // 모바일 데이터처럼 IP가 바뀌면 다른 플레이어가 된다.) 로그인이 붙으면 Supabase 사용자 ID로 바꾼다.
@@ -141,7 +142,9 @@ export type PlayerState = {
 export type InboxItem = {
   text: string;
   at: number;
-  /** 답장과 함께 보낼 사진 (대화방을 열면 그때 찍어 보낸다) */
+  /** 답장과 함께 온 사진 (서버가 이미 찍어 둔 것) */
+  image?: string;
+  /** (예전 방식) 답장과 함께 보낼 사진 요청 */
   photo?: { kind: string; scene: string; story: boolean };
   /** 읽고 답하지 않음 (글 없이 읽음 표시만) */
   ignored?: boolean;
@@ -244,6 +247,8 @@ export async function updatePlayer<T>(id: string, fn: (s: PlayerState) => T | Pr
     const tmp = `${file(id)}.${process.pid}.tmp`;
     await writeFile(tmp, JSON.stringify(s));
     await rename(tmp, file(id));
+    // 실시간: 열린 화면에 바로 알린다
+    emitPlayer(id);
     return out;
   });
   locks.set(id, job.catch(() => {}));

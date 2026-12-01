@@ -1,5 +1,5 @@
 import "server-only";
-import { Type } from "@google/genai";
+import { ThinkingLevel, Type } from "@google/genai";
 import { builtinCharacters, type Character } from "./characters";
 import { ACTIVITIES } from "./events";
 import { getGemini, getModel } from "./gemini";
@@ -105,7 +105,8 @@ ${
   const res = await getGemini().models.generateContent({
     model: getModel(),
     contents: prompt,
-    config: { responseMimeType: "application/json", responseSchema: encounterSchema, temperature: 1 },
+    // 이벤트는 빨리 떠야 해서 생각(thinking)을 최소로
+    config: { responseMimeType: "application/json", responseSchema: encounterSchema, temperature: 1, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
   });
   const data = JSON.parse(res.text ?? "{}");
   if (!Array.isArray(data.choices) || data.choices.length < 3) throw new Error("BAD_ENCOUNTER");
@@ -225,7 +226,7 @@ ${input.concept}`
     model: getModel(),
     contents: prompt,
     // 서술이 있으면 창작보다 서술을 지키는 쪽으로 (온도를 낮춘다)
-    config: { responseMimeType: "application/json", responseSchema: setupSchema, temperature: strict ? 0.5 : 1 },
+    config: { responseMimeType: "application/json", responseSchema: setupSchema, temperature: strict ? 0.5 : 1, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
   });
   const d = JSON.parse(res.text ?? "{}");
   const gender: "남성" | "여성" = d.gender === "남성" || d.gender === "여성" ? d.gender : (input.gender ?? "여성");

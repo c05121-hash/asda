@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { readDm, writeDm, type DmMessage } from "@/lib/chatIndex";
-import { DATE_DAYS, DATE_PLACES, GIFTS } from "@/lib/gifts";
+import { DATE_DAYS, DATE_PLACES, GIFT_CATEGORIES, GIFTS } from "@/lib/gifts";
 import { SHOT_LABEL } from "@/lib/lookTypes";
 import Avatar from "./Avatar";
 import { usePlayer } from "./PlayerProvider";
@@ -65,15 +65,19 @@ export default function DmView({ character, stories }: Props) {
     const tick = () => {
       if (document.visibilityState !== "visible" || replyingRef.current) return;
       if (planRef.current && Date.now() >= planRef.current.replyAt) receive();
-      else if (!planRef.current) pullInbox(true);
+      // 계획이 있어도 받은 편지함은 늘 확인한다 (먼저 온 DM이 쌓여 목록에 읽지 않음으로 남지 않게)
+      else pullInbox(true);
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") pullInbox(false).then(() => peekPlan());
     };
     const t = setInterval(tick, 15_000);
+    // 실시간: 서버에서 바뀐 게 있다고 신호가 오면 바로 받는다
+    window.addEventListener("darak:live", tick);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearInterval(t);
+      window.removeEventListener("darak:live", tick);
       document.removeEventListener("visibilitychange", onVisible);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 함수들은 ref로 최신 상태를 본다
@@ -121,7 +125,7 @@ export default function DmView({ character, stories }: Props) {
     const d = await fetch(`/api/dm/${character.id}`, { method: "POST" })
       .then((r) => r.json())
       .catch(() => null);
-    const items: { text: string; at: number; photo?: Photo & { story: boolean }; ignored?: boolean; storyImage?: string }[] = d?.messages ?? [];
+    const items: { text: string; at: number; photo?: Photo & { story: boolean }; ignored?: boolean; storyImage?: string; image?: string }[] = d?.messages ?? [];
     if (!items.length) return false;
     for (const item of items) {
       if (item.ignored) {
@@ -146,6 +150,11 @@ export default function DmView({ character, stories }: Props) {
         if (fresh) await sleep(i === 0 ? 700 : Math.min(3200, 500 + bubbles[i].length * 45));
         const at = fresh ? Date.now() : item.at + i;
         setMessages((prev) => [...prev, { role: "model", content: bubbles[i], at }]);
+      }
+      // 답장과 함께 온 사진 (서버가 이미 찍어 둔 것)
+      if (item.image) {
+        if (fresh) await sleep(900);
+        setMessages((prev) => [...prev, { role: "model", content: "", image: item.image, at: fresh ? Date.now() : item.at + bubbles.length }]);
       }
       if (fresh) setReplying(false);
       if (item.photo) await sendPhoto({ kind: item.photo.kind, scene: item.photo.scene }, item.photo.story, bubbles.at(-1) ?? "");
@@ -243,6 +252,9 @@ export default function DmView({ character, stories }: Props) {
       if (res.ok) {
         setMessages((m) => [...m, { role: "model", content: "", image: data.url, at: Date.now() }]);
         if (story) setToast(`${character.name}님이 스토리에도 올렸어요`);
+      } else {
+        // 사진을 못 보냈으면 보낸 척으로 남지 않게 자연스럽게 알린다
+        setMessages((m) => [...m, { role: "model", content: "아 사진이 안 보내지네ㅠ 이따 다시 보낼게", at: Date.now() }]);
       }
     } finally {
       setPendingPhoto(null);
@@ -305,15 +317,26 @@ export default function DmView({ character, stories }: Props) {
     requestPlan();
   }
 
+  // 선물: 고른 뒤 카드 메시지를 쓰고 보낸다
+  const [giftCat, setGiftCat] = useState<(typeof GIFT_CATEGORIES)[number]>("간식");
+  const [giftPick, setGiftPick] = useState<string | null>(null);
+  const [giftNote, setGiftNote] = useState("");
+  const [giftBusy, setGiftBusy] = useState(false);
   async function giveGift(id: string) {
     const g = GIFTS.find((x) => x.id === id);
-    if (!g) return;
-    setPanel(null);
-    const res = await fetch("/api/gift", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ characterId: character.id, giftId: id }) });
+    if (!g || giftBusy) return;
+    setGiftBusy(true);
+    const note = giftNote.trim();
+    const res = await fetch("/api/gift", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ characterId: character.id, giftId: id, note: note || undefined }) });
     const data = await res.json().catch(() => ({}));
+    setGiftBusy(false);
     if (!res.ok) return setError(data.error ?? "보내지 못했어요.");
+    setPanel(null);
+    setGiftPick(null);
+    setGiftNote("");
     refresh();
-    post({ role: "user", content: `🎁 ${g.name}`, at: Date.now() });
+    post({ role: "user", content: `${g.emoji} ${g.name} 선물${note ? `
+"${note}"` : ""}`, at: Date.now() });
   }
 
   async function askDate(place: string) {
@@ -460,16 +483,44 @@ export default function DmView({ character, stories }: Props) {
         {panel && (
           <div className="mx-auto w-full max-w-2xl border-t border-line px-4 pt-3">
             {panel === "gift" ? (
-              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {GIFTS.map((g) => (
-                  <li key={g.id}>
-                    <button type="button" onClick={() => giveGift(g.id)} disabled={(player?.money ?? 0) < g.price} className="w-full rounded-xl border border-line px-3 py-2 text-left text-sm disabled:opacity-40">
-                      <span className="block font-medium">{g.name}</span>
-                      <span className="text-xs text-mist">{g.price.toLocaleString("ko-KR")}만 원</span>
+              <div className="space-y-3 pb-1">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-semibold">{character.name}님에게 선물하기</span>
+                  <span className="text-mist">
+                    잔고 <b className="text-paper">{(player?.money ?? 0).toLocaleString("ko-KR")}만 원</b>
+                  </span>
+                </div>
+                <div className="no-scrollbar flex gap-1.5 overflow-x-auto" role="tablist" aria-label="선물 종류">
+                  {GIFT_CATEGORIES.map((cat) => (
+                    <button key={cat} type="button" role="tab" aria-selected={giftCat === cat} onClick={() => setGiftCat(cat)} className={`shrink-0 rounded-full border px-3 py-1 text-sm ${giftCat === cat ? "border-paper font-semibold" : "border-line text-mist"}`}>
+                      {cat}
                     </button>
-                  </li>
-                ))}
-              </ul>
+                  ))}
+                </div>
+                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {GIFTS.filter((g) => g.category === giftCat).map((g) => {
+                    const poor = (player?.money ?? 0) < g.price;
+                    return (
+                      <li key={g.id}>
+                        <button type="button" onClick={() => setGiftPick(g.id)} disabled={poor} aria-pressed={giftPick === g.id} className={`w-full rounded-xl border px-3 py-2 text-left text-sm disabled:opacity-40 ${giftPick === g.id ? "border-paper bg-ink-raised" : "border-line"}`}>
+                          <span className="text-xl" aria-hidden>{g.emoji}</span>
+                          <span className="block font-medium">{g.name}</span>
+                          <span className="block text-xs text-mist">{g.desc}</span>
+                          <span className="mt-0.5 block text-xs font-semibold">{poor ? "잔고 부족" : `${g.price.toLocaleString("ko-KR")}만 원`}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {giftPick && (
+                  <div className="flex items-center gap-2">
+                    <input value={giftNote} onChange={(e) => setGiftNote(e.target.value.slice(0, 100))} placeholder="카드 메시지 (선택)" aria-label="카드 메시지" className="min-h-10 flex-1 rounded-xl border border-line bg-ink px-3 text-sm focus:outline-none" />
+                    <button type="button" onClick={() => giveGift(giftPick)} disabled={giftBusy} className="h-10 shrink-0 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">
+                      {giftBusy ? "보내는 중…" : `${GIFTS.find((g) => g.id === giftPick)?.price.toLocaleString("ko-KR")}만 원 보내기`}
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="space-y-2">
                 <div className="flex gap-2">

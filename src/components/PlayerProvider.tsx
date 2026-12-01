@@ -104,15 +104,28 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 첫 로드 때 서버 상태를 가져온다
     refresh();
-    // 실시간: 화면을 켜 둔 동안 8초마다, 그리고 다시 화면으로 돌아왔을 때 바로
+    // 실시간: 서버가 내 상태를 저장하는 순간 SSE로 신호가 오고, 그때 바로 새로 받는다 (DM 화면 등에도 알린다)
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const es = new EventSource("/api/live");
+    es.addEventListener("change", () => {
+      window.dispatchEvent(new Event("darak:live"));
+      if (pending) return;
+      pending = setTimeout(() => {
+        pending = null;
+        refresh().catch(() => {});
+      }, 80);
+    });
+    // 연결이 끊긴 동안을 대비한 느린 확인 (30초)
     const t = setInterval(() => {
       if (document.visibilityState === "visible") refresh().catch(() => {});
-    }, 8_000);
+    }, 30_000);
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh().catch(() => {});
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      es.close();
+      if (pending) clearTimeout(pending);
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVisible);
     };

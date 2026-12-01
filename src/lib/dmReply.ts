@@ -8,6 +8,11 @@ import { getGemini, getModel } from "./gemini";
 import { situationText } from "./outfit";
 import { clampAffinity, describeProfile, loadPlayer, updatePlayer, type DmTurn, type PlayerState } from "./player";
 import { buildSystemInstruction, splitMeta, toneRule } from "./prompt";
+import { dmStyleBlock } from "./dmStyle";
+import { todayKST } from "./events";
+import { DM_PHOTO_KINDS, type DmPhotoKind } from "./lookTypes";
+import { takePhoto } from "./photoPipeline";
+import { addStory } from "./social";
 import { replyGap } from "./replyTiming";
 import { compatFor, followsBack, isBirthday, notify, snsFacts, strangerReserve } from "./sim";
 import { findCharacter } from "./store";
@@ -122,6 +127,8 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
     isBirthday(player) ? "[생일] 오늘은 사용자의 생일입니다. 친한 사이라면 대화 중에 자연스럽게 축하하세요. 호감도가 낮으면 모를 수도 있습니다." : "",
     player.reputation < 50 ? "[소문] 사용자에게 바람을 피웠다는 소문이 돌고 있습니다. 경계하고 쉽게 마음을 주지 않습니다." : "",
     toneRule({ charGender: genderOf(character), playerGender: player.profile?.gender, romance: compat.romance, affinity }),
+    // 말투 프로필(존댓말 단계·대답 표현·유행어 성향) + 비슷한 상황의 DM 예시 (레퍼런스 V2)
+    dmStyleBlock(character, { affinity, stranger, partner: isPartner, lastUser: [...input.messages].reverse().find((m) => m.role === "user")?.content ?? "" }),
     compat.romance && affinity >= 70 && !isPartner ? "[고백] 호감도가 높습니다. 사용자가 고백하면 받아 줄 수 있고, 분위기가 좋으면 먼저 사귀자고 할 수도 있습니다." : "",
   ]
     .filter(Boolean)
@@ -217,8 +224,26 @@ export function deliverReply(playerId: string, characterId: string): Promise<voi
       const res = await getGemini().models.generateContent({ model: getModel(), contents: prep.contents, config: { ...prep.config, abortSignal: AbortSignal.timeout(90_000) } });
       const done = await prep.finish(res.text ?? "");
       if (!done.text && !done.photo) return;
+      // 사진은 답장과 함께 지금 바로 찍어서 붙인다 (예전엔 대화방을 열 때 찍어서, 실패하면 '보낸 척'만 남았다)
+      let image: string | undefined;
+      let failed = false;
+      if (done.photo && (DM_PHOTO_KINDS as readonly string[]).includes(done.photo.kind)) {
+        try {
+          const shot = await takePhoto(c, { kind: done.photo.kind as DmPhotoKind, scene: done.photo.scene, purpose: "dm", allowReuse: true, affinity: done.affinity });
+          image = shot.url;
+          if (done.story && !shot.reused && shot.meta.makeup !== "bare") {
+            await addStory({ characterId: c.id, date: todayKST(), condition: "chat", situation: done.photo.scene, caption: "", image: shot.url }).catch(() => {});
+          }
+        } catch (err) {
+          failed = true;
+          console.error("DM 사진 실패", characterId, err instanceof Error ? err.message : err);
+        }
+      }
+      const text = failed ? `${done.text}
+
+${["아 사진이 안 올라가네ㅠ 이따 다시 보낼게", "헐 사진 전송 실패함ㅋㅋ 이따 보내줄게", "아 사진 안 보내져 잠만"][Math.floor(Math.random() * 3)]}`.trim() : done.text;
       await updatePlayer(playerId, (st) => {
-        (st.inbox[characterId] ??= []).push({ text: done.text, at: Date.now(), photo: done.photo ? { ...done.photo, story: done.story } : undefined });
+        (st.inbox[characterId] ??= []).push({ text, at: Date.now(), image });
         notify(st, { kind: "dm", text: `${c.name}님이 메시지를 보냈어요.`, charId: characterId });
       });
     } catch (err) {
