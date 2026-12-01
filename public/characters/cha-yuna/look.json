@@ -636,8 +636,13 @@
   "locks": {},
   "identity": {
     "front": "/characters/cha-yuna/identity/front.webp",
-    "threeQuarter": "/characters/cha-yuna/identity/threeQuarter.webp"
+    "threeQuarter": "/characters/cha-yuna/identity/threeQuarter.webp",
+    "side": "/characters/cha-yuna/identity/side.webp",
+    "upper": "/characters/cha-yuna/identity/upper.webp",
+    "full": "/characters/cha-yuna/identity/full.webp",
+    "generatedAt": "2026-12-01T13:45:53.717Z",
+    "model": "gemini-2.5-flash-image"
   },
   "events": [],
-  "updatedAt": "2026-12-01T12:52:03.905Z"
+  "updatedAt": "2026-12-01T13:45:53.718Z"
 }

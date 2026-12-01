@@ -673,7 +673,15 @@
     "notes": "SNS 활동 78/100. 거울 셀카를 자주 찍고, OOTD는 드물게 올린다. 얼굴은 잘 보여 주는 편."
   },
   "locks": {},
-  "identity": {},
+  "identity": {
+    "front": "/characters/seo-dain/identity/front.webp",
+    "threeQuarter": "/characters/seo-dain/identity/threeQuarter.webp",
+    "side": "/characters/seo-dain/identity/side.webp",
+    "upper": "/characters/seo-dain/identity/upper.webp",
+    "full": "/characters/seo-dain/identity/full.webp",
+    "generatedAt": "2026-12-01T14:24:58.763Z",
+    "model": "gemini-2.5-flash-image"
+  },
   "events": [],
-  "updatedAt": "2026-12-01T12:52:03.906Z"
+  "updatedAt": "2026-12-01T14:24:58.764Z"
 }

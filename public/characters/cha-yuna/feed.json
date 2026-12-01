@@ -1,39 +1,19 @@
 {
   "posts": [
     {
-      "id": "6c19f341",
-      "image": "/characters/cha-yuna/1da38bd0.webp",
-      "caption": "동묘에서 득템한 오버사이즈 자켓. 왠지 오늘은 합주가 유난히 잘 될 것 같은 기분이에요.",
-      "kind": "ootd_full",
+      "id": "a89d0e9b",
+      "image": "/characters/cha-yuna/0fc2f453.webp",
+      "caption": "출근하자마자 따뜻한 라떼 한 잔. 오늘 첫 손님은 기분 좋은 예감이 드는 분이었어요. ☕️ #망원동카페",
+      "kind": "mirror",
       "date": "2026-11-28"
     },
     {
-      "id": "dbbb2995",
-      "image": "/characters/cha-yuna/ab8ad602.webp",
-      "caption": "녹음실은 항상 춥지만 마음은 뜨겁게. 드디어 첫 정규 앨범이 보이기 시작합니다..!",
-      "kind": "selfie",
-      "date": "2026-11-26"
-    },
-    {
-      "id": "f7c71c9e",
-      "image": "/characters/cha-yuna/8c97145e.webp",
-      "caption": "음료 취향을 관찰하다 보면 그 사람이 보여요. 당신의 오늘 선택은? #오후정전",
-      "kind": "ootd_top",
-      "date": "2026-11-24"
+      "id": "15a8c6d3",
+      "image": "/characters/cha-yuna/a99ac9a7.webp",
+      "caption": "작업실에서의 긴 밤. 이번 앨범 노래들이 조금씩 모양을 갖춰가는 중이에요. 🎸 #오후정전",
+      "kind": "night",
+      "date": "2026-11-22"
     }
   ],
-  "highlights": [
-    {
-      "id": "1cf66c5e",
-      "title": "🎸오후정전",
-      "image": "/characters/cha-yuna/81e9a66a.webp",
-      "caption": "첫 정규 앨범 작업 조각들"
-    },
-    {
-      "id": "7df55b2a",
-      "title": "🧵빈티지",
-      "image": "/characters/cha-yuna/a4473b7b.webp",
-      "caption": "나만 알고 싶은 보물창고들"
-    }
-  ]
+  "highlights": []
 }

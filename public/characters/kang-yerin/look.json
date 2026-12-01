@@ -632,7 +632,15 @@
     "notes": "SNS 활동 23/100. 거울 셀카는 가끔이고, OOTD는 드물게 올린다. 얼굴은 반쯤 가리는 편."
   },
   "locks": {},
-  "identity": {},
+  "identity": {
+    "front": "/characters/kang-yerin/identity/front.webp",
+    "threeQuarter": "/characters/kang-yerin/identity/threeQuarter.webp",
+    "side": "/characters/kang-yerin/identity/side.webp",
+    "upper": "/characters/kang-yerin/identity/upper.webp",
+    "full": "/characters/kang-yerin/identity/full.webp",
+    "generatedAt": "2026-12-01T14:11:02.423Z",
+    "model": "gemini-2.5-flash-image"
+  },
   "events": [],
-  "updatedAt": "2026-12-01T12:52:03.907Z"
+  "updatedAt": "2026-12-01T14:11:02.426Z"
 }

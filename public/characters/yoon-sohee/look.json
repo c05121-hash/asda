@@ -638,7 +638,15 @@
     "notes": "SNS 활동 78/100. 거울 셀카를 자주 찍고, OOTD는 드물게 올린다. 얼굴은 잘 보여 주는 편."
   },
   "locks": {},
-  "identity": {},
+  "identity": {
+    "front": "/characters/yoon-sohee/identity/front.webp",
+    "threeQuarter": "/characters/yoon-sohee/identity/threeQuarter.webp",
+    "side": "/characters/yoon-sohee/identity/side.webp",
+    "upper": "/characters/yoon-sohee/identity/upper.webp",
+    "full": "/characters/yoon-sohee/identity/full.webp",
+    "generatedAt": "2026-12-01T13:52:51.997Z",
+    "model": "gemini-2.5-flash-image"
+  },
   "events": [],
-  "updatedAt": "2026-12-01T12:52:03.914Z"
+  "updatedAt": "2026-12-01T13:52:51.999Z"
 }

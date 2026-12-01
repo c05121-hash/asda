@@ -1,19 +1,19 @@
 {
   "posts": [
     {
-      "id": "40698d2b",
-      "image": "/characters/kang-yerin/73c63189.webp",
-      "caption": "오늘의 마침표는 여기까지. 쉼표와 함께 퇴근합니다.",
-      "kind": "ootd_full",
-      "date": "2026-11-24"
+      "id": "7d76a9f8",
+      "image": "/characters/kang-yerin/807f4974.webp",
+      "caption": "결국 해가 뜨기 전 편의점에 다녀왔다. 코끝이 시린 걸 보니 진짜 겨울이네.",
+      "kind": "night",
+      "date": "2026-11-27"
+    },
+    {
+      "id": "c82553c9",
+      "image": "/characters/kang-yerin/32716b83.webp",
+      "caption": "이번 달 교정지 리스트 정리 끝. 거울 속 피곤함은 숨길 수가 없다.",
+      "kind": "mirror",
+      "date": "2026-11-19"
     }
   ],
-  "highlights": [
-    {
-      "id": "87fda5d3",
-      "title": "문장의 틈",
-      "image": "/characters/kang-yerin/10ca7de7.webp",
-      "caption": "마음이 머문 기록들."
-    }
-  ]
+  "highlights": []
 }

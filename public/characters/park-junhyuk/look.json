@@ -639,8 +639,14 @@
   },
   "locks": {},
   "identity": {
-    "front": "/characters/park-junhyuk/identity/front.webp"
+    "front": "/characters/park-junhyuk/identity/front.webp",
+    "threeQuarter": "/characters/park-junhyuk/identity/threeQuarter.webp",
+    "side": "/characters/park-junhyuk/identity/side.webp",
+    "upper": "/characters/park-junhyuk/identity/upper.webp",
+    "full": "/characters/park-junhyuk/identity/full.webp",
+    "generatedAt": "2026-12-01T14:00:59.292Z",
+    "model": "gemini-2.5-flash-image"
   },
   "events": [],
-  "updatedAt": "2026-12-01T12:52:03.912Z"
+  "updatedAt": "2026-12-01T14:00:59.294Z"
 }

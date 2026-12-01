@@ -684,7 +684,15 @@
     "notes": "SNS 활동 71/100. 거울 셀카는 가끔이고, OOTD는 드물게 올린다. 얼굴은 잘 보여 주는 편."
   },
   "locks": {},
-  "identity": {},
+  "identity": {
+    "front": "/characters/lee-doyoon/identity/front.webp",
+    "threeQuarter": "/characters/lee-doyoon/identity/threeQuarter.webp",
+    "side": "/characters/lee-doyoon/identity/side.webp",
+    "upper": "/characters/lee-doyoon/identity/upper.webp",
+    "full": "/characters/lee-doyoon/identity/full.webp",
+    "generatedAt": "2026-12-01T13:10:57.932Z",
+    "model": "gemini-2.5-flash-image"
+  },
   "events": [],
-  "updatedAt": "2026-12-01T12:52:03.913Z"
+  "updatedAt": "2026-12-01T13:10:57.934Z"
 }
