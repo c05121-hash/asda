@@ -309,7 +309,11 @@ export function applySpeechHabits(text: string, p: SpeechProfile, sit: SpeechSit
     }
     // 말줄임표·마침표
     if (p.punctuationFrequency < 0.45) {
-      b = b.replace(/\.{2,}|…/g, (m, i: number) => (i + m.length >= b.length ? "" : " "));
+      // 말줄임표는 빼되, 뒤에 공백·문장부호가 오면 그냥 지우고 낱말 사이면 한 칸으로 (겹친 공백·' ?' 방지)
+      b = b
+        .replace(/\.{2,}|…/g, (m, i: number, all: string) => (i + m.length >= all.length || /[\s?!~ㅋㅎㅠ]/.test(all[i + m.length]) ? "" : " "))
+        .replace(/ {2,}/g, " ")
+        .replace(/ ([?!])/g, "$1");
       if (sit.mood !== "annoyed" && b.length > 4) b = b.replace(/[.。]$/, "");
     }
     return b.trim();

@@ -222,7 +222,8 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
     temperature: 0.9,
     // 캐릭터 대화는 빠른 응답이 중요해서 생각(thinking)을 최소로 둔다
     thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-    maxOutputTokens: 2048,
+    // 프롬프트가 길어 생각(thinking)이 출력 한도를 먹으면 본문이 비어 답장이 사라졌다: 넉넉히
+    maxOutputTokens: 8192,
     safetySettings: safetyFor(character.isAdult),
   };
 
@@ -340,6 +341,9 @@ export function deliverReply(playerId: string, characterId: string): Promise<voi
         return;
       }
       const res = await getGemini().models.generateContent({ model: getModel(), contents: prep.contents, config: { ...prep.config, abortSignal: AbortSignal.timeout(90_000) } });
+      // 빈 답장(본문·사진 없음)은 확정하지 않는다: 계획을 닫고 호감도를 바꾸기 전에 다시 시도로 돌린다
+      const peek = splitMeta(res.text ?? "");
+      if (!peek.body.trim() && !peek.photo) throw new Error(`EMPTY_REPLY finish=${res.candidates?.[0]?.finishReason ?? "?"} tokens=${res.usageMetadata?.thoughtsTokenCount ?? "?"}/${res.usageMetadata?.candidatesTokenCount ?? "?"}`);
       const done = await prep.finish(res.text ?? "");
       // 최근에 보낸 말풍선과 똑같은 말은 빼고 보낸다 (같은 말 반복 방지)
       const log = await readDmLog(playerId, characterId);

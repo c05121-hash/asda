@@ -5,6 +5,20 @@ import path from "node:path";
 
 export const DATA = path.resolve(process.env.DATA_DIR || ".data");
 
+/** 같은 닉네임 플레이어 모두 (IP가 바뀌면 계정이 여러 개 생길 수 있다) */
+export function findPlayers(nickname) {
+  try {
+    return [findPlayer(nickname)];
+  } catch (e) {
+    if (!/명이에요/.test(String(e.message))) throw e;
+  }
+  const dir = path.join(DATA, "players");
+  return readdirSync(dir)
+    .filter((f) => /^[0-9a-f]{20}\.json$/.test(f))
+    .map((f) => ({ file: path.join(dir, f), id: f.slice(0, -5), s: JSON.parse(readFileSync(path.join(dir, f), "utf8")) }))
+    .filter((x) => x.s.profile?.nickname === nickname);
+}
+
 export function findPlayer(nickname) {
   const dir = path.join(DATA, "players");
   const hits = readdirSync(dir)
