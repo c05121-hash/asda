@@ -31,6 +31,26 @@ export function compatFor(c: Character, s: PlayerState): Compat {
   });
 }
 
+/** 팔로우하면 바로 맞팔해 주는지: 한 번이라도 만났거나, 외모가 아주 좋거나, 이상형에 맞으면 */
+export function followsBack(c: Character, s: PlayerState): boolean {
+  const f = s.follows[c.id];
+  if (f && f.status !== "requested") return true;
+  if (f?.status === "requested" && f.met !== false) return true;
+  const compat = compatFor(c, s);
+  const looks = myStats(s).looks;
+  if (looks >= 85 || (compat.romance && looks >= 75)) return true;
+  return compat.score >= 75 || (compat.romance && compat.faceMatch >= 75);
+}
+
+/** 모르는 사람(맞팔 아님)의 DM에 답할 확률을 깎는 정도 0~1: 성격이 개방적일수록 낮다 */
+export function strangerReserve(c: Character): number {
+  const t = `${c.personality} ${c.tagline}`;
+  let r = 0.45;
+  if (/밝|수다|여유|장난|털털|에너지|활발|외향|친화|직설/.test(t)) r -= 0.2;
+  if (/차분|말수|경계|선을|낯|조용|신중|무심/.test(t)) r += 0.2;
+  return Math.max(0.1, Math.min(0.8, r));
+}
+
 /** 플레이어가 이 캐릭터의 성별에 관심이 있는지 */
 export function playerInterested(s: PlayerState, c: Character) {
   const want = s.profile?.interestedIn;
@@ -249,7 +269,7 @@ export async function spawnAdmirer(playerId: string, base: Stats) {
   );
   const seed = randomUUID();
   const stats = statsNear(base, seed, 10);
-  const style = Math.random() < 0.5 ? "realistic" : "anime";
+  const style = "realistic" as const;
   let imageUrl: string | null = null;
   let look: Look | null = null;
   try {

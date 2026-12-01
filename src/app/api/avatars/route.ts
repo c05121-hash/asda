@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     hobbies: d.hobbies,
     description: d.description,
     personality: d.personality,
-    imageStyle: d.style,
+    imageStyle: "realistic",
     looks,
   };
   try {

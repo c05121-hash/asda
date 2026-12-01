@@ -638,7 +638,9 @@
     "notes": "SNS 활동 60/100. 거울 셀카는 가끔이고, OOTD는 드물게 올린다. 얼굴은 거의 안 보여 주는 편."
   },
   "locks": {},
-  "identity": {},
+  "identity": {
+    "front": "/characters/park-junhyuk/identity/front.webp"
+  },
   "events": [],
-  "updatedAt": "2026-12-01T12:36:29.868Z"
+  "updatedAt": "2026-12-01T12:52:03.912Z"
 }

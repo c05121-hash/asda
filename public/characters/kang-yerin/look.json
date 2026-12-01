@@ -1,8 +1,7 @@
 {
   "version": 1,
   "seed": "kang-yerin",
-  "renderStyle": "anime",
-  "artStyle": "sns_illust",
+  "renderStyle": "realistic",
   "body": {
     "heightCm": 163,
     "weightKg": 56,
@@ -635,5 +634,5 @@
   "locks": {},
   "identity": {},
   "events": [],
-  "updatedAt": "2026-12-01T12:36:29.863Z"
+  "updatedAt": "2026-12-01T12:52:03.907Z"
 }

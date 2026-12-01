@@ -17,8 +17,19 @@ export const ACTIVITIES = [
 export type ActivityId = (typeof ACTIVITIES)[number]["id"];
 
 /** 한국 시간 기준 오늘 날짜 YYYY-MM-DD */
-export function todayKST(now = new Date()): string {
-  return new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+// "하루 끝내기"로 넘긴 날 수. 서버는 clock.ts가, 브라우저는 PlayerProvider가 채운다
+const clock = globalThis as unknown as { __darakDayOffset?: number };
+export function dayOffset() {
+  return clock.__darakDayOffset ?? 0;
+}
+export function setDayOffset(n: number) {
+  clock.__darakDayOffset = n;
+}
+
+/** 오늘 날짜(서울). 시각을 주지 않으면 넘긴 날 수까지 더한 게임 속 오늘 */
+export function todayKST(now?: Date): string {
+  const t = now ? now.getTime() : Date.now() + dayOffset() * 86_400_000;
+  return new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
 }
 
 export function dayNumber(date: string): number {

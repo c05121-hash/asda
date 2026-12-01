@@ -89,7 +89,7 @@ export async function generateFeed(c: Character, opts = { posts: 4, highlights: 
 취미: ${c.hobbies?.join(", ") ?? ""}
 촬영 습관: ${habitsKo(look)}
 지금은 ${now.date} (서울, 겨울). 게시물은 최근 1~20일 사이(daysAgo), 하이라이트는 지난 몇 달 사이의 순간.
-사진 종류(kind)는 selfie·mirror·ootd_top·ootd_full·night·daily·friend 중에서 촬영 습관에 맞게 고루 섞고, 직업과 취미가 드러나게 (얼굴을 잘 안 보여 주는 사람은 daily·ootd_top 위주). ootd_top·ootd_full은 스스로 찍은 사진(항공샷·전신 거울 셀카)이고, friend나 친구가 찍어 준 전신은 친구와 같이 있는 장면일 때만 (scene에 "with a friend"를 적기).
+게시물은 전부 본인이 휴대폰으로 직접 찍은 셀카 구도입니다. 사진 종류(kind)는 selfie·mirror·ootd_top·night(플래시 셀카) 중에서 고르고, 장소와 상황으로 직업과 취미가 드러나게 하세요. 풍경·음식만 있는 사진이나 남이 찍어 준 사진은 쓰지 마세요.
 각 사진의 시간대(slot)와 옷 상황(mode)을 장면에 맞게 정하세요 (예: 헬스장 운동 = workout, 집 = home).
 scene은 영어로 장소·행동·포즈만. 하이라이트는 여행, 취미, 일상처럼 주제별로.
 모두 옷을 입은 평범한 일상 사진. 등장인물은 성인. 광고·화보 같은 장면은 피하세요.`,
@@ -104,7 +104,8 @@ scene은 영어로 장소·행동·포즈만. 하이라이트는 여행, 취미,
   // 이미지 하나가 실패해도 나머지는 살린다
   const tryPhoto = async (p: Planned) => {
     try {
-      const kind = (DM_PHOTO_KINDS as readonly string[]).includes(p.kind) ? p.kind : "daily";
+      const SELFIE_KINDS = ["selfie", "mirror", "ootd_top", "night"] as const;
+      const kind = ((SELFIE_KINDS as readonly string[]).includes(p.kind) ? p.kind : p.kind === "ootd_full" ? "mirror" : "selfie") as DmPhotoKind;
       const date = new Date(today - Math.max(1, Math.round(p.daysAgo || 1)) * 86_400_000).toISOString().slice(0, 10);
       const { url } = await takePhoto(c, { kind, scene: String(p.scene ?? "").slice(0, 400), purpose: "feed", date, slot: SLOTS.includes(p.slot) ? p.slot : "afternoon", mode: MODES.includes(p.mode) ? p.mode : undefined, save });
       return { url, date, kind };
@@ -113,12 +114,13 @@ scene은 영어로 장소·행동·포즈만. 하이라이트는 여행, 취미,
       return null;
     }
   };
+  const planned = ((plan.posts ?? []) as Planned[]).slice(0, opts.posts);
+  const shots = await Promise.all(planned.map((p) => tryPhoto(p)));
   const posts: Post[] = [];
-  for (const p of ((plan.posts ?? []) as Planned[]).slice(0, opts.posts)) {
-    const r = await tryPhoto(p);
-    if (!r) continue;
-    posts.push({ id: randomUUID().slice(0, 8), image: r.url, caption: p.caption, kind: r.kind, date: r.date });
-  }
+  planned.forEach((p, i) => {
+    const r = shots[i];
+    if (r) posts.push({ id: randomUUID().slice(0, 8), image: r.url, caption: p.caption, kind: r.kind, date: r.date });
+  });
   const highlights: Highlight[] = [];
   for (const h of ((plan.highlights ?? []) as Planned[]).slice(0, opts.highlights)) {
     const r = await tryPhoto({ ...h, daysAgo: Math.max(21, h.daysAgo || 30) });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import Avatar from "./Avatar";
+import EndDayButton from "./EndDayButton";
 import { ChatIcon, CompassIcon, GearIcon, HeartIcon, HomeIcon, PlusSquareIcon, SearchIcon, SendIcon, TodayIcon } from "./icons";
 import PlayerProvider, { OnboardingGuard, usePlayer } from "./PlayerProvider";
 
@@ -129,6 +130,7 @@ export function HomeTopBar() {
         다락
       </Link>
       <div className="flex items-center gap-5">
+        <EndDayButton />
         <Link href="/activity" aria-label="알림" className="relative">
           <HeartIcon className="size-[26px]" />
           <Badge n={badges.activity} dot />
@@ -184,6 +186,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="flex min-w-0 flex-1 flex-col">
+          <div className="fixed top-4 right-6 z-30 hidden md:block">
+            <EndDayButton />
+          </div>
           {children}
           <Suspense fallback={null}>
             <BottomNav />

@@ -1,8 +1,7 @@
 {
   "version": 1,
   "seed": "yoon-sohee",
-  "renderStyle": "anime",
-  "artStyle": "korean_webtoon",
+  "renderStyle": "realistic",
   "body": {
     "heightCm": 157,
     "weightKg": 44.5,
@@ -641,5 +640,5 @@
   "locks": {},
   "identity": {},
   "events": [],
-  "updatedAt": "2026-12-01T12:36:29.836Z"
+  "updatedAt": "2026-12-01T12:52:03.914Z"
 }

@@ -635,8 +635,9 @@
   },
   "locks": {},
   "identity": {
-    "front": "/characters/cha-yuna/identity/front.webp"
+    "front": "/characters/cha-yuna/identity/front.webp",
+    "threeQuarter": "/characters/cha-yuna/identity/threeQuarter.webp"
   },
   "events": [],
-  "updatedAt": "2026-12-01T12:36:48.045Z"
+  "updatedAt": "2026-12-01T12:52:03.905Z"
 }

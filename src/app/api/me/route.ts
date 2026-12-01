@@ -1,7 +1,8 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { overall } from "@/lib/compat";
-import { todayKST } from "@/lib/events";
+import { loadClock } from "@/lib/clock";
+import { dayOffset, todayKST } from "@/lib/events";
 import { getPlayerId, loadPlayer, updatePlayer } from "@/lib/player";
 import { birthdayWishes, checkUnread, ensureMoney, myStats, settleDay } from "@/lib/sim";
 import { profileSchema } from "@/lib/validation";
@@ -9,6 +10,7 @@ import { profileSchema } from "@/lib/validation";
 // 내 상태 (프로필, 팔로우, 호감도, 이벤트 기록, SNS, 경제). 결과 판정용 정보(fit)는 숨긴다.
 export async function GET() {
   const id = await getPlayerId();
+  await loadClock();
   await settleDay(id, todayKST());
   after(() => checkUnread(id).catch((e) => console.error("다시 연락 실패", e)));
   after(() => birthdayWishes(id).catch((e) => console.error("생일 축하 실패", e)));
@@ -25,6 +27,7 @@ export async function GET() {
   );
   const stats = myStats(s);
   return Response.json({
+    dayOffset: dayOffset(),
     profile: s.profile,
     follows: s.follows,
     affinity: s.affinity,

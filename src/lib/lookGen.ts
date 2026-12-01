@@ -1095,7 +1095,7 @@ export function generateLook(
   const wardrobe = want("fashion") || !base?.wardrobe?.length ? generateWardrobe(b, fashion, seed) : base.wardrobe;
   const hair = want("hair") || !base?.hair ? generateHair(b, seed, fashion.interest) : base.hair;
   const photography = want("photography") || !base?.photography ? generatePhotography(b, fashion, seed) : base.photography;
-  const renderStyle = b.imageStyle === "anime" ? "anime" : "realistic";
+  const renderStyle = "realistic" as "realistic" | "anime"; // 2D 초상화는 쓰지 않는다
   const look: Look = {
     version: 1,
     seed,
@@ -1126,7 +1126,7 @@ export function normalizeLook(look: Look, b: Pick<LookBasics, "age" | "gender" |
   if (b.gender === "남성" && (fashion.primary === "걸리시" || fashion.primary === "페미닌")) fashion.primary = "캐주얼";
   if (fashion.secondary === fashion.primary) fashion.secondary = fashion.primary === "캐주얼" ? "미니멀" : "캐주얼";
   fashion.interest = Math.round(clamp(Number(fashion.interest) || 50, 0, 100));
-  const renderStyle = b.imageStyle === "anime" ? "anime" : "realistic";
+  const renderStyle = "realistic" as "realistic" | "anime"; // 2D 초상화는 쓰지 않는다
   // 실사↔2D는 저장된 imageStyle을 따르며 저절로 바뀌지 않는다
   const artStyle = renderStyle === "anime" ? (look.artStyle && ART_STYLES.includes(look.artStyle) ? look.artStyle : chooseArtStyle(look.seed)) : undefined;
   return {

@@ -18,7 +18,7 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
 
   // 날짜는 브라우저에서 계산 (서버 렌더와 자정 경계가 어긋나지 않게)
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setDate(todayKST()), []);
+  useEffect(() => setDate(todayKST()), [player?.dayOffset]);
 
   if (!date || !player) return <p className="text-mist">불러오는 중…</p>;
   if (date < EVENT_START) return <p className="text-mist">이벤트는 12월 1일부터 시작해요.</p>;

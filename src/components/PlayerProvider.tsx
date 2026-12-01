@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { FaceAnalysis, Stats } from "@/lib/compat";
 import type { Booking, Investment, Job, MyPost, MyStory, Notice } from "@/lib/playerTypes";
+import { setDayOffset } from "@/lib/events";
 
 export type FollowStatus = "met" | "requested" | "mutual" | "follower" | "request_in";
 export type Profile = {
@@ -37,6 +38,7 @@ export type DayView = {
   heroineId?: string;
 };
 export type PlayerView = {
+  dayOffset?: number;
   profile: Profile | null;
   follows: Record<string, { status: FollowStatus; since: number }>;
   affinity: Record<string, number>;
@@ -72,7 +74,11 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   const [player, setPlayer] = useState<PlayerView | null>(null);
   const refresh = useCallback(async () => {
     const res = await fetch("/api/me", { cache: "no-store" });
-    if (res.ok) setPlayer(await res.json());
+    if (res.ok) {
+      const p = (await res.json()) as PlayerView;
+      setDayOffset(p.dayOffset ?? 0);
+      setPlayer(p);
+    }
   }, []);
 
   useEffect(() => {

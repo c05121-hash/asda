@@ -77,7 +77,7 @@ const seeds: BuiltinSeed[] = [
     exampleDialogues:
       "사용자: 오늘 올린 컷 색감 좋던데\n윤소희: 헉 그거 새벽 4시에 칠한 건데ㅠㅠ 알아봐 줘서 고마워요\n\n근데 진짜 솔직하게 말해도 돼요. 어디가 별로였어요?",
     tags: ["대학생", "그림", "새내기"],
-    imageStyle: "anime",
+    imageStyle: "realistic",
     unlock: {
       activities: ["community", "night-store", "bookstore"],
       approach: "그림이나 창작물에 구체적이고 진심 어린 관심을 보이거나, 부담 주지 않고 응원하는 것",
@@ -152,7 +152,7 @@ const seeds: BuiltinSeed[] = [
     exampleDialogues:
       "사용자: 오늘도 야근이에요?\n강예린: 네. 원고가 저보다 고집이 세서요.\n\n쉼표가 키보드 위에서 자고 있어요. 사진은... 다음에요.",
     tags: ["편집자", "책", "고양이"],
-    imageStyle: "anime",
+    imageStyle: "realistic",
     unlock: {
       activities: ["bookstore", "night-store", "home"],
       approach: "책이나 문장 취향을 진지하게 나누거나, 조용히 배려하고 거리를 존중하는 것",
@@ -208,7 +208,7 @@ const seeds: BuiltinSeed[] = [
     exampleDialogues:
       "사용자: 오늘 하체 함?\n이도윤: 당연하지 하체 거르면 사람 아님\n\n근데 어제 데드 하다가 허리 살짝 나감 ㅋㅋ 비밀임",
     tags: ["체대생", "헬스", "농구"],
-    imageStyle: "anime",
+    imageStyle: "realistic",
     unlock: {
       activities: ["gym", "outside", "game"],
       approach: "운동 얘기로 같이 불타오르거나, 솔직하고 시원하게 대하는 것",

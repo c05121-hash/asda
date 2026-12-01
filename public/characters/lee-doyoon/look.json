@@ -1,8 +1,7 @@
 {
   "version": 1,
   "seed": "lee-doyoon",
-  "renderStyle": "anime",
-  "artStyle": "korean_webtoon",
+  "renderStyle": "realistic",
   "body": {
     "heightCm": 169,
     "weightKg": 68.5,
@@ -687,5 +686,5 @@
   "locks": {},
   "identity": {},
   "events": [],
-  "updatedAt": "2026-12-01T12:36:29.878Z"
+  "updatedAt": "2026-12-01T12:52:03.913Z"
 }

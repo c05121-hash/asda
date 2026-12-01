@@ -24,7 +24,7 @@ export const characterInputSchema = z.object({
     .regex(/^\/api\/avatars\/[a-f0-9-]{36}\.webp$/)
     .nullable()
     .default(null),
-  imageStyle: z.enum(["anime", "realistic"]).default("anime"),
+  imageStyle: z.enum(["anime", "realistic"]).default("realistic").transform(() => "realistic" as const),
   gender: z.enum(["남성", "여성"]).default("여성"),
 });
 

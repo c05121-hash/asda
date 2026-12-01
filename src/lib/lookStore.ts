@@ -24,7 +24,7 @@ export function basicsOf(c: Pick<Character, "id" | "name" | "age" | "gender" | "
     hobbies: c.hobbies,
     description: c.description,
     personality: c.personality,
-    imageStyle: c.imageStyle,
+    imageStyle: "realistic",
     // 기본 캐릭터(히로인)는 확실히 예쁜 쪽에서 시작한다. 플레이어 수준에 맞춘 캐릭터는 스탯 그대로
     looks: (c as Character).creatorId === "system" ? Math.max(st.looks, BUILTIN_LOOKS_FLOOR) : st.looks,
     wealth: st.wealth,
@@ -83,7 +83,7 @@ export async function getLook(c: Character): Promise<Look> {
   const saved = await loadLook(c);
   if (saved) {
     // 실사↔2D는 캐릭터의 imageStyle을 따른다 (자동 변환 없음: 사용자가 바꾼 경우에만 달라진다)
-    if (saved.renderStyle !== (c.imageStyle === "anime" ? "anime" : "realistic")) return normalizeLook(saved, basicsOf(c)).look;
+    if (saved.renderStyle !== "realistic") return normalizeLook(saved, basicsOf(c)).look;
     return saved;
   }
   const look = defaultLook(c);

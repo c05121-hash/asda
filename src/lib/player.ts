@@ -72,7 +72,7 @@ export type DayRecord = {
 
 export type PlayerState = {
   profile: PlayerProfile | null;
-  follows: Record<string, { status: FollowStatus; since: number }>;
+  follows: Record<string, { status: FollowStatus; since: number; /** 요청 상태일 때 실제로 만난 적 있는지 (없으면 만난 것으로 본다) */ met?: boolean }>;
   affinity: Record<string, number>;
   /** 캐릭터와 처음 만난 이벤트 요약. 대화 프롬프트에 들어간다 */
   memories: Record<string, string>;
