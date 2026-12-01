@@ -25,6 +25,7 @@ export const characterInputSchema = z.object({
     .nullable()
     .default(null),
   imageStyle: z.enum(["anime", "realistic"]).default("anime"),
+  gender: z.enum(["남성", "여성"]).default("여성"),
 });
 
 export const profileSchema = z.object({
@@ -36,4 +37,8 @@ export const profileSchema = z.object({
   personality: text(200).default(""),
   appearance: text(200).default(""),
   intro: text(300).default(""),
+  wealth: z.enum(["빠듯함", "보통", "여유 있음", "부유함", "자산가"]).default("보통"),
+  education: z.enum(["고졸 이하", "전문대", "4년제", "명문대", "대학원·해외 명문"]).default("4년제"),
+  career: z.enum(["무직·취준", "아르바이트·프리랜서", "일반 회사원·자영업", "대기업·공무원·전문직", "고소득 전문직·사업가"]).default("일반 회사원·자영업"),
+  interestedIn: z.enum(["남성", "여성", "모두"]).default("모두"),
 });

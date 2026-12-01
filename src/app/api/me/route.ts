@@ -1,9 +1,17 @@
+import { after } from "next/server";
+import { z } from "zod";
+import { overall } from "@/lib/compat";
+import { todayKST } from "@/lib/events";
 import { getPlayerId, loadPlayer, updatePlayer } from "@/lib/player";
+import { checkUnread, ensureMoney, myStats, settleDay } from "@/lib/sim";
 import { profileSchema } from "@/lib/validation";
 
-// 내 상태 (프로필, 팔로우, 호감도, 이벤트 기록). 결과 판정용 정보(fit)는 숨긴다.
+// 내 상태 (프로필, 팔로우, 호감도, 이벤트 기록, SNS, 경제). 결과 판정용 정보(fit)는 숨긴다.
 export async function GET() {
-  const s = await loadPlayer(await getPlayerId());
+  const id = await getPlayerId();
+  await settleDay(id, todayKST());
+  after(() => checkUnread(id).catch((e) => console.error("다시 연락 실패", e)));
+  const s = await loadPlayer(id);
   const days = Object.fromEntries(
     Object.entries(s.days).map(([d, r]) => [
       d,
@@ -14,7 +22,30 @@ export async function GET() {
       },
     ]),
   );
-  return Response.json({ profile: s.profile, follows: s.follows, affinity: s.affinity, days });
+  const stats = myStats(s);
+  return Response.json({
+    profile: s.profile,
+    follows: s.follows,
+    affinity: s.affinity,
+    days,
+    avatarUrl: s.avatarUrl,
+    face: s.face,
+    isPublic: s.isPublic,
+    posts: s.posts,
+    stories: s.stories,
+    crowdFollowers: s.crowdFollowers,
+    notifications: s.notifications,
+    inboxCount: Object.fromEntries(Object.entries(s.inbox).map(([k, v]) => [k, v.length])),
+    partners: s.partners,
+    reputation: s.reputation,
+    money: s.money,
+    job: s.job,
+    investments: s.investments,
+    bookings: s.bookings,
+    donated: s.donated,
+    stats,
+    level: overall(stats),
+  });
 }
 
 export async function PUT(req: Request) {
@@ -23,7 +54,26 @@ export async function PUT(req: Request) {
     return Response.json({ error: parsed.error.issues[0]?.message ?? "입력값을 확인하세요." }, { status: 400 });
   }
   await updatePlayer(await getPlayerId(), (s) => {
+    // 재력 단계를 바꾸면 시작 자금도 다시 정한다
+    if (s.profile?.wealth !== parsed.data.wealth) s.money = null;
     s.profile = parsed.data;
+    ensureMoney(s);
+  });
+  return Response.json({ ok: true });
+}
+
+const patchSchema = z.object({
+  isPublic: z.boolean().optional(),
+  readNotifications: z.boolean().optional(),
+});
+
+/** 계정 공개 전환, 알림 읽음 처리 */
+export async function PATCH(req: Request) {
+  const parsed = patchSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return Response.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
+  await updatePlayer(await getPlayerId(), (s) => {
+    if (parsed.data.isPublic !== undefined) s.isPublic = parsed.data.isPublic;
+    if (parsed.data.readNotifications) for (const n of s.notifications) n.read = true;
   });
   return Response.json({ ok: true });
 }

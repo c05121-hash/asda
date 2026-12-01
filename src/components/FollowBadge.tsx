@@ -2,7 +2,7 @@
 
 import { usePlayer } from "./PlayerProvider";
 
-const LABEL = { met: "만난 적 있음", requested: "팔로우 요청함", mutual: "맞팔" } as const;
+const LABEL = { met: "만난 적 있음", requested: "팔로우 요청함", mutual: "맞팔", follower: "나를 팔로우", request_in: "메시지 요청" } as const;
 
 export default function FollowBadge({ id }: { id: string }) {
   const { player } = usePlayer();

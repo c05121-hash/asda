@@ -1,0 +1,39 @@
+{
+  "posts": [
+    {
+      "id": "6c19f341",
+      "image": "/characters/cha-yuna/1da38bd0.webp",
+      "caption": "동묘에서 득템한 오버사이즈 자켓. 왠지 오늘은 합주가 유난히 잘 될 것 같은 기분이에요.",
+      "kind": "ootd_full",
+      "date": "2026-11-28"
+    },
+    {
+      "id": "dbbb2995",
+      "image": "/characters/cha-yuna/ab8ad602.webp",
+      "caption": "녹음실은 항상 춥지만 마음은 뜨겁게. 드디어 첫 정규 앨범이 보이기 시작합니다..!",
+      "kind": "selfie",
+      "date": "2026-11-26"
+    },
+    {
+      "id": "f7c71c9e",
+      "image": "/characters/cha-yuna/8c97145e.webp",
+      "caption": "음료 취향을 관찰하다 보면 그 사람이 보여요. 당신의 오늘 선택은? #오후정전",
+      "kind": "ootd_top",
+      "date": "2026-11-24"
+    }
+  ],
+  "highlights": [
+    {
+      "id": "1cf66c5e",
+      "title": "🎸오후정전",
+      "image": "/characters/cha-yuna/81e9a66a.webp",
+      "caption": "첫 정규 앨범 작업 조각들"
+    },
+    {
+      "id": "7df55b2a",
+      "title": "🧵빈티지",
+      "image": "/characters/cha-yuna/a4473b7b.webp",
+      "caption": "나만 알고 싶은 보물창고들"
+    }
+  ]
+}

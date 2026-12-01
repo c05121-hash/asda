@@ -17,7 +17,8 @@ async function Dm({ params }: { params: Promise<{ id: string }> }) {
   const player = await loadPlayer(playerId);
 
   // DM은 맞팔인 사이에서만
-  if (player.follows[id]?.status !== "mutual") {
+  const st = player.follows[id]?.status;
+  if (st !== "mutual" && st !== "request_in") {
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center px-6 text-center">
         <Avatar name={c.name} id={c.id} imageUrl={c.imageUrl} size={96} className="opacity-70" />
@@ -39,7 +40,9 @@ async function Dm({ params }: { params: Promise<{ id: string }> }) {
   const stories = (await listStories(todayKST()))
     .filter((s) => s.characterId === id)
     .map((s) => ({ id: s.id, image: s.image, caption: s.caption, situation: s.situation }));
-  const view = <DmView character={{ id: c.id, name: c.name, greeting: c.greeting, imageUrl: c.imageUrl }} stories={stories} />;
+  // 상대가 먼저 DM을 보낸 경우(선디엠)는 그 DM이 첫 메시지라 기본 인사를 쓰지 않는다
+  const greeting = c.origin === "crowd" || !player.memories[id] ? "" : c.greeting;
+  const view = <DmView character={{ id: c.id, name: c.name, greeting, imageUrl: c.imageUrl }} stories={stories} />;
   return c.isAdult ? <AdultGate>{view}</AdultGate> : view;
 }
 

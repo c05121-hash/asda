@@ -5,6 +5,10 @@ import AdultGate from "@/components/AdultGate";
 import Avatar from "@/components/Avatar";
 import FeedGrid from "@/components/FeedGrid";
 import FollowButton from "@/components/FollowButton";
+import IdealCard from "@/components/IdealCard";
+import { idealOf } from "@/lib/characters";
+import { loadPlayer } from "@/lib/player";
+import { compatFor } from "@/lib/sim";
 import Stories from "@/components/Stories";
 import { getPlayerId } from "@/lib/player";
 import { getFeed } from "@/lib/social";
@@ -24,6 +28,8 @@ async function Profile({ params }: { params: Promise<{ id: string }> }) {
   if (!c) notFound();
   const mine = c.creatorId === viewer;
   const feed = await getFeed(c);
+  const me = await loadPlayer(viewer);
+  const compat = me.profile ? compatFor(c, me) : null;
 
   const body = (
     <article className="mx-auto w-full max-w-2xl px-4 pt-6 pb-16 sm:px-8 md:pt-12">
@@ -58,7 +64,7 @@ async function Profile({ params }: { params: Promise<{ id: string }> }) {
 
       <div className="mt-4">
         <h1 className="font-semibold">{c.name}</h1>
-        <p className="text-sm text-mist">{[c.age && `${c.age}세`, c.job].filter(Boolean).join(" · ")}</p>
+        <p className="text-sm text-mist">{[c.gender, c.age && `${c.age}세`, c.job].filter(Boolean).join(" · ")}</p>
         <p className="mt-2 whitespace-pre-wrap">{c.tagline}</p>
         {c.hobbies && c.hobbies.length > 0 && <p className="mt-1 text-sm text-mist">{c.hobbies.join(" · ")}</p>}
       </div>
@@ -66,6 +72,8 @@ async function Profile({ params }: { params: Promise<{ id: string }> }) {
       <div className="mt-5">
         <FollowButton id={c.id} hint={c.unlock?.hint} />
       </div>
+
+      <IdealCard name={c.name} ideal={idealOf(c)} compat={compat} />
 
       <div className="mt-6">
         <Stories only={c.id} />

@@ -11,7 +11,19 @@ async function Inbox() {
   const people: InboxPerson[] = [];
   for (const [id, f] of Object.entries(s.follows)) {
     const c = await findCharacter(id, playerId);
-    if (c) people.push({ id, name: c.name, imageUrl: c.imageUrl, status: f.status, since: f.since, greeting: c.greeting, affinity: s.affinity[id] ?? 0 });
+    const waiting = s.inbox[id] ?? [];
+    if (c)
+      people.push({
+        id,
+        name: c.name,
+        imageUrl: c.imageUrl,
+        status: f.status,
+        since: f.since,
+        greeting: waiting.at(-1)?.text ?? c.greeting,
+        affinity: s.affinity[id] ?? 0,
+        unread: waiting.length,
+        partner: s.partners.includes(id),
+      });
   }
   return <DmInbox people={people} />;
 }

@@ -28,9 +28,10 @@ const EMPTY: CharacterInput = {
   age: 22,
   job: "",
   hobbies: [],
+  gender: "여성",
 };
 
-type TextKey = Exclude<keyof CharacterInput, "tags" | "visibility" | "isAdult" | "imageUrl" | "imageStyle" | "age" | "job" | "hobbies">;
+type TextKey = Exclude<keyof CharacterInput, "tags" | "visibility" | "isAdult" | "imageUrl" | "imageStyle" | "age" | "job" | "hobbies" | "gender">;
 const FIELDS: { key: TextKey; label: string; hint: string; max: number; rows?: number; required?: boolean }[] = [
   { key: "name", label: "이름", hint: "", max: 30, required: true },
   { key: "tagline", label: "한 줄 소개", hint: "목록에 보이는 문장이에요.", max: 60, required: true },
@@ -67,6 +68,8 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
         description: `${src.age ? `${src.age}세, ` : ""}${src.job ? `${src.job}. ` : ""}${src.description}`,
         personality: src.personality,
         scenario: src.scenario,
+        gender: src.gender,
+        matchMe: Boolean(fromEvent),
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -82,7 +85,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     const res = await fetch("/api/characters/ai-setup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fromEvent: Boolean(fromEvent), concept: concept || undefined }),
+      body: JSON.stringify({ fromEvent: Boolean(fromEvent), concept: concept || undefined, gender: v.gender }),
     });
     const data = await res.json().catch(() => ({}));
     setSettingUp(false);
@@ -227,6 +230,14 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
             )}
           </div>
           <div className="flex-1 space-y-4">
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="성별">
+              {(["여성", "남성"] as const).map((g) => (
+                <label key={g} className={`cursor-pointer rounded-xl border px-4 py-3 text-center ${v.gender === g ? "border-lamp text-paper" : "border-line text-mist"}`}>
+                  <input type="radio" name="gender" checked={v.gender === g} onChange={() => setV({ ...v, gender: g })} className="sr-only" />
+                  {g}
+                </label>
+              ))}
+            </div>
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="이미지 스타일">
               {([
                 ["anime", "2D 일러스트"],

@@ -2,7 +2,10 @@ import { HarmBlockThreshold, HarmCategory, ThinkingLevel } from "@google/genai";
 import { z } from "zod";
 import { clampAffinity, describeProfile, getPlayerId, loadPlayer, updatePlayer } from "@/lib/player";
 import { getGemini, getModel } from "@/lib/gemini";
-import { buildSystemInstruction, splitMeta } from "@/lib/prompt";
+import { genderOf, idealOf } from "@/lib/characters";
+import { attitudeFor, FACE_TYPES } from "@/lib/compat";
+import { buildSystemInstruction, splitMeta, toneRule } from "@/lib/prompt";
+import { compatFor, notify } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
 
 const MAX_HISTORY = 40;
@@ -21,7 +24,15 @@ const bodySchema = z.object({
     .max(500),
   // 스토리에 답장하는 경우 그 스토리 내용
   story: z.string().max(600).optional(),
+  // 사용자가 말이 없을 때 캐릭터가 먼저 보내는 메시지
+  //  idle: 대화가 끊김 → 지금 하는 일을 말하거나 일상 사진 / typing: 입력 중이다가 지움 → "자?" 같은 반응
+  nudge: z.enum(["idle", "typing"]).optional(),
 });
+
+const NUDGE: Record<"idle" | "typing", string> = {
+  idle: "[상황 안내 — 사용자 메시지 아님] 사용자가 한동안 답이 없습니다. 당신이 먼저 짧게 말을 거세요. 지금 무엇을 하고 있는지(장소·시간대에 맞게, 예: PC방이면 게임 화면, 카페면 음료) 말하고, 호감도가 20 이상이면 그 모습을 daily 사진으로 보내도 좋습니다. 재촉하거나 서운해하는 건 호감도와 성격에 맞게. affinity는 0.",
+  typing: "[상황 안내 — 사용자 메시지 아님] 사용자가 메시지를 한참 입력하다가 보내지 않고 지웠습니다(입력 중 표시가 떴다가 사라짐). 그걸 눈치챈 것처럼 가볍게 반응하세요. 예: '뭐야 쓰다 말았어?', '자?', '할 말 있음 해 ㅋㅋ'. 성격과 호감도에 맞게 한두 마디. affinity는 0.",
+};
 
 // 성인 캐릭터는 성적 표현 필터를 끈다. 위험 행위(DANGEROUS_CONTENT)는 항상 기본 차단 유지.
 // Google의 정책상 끌 수 없는 필터(아동 안전 등)는 이 설정과 관계없이 동작한다.
@@ -47,7 +58,7 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return Response.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
   }
-  const { characterId, messages, story } = parsed.data;
+  const { characterId, messages, story, nudge } = parsed.data;
 
   const playerId = await getPlayerId();
   const character = await findCharacter(characterId, playerId);
@@ -56,24 +67,60 @@ export async function POST(req: Request) {
   }
   // DM은 맞팔인 사이에서만
   const player = await loadPlayer(playerId);
-  if (player.follows[characterId]?.status !== "mutual") {
+  const status = player.follows[characterId]?.status;
+  // 맞팔이거나, 상대가 먼저 DM을 보낸 경우(답장하면 수락)
+  if (status !== "mutual" && status !== "request_in") {
     return Response.json({ error: "서로 팔로우한 사이에서만 DM을 보낼 수 있어요." }, { status: 403 });
   }
   const affinity = player.affinity[characterId] ?? 20;
   const last = messages[messages.length - 1];
   // 샘플 단계: 사용자별 메시지 한도 없음. 한 번에 보내는 글자 수만 제한.
-  if (last.role !== "user" || !last.content.trim() || last.content.length > 2000) {
+  if (nudge ? affinity < 20 : last.role !== "user" || !last.content.trim() || last.content.length > 2000) {
     return Response.json({ error: "메시지는 2,000자까지 보낼 수 있습니다." }, { status: 400 });
   }
+
+  const compat = compatFor(character, player);
+  const isPartner = player.partners.includes(characterId);
+  const encoder0 = new TextEncoder();
+  if (status === "request_in") {
+    await updatePlayer(playerId, (st) => {
+      st.follows[characterId] = { status: "mutual", since: Date.now() };
+    });
+  }
+  // 수준·궁합이 안 맞으면 읽고 답하지 않는다 (읽씹)
+  const ignoreChance = nudge || isPartner || status === "request_in" ? 0 : compat.ignoreChance * (affinity >= 60 ? 0.4 : 1);
+  if (Math.random() < ignoreChance) {
+    return new Response(encoder0.encode(JSON.stringify({ done: true, ignored: true, text: "", affinityDelta: 0, affinity, photo: null, story: false }) + "\n"), {
+      headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+
+  const face = player.face
+    ? `얼굴 인상: ${FACE_TYPES.slice()
+        .sort((a, b) => player.face!.types[b] - player.face!.types[a])
+        .slice(0, 2)
+        .join("·")}. ${player.face.summary}`
+    : "";
+  const relation = [
+    `[당신의 취향]\n${idealOf(character).note}`,
+    attitudeFor(compat),
+    isPartner ? "[연인] 사용자는 당신의 연인입니다. 연인답게 다정하고 질투도 합니다." : "",
+    player.reputation < 50 ? "[소문] 사용자에게 바람을 피웠다는 소문이 돌고 있습니다. 경계하고 쉽게 마음을 주지 않습니다." : "",
+    toneRule({ charGender: genderOf(character), playerGender: player.profile?.gender, romance: compat.romance, affinity }),
+    compat.romance && affinity >= 70 && !isPartner ? "[고백] 호감도가 높습니다. 사용자가 고백하면 받아 줄 수 있고, 분위기가 좋으면 먼저 사귀자고 할 수도 있습니다." : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   // TODO(3단계): 오래된 메시지는 요약으로 대체
   const history = messages.slice(-MAX_HISTORY);
   const contents = [
-    { role: "model" as const, parts: [{ text: character.greeting }] },
+    ...(character.origin === "crowd" || !player.memories[characterId] ? [] : [{ role: "model" as const, parts: [{ text: character.greeting }] }]),
     ...history.map((m) => ({
       role: m.role,
       parts: [{ text: m.image ? `${m.content}\n(사진을 보냄)`.trim() : m.content || "(사진을 보냄)" }],
     })),
+    ...(nudge ? [{ role: "user" as const, parts: [{ text: NUDGE[nudge] }] }] : []),
   ];
 
   let stream: AsyncGenerator<{ text?: string }>;
@@ -85,8 +132,9 @@ export async function POST(req: Request) {
         systemInstruction: buildSystemInstruction(character, {
           affinity,
           memory: player.memories[characterId],
-          player: describeProfile(player.profile),
+          player: [describeProfile(player.profile), face].filter(Boolean).join("\n"),
           story,
+          relation,
         }),
         temperature: 0.9,
         // 캐릭터 대화는 빠른 응답이 중요해서 생각(thinking)을 최소로 둔다
@@ -126,8 +174,23 @@ export async function POST(req: Request) {
         }
         const meta = splitMeta(full);
         // 호감도 변화는 서버에 기록 (브라우저가 조작할 수 없게)
+        // 이상형에 맞는 얼굴이면 호감도가 빨리 오른다
+        const delta = nudge ? 0 : meta.affinity > 0 ? Math.round(meta.affinity * compat.boost) : meta.affinity;
+        let coupled = false;
         const next = await updatePlayer(playerId, (st) => {
-          st.affinity[characterId] = clampAffinity((st.affinity[characterId] ?? affinity) + meta.affinity);
+          st.affinity[characterId] = clampAffinity((st.affinity[characterId] ?? affinity) + delta);
+          if (!nudge) st.lastChat[characterId] = Date.now();
+          const others = st.partners.filter((p) => p !== characterId);
+          // 연인이 있는데 다른 사람과 플러팅 → 바람 지수
+          if (others.length && compat.romance && delta > 0 && st.affinity[characterId] >= 40) {
+            st.flirts[characterId] = (st.flirts[characterId] ?? 0) + 1;
+          }
+          if (meta.couple && compat.romance && affinity >= 70 && !st.partners.includes(characterId)) {
+            st.partners.push(characterId);
+            coupled = true;
+            if (others.length) st.flirts[characterId] = (st.flirts[characterId] ?? 0) + 3;
+            notify(st, { kind: "info", text: `${character.name}님과 사귀기 시작했어요.${others.length ? " 그런데 이미 연인이 있죠… 들키지 않게 조심하세요." : ""}`, charId: characterId });
+          }
           return st.affinity[characterId];
         });
         // 사진 규칙을 서버에서도 강제: 20 미만은 사진 없음, 50 미만은 전신 사진 대신 항공샷
@@ -135,7 +198,7 @@ export async function POST(req: Request) {
         if (affinity < 20) photo = null;
         else if (affinity < 50 && photo?.kind === "ootd_full") photo = { ...photo, kind: "ootd_top" };
         controller.enqueue(
-          line({ done: true, text: meta.body, affinityDelta: meta.affinity, affinity: next, photo, story: Boolean(photo && meta.story) }),
+          line({ done: true, text: meta.body, affinityDelta: delta, affinity: next, photo, story: Boolean(photo && meta.story), coupled }),
         );
       } catch (err) {
         if (!req.signal.aborted) console.error("스트리밍 중단", err);

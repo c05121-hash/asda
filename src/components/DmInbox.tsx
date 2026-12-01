@@ -9,10 +9,14 @@ export type InboxPerson = {
   id: string;
   name: string;
   imageUrl: string | null;
-  status: "met" | "requested" | "mutual";
+  status: "met" | "requested" | "mutual" | "follower" | "request_in";
   since: number;
+  /** 미리보기: 서버에 쌓인 새 DM이 있으면 그것, 아니면 첫 인사 */
   greeting: string;
   affinity: number;
+  /** 서버에 쌓인 안 읽은 DM 수 */
+  unread: number;
+  partner: boolean;
 };
 
 export default function DmInbox({ people }: { people: InboxPerson[] }) {
@@ -25,24 +29,49 @@ export default function DmInbox({ people }: { people: InboxPerson[] }) {
   const mutual = people
     .filter((p) => p.status === "mutual")
     .sort((a, b) => (last[b.id]?.at ?? b.since) - (last[a.id]?.at ?? a.since));
-  const pending = people.filter((p) => p.status !== "mutual");
+  const requests = people.filter((p) => p.status === "request_in");
+  const pending = people.filter((p) => p.status !== "mutual" && p.status !== "request_in");
 
   return (
     <>
+      {requests.length > 0 && (
+        <section className="mt-6 rounded-2xl border border-line px-3 py-3">
+          <h2 className="px-1 text-sm font-semibold">메시지 요청 {requests.length}</h2>
+          <p className="px-1 text-xs text-mist">나를 보고 먼저 DM을 보낸 사람들이에요. 답장하면 맞팔이 돼요.</p>
+          <ul className="mt-2">
+            {requests.map((p) => (
+              <li key={p.id}>
+                <Link href={`/dm/${p.id}`} className="flex items-center gap-3 rounded-xl px-1 py-2 hover:bg-ink-raised">
+                  <Avatar name={p.name} id={p.id} imageUrl={p.imageUrl} size={48} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{p.name}</p>
+                    <p className="truncate text-sm text-paper">{p.greeting}</p>
+                  </div>
+                  <span className="size-2.5 rounded-full bg-lamp" aria-label="새 메시지" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {mutual.length > 0 && (
         <ul className="mt-6 -mx-1">
           {mutual.map((p) => {
             const m = last[p.id];
-            const preview = m ? (m.image && !m.content ? "사진을 보냈습니다." : m.content) : p.greeting;
-            const unread = !m; // 아직 한 번도 열지 않은 대화
+            const unread = !m || p.unread > 0; // 안 열어 본 대화나 새로 온 DM
+            const preview = p.unread > 0 ? p.greeting : m ? (m.image && !m.content ? "사진을 보냈습니다." : m.content) : p.greeting;
             return (
               <li key={p.id}>
                 <Link href={`/dm/${p.id}`} className="flex items-center gap-3.5 rounded-xl px-1 py-2.5 hover:bg-ink-raised">
                   <Avatar name={p.name} id={p.id} imageUrl={p.imageUrl} size={56} />
                   <div className="min-w-0 flex-1">
-                    <p className={unread ? "font-semibold" : ""}>{p.name}</p>
+                    <p className={unread ? "font-semibold" : ""}>
+                      {p.name}
+                      {p.partner && <span className="ml-2 text-xs text-lamp">연인</span>}
+                    </p>
                     <p className={`truncate text-sm ${unread ? "text-paper" : "text-mist"}`}>
-                      {m?.role === "user" ? "나: " : ""}
+                      {m?.role === "user" && !p.unread ? "나: " : ""}
                       {preview}
                       <span className="text-mist"> · {timeAgo(m?.at ?? p.since)}</span>
                     </p>
@@ -74,7 +103,11 @@ export default function DmInbox({ people }: { people: InboxPerson[] }) {
                   <Avatar name={p.name} id={p.id} imageUrl={p.imageUrl} size={44} className="opacity-70" />
                   <div className="min-w-0 flex-1">
                     <p>{p.name}</p>
-                    <p className="text-sm text-mist">{p.status === "requested" ? "팔로우 요청 보냄 · 이벤트에서 다시 만나야 맞팔돼요" : "만난 적 있음 · 팔로우 요청을 보낼 수 있어요"}</p>
+                    <p className="text-sm text-mist">{p.status === "requested"
+                        ? "팔로우 요청 보냄 · 이벤트에서 다시 만나야 맞팔돼요"
+                        : p.status === "follower"
+                          ? "나를 팔로우해요 · 맞팔하면 DM을 보낼 수 있어요"
+                          : "만난 적 있음 · 팔로우 요청을 보낼 수 있어요"}</p>
                   </div>
                 </Link>
               </li>

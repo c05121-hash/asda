@@ -2,9 +2,29 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { CAREER_LEVELS, EDUCATION_LEVELS, WEALTH_LEVELS } from "@/lib/compat";
 import { usePlayer, type Profile } from "./PlayerProvider";
 
-const EMPTY: Profile = { nickname: "", age: 20, gender: "밝히지 않음", job: "", hobbies: "", personality: "", appearance: "", intro: "" };
+const EMPTY: Profile = {
+  nickname: "",
+  age: 20,
+  gender: "밝히지 않음",
+  job: "",
+  hobbies: "",
+  personality: "",
+  appearance: "",
+  intro: "",
+  wealth: "보통",
+  education: "4년제",
+  career: "일반 회사원·자영업",
+  interestedIn: "모두",
+};
+
+const SPECS: { key: "wealth" | "education" | "career"; label: string; hint: string; options: readonly (readonly [string, number])[] }[] = [
+  { key: "wealth", label: "재력", hint: "시작 자금이 정해져요. 게임 안에서 벌고 쓰면서 바뀌어요.", options: WEALTH_LEVELS },
+  { key: "education", label: "학력", hint: "", options: EDUCATION_LEVELS },
+  { key: "career", label: "직업 수준", hint: "게임 안에서 취직하면 그 직장으로 바뀌어요.", options: CAREER_LEVELS },
+];
 
 const FIELDS: { key: keyof Profile; label: string; hint?: string; max: number; rows?: number }[] = [
   { key: "job", label: "직업", hint: "대학생, 직장인, 프리랜서 등", max: 40 },
@@ -17,7 +37,7 @@ const FIELDS: { key: keyof Profile; label: string; hint?: string; max: number; r
 export default function ProfileForm({ submitLabel, next }: { submitLabel: string; next?: string }) {
   const { player, refresh } = usePlayer();
   const router = useRouter();
-  const [v, setV] = useState<Profile>(player?.profile ?? EMPTY);
+  const [v, setV] = useState<Profile>({ ...EMPTY, ...player?.profile });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -61,6 +81,31 @@ export default function ProfileForm({ submitLabel, next }: { submitLabel: string
           ))}
         </div>
       </fieldset>
+      <fieldset>
+        <legend className="font-medium">관심 있는 성별</legend>
+        <p className="mt-1 text-sm text-mist">누가 먼저 연락해 올지, 누구와 연애할 수 있는지에 쓰여요. 동성 친구와의 대화는 언제든 할 수 있어요.</p>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {(["여성", "남성", "모두"] as const).map((g) => (
+            <label key={g} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm ${v.interestedIn === g ? "border-lamp" : "border-line text-mist"}`}>
+              <input type="radio" name="interestedIn" className="sr-only" checked={v.interestedIn === g} onChange={() => setV({ ...v, interestedIn: g })} />
+              {g}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="grid gap-6 sm:grid-cols-3">
+        {SPECS.map((f) => (
+          <div key={f.key}>
+            <label htmlFor={f.key} className="font-medium">{f.label}</label>
+            <select id={f.key} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} className={input}>
+              {f.options.map(([label]) => (
+                <option key={label} value={label}>{label}</option>
+              ))}
+            </select>
+            {f.hint && <p className="mt-1 text-xs text-mist">{f.hint}</p>}
+          </div>
+        ))}
+      </div>
       {FIELDS.map((f) => (
         <div key={f.key}>
           <label htmlFor={f.key} className="font-medium">{f.label}</label>

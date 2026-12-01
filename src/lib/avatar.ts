@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
+import { looksPrompt } from "./compat";
 import { getGemini } from "./gemini";
 
 export type ImageStyle = "anime" | "realistic";
@@ -20,6 +21,9 @@ export type AvatarSubject = {
   description?: string;
   personality?: string;
   scenario?: string;
+  gender?: "남성" | "여성";
+  /** 게임 안 외모 수준 0~100. 플레이어 수준에 맞춰 차등 */
+  looks?: number;
 };
 
 export function buildAvatarPrompt(s: AvatarSubject, style: ImageStyle): string {
@@ -36,6 +40,8 @@ export function buildAvatarPrompt(s: AvatarSubject, style: ImageStyle): string {
     s.description ? `- 소개: ${s.description}` : "",
     s.personality ? `- 성격: ${s.personality}` : "",
     s.scenario ? `- 상황: ${s.scenario}` : "",
+    s.gender ? `- 성별: ${s.gender === "남성" ? "male" : "female"}` : "",
+    s.looks != null ? `Appearance level: ${looksPrompt(s.looks)}.` : "",
   ]
     .filter(Boolean)
     .join("\n");

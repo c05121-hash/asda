@@ -1,0 +1,306 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { generateAvatar, saveAvatar } from "./avatar";
+import { genderOf, idealOf, statsOf, type Character } from "./characters";
+import { computeCompat, overall, playerStats, START_MONEY, statsNear, type Compat, type Gender, type Stats } from "./compat";
+import { generateHeroineSetup } from "./encounter";
+import { getGemini, getModel } from "./gemini";
+import { clampAffinity, describeProfile, loadPlayer, updatePlayer, type Notice, type PlayerState } from "./player";
+import { createCharacter, listCharactersBy, listPublicCharacters } from "./store";
+
+/* ───────── 내 수준 · 궁합 ───────── */
+
+export function myStats(s: PlayerState): Stats {
+  // 재력은 현금 + 투자 평가액
+  const assets = s.money == null ? null : s.money + s.investments.reduce((a, i) => a + i.value, 0);
+  return playerStats(s.profile, s.face, { money: assets, jobTier: s.job?.tier ?? null });
+}
+
+export function compatFor(c: Character, s: PlayerState): Compat {
+  return computeCompat({
+    ideal: idealOf(c),
+    theirStats: statsOf(c),
+    playerGender: s.profile?.gender,
+    playerStats: myStats(s),
+    face: s.face,
+    reputation: s.reputation,
+  });
+}
+
+/** 플레이어가 이 캐릭터의 성별에 관심이 있는지 */
+export function playerInterested(s: PlayerState, c: Character) {
+  const want = s.profile?.interestedIn;
+  if (!want || want === "모두") return true;
+  return want === genderOf(c);
+}
+
+export function notify(s: PlayerState, n: Omit<Notice, "id" | "at" | "read">) {
+  s.notifications.unshift({ ...n, id: randomUUID().slice(0, 8), at: Date.now(), read: false });
+  s.notifications = s.notifications.slice(0, 80);
+}
+
+export function pushInbox(s: PlayerState, charId: string, text: string) {
+  (s.inbox[charId] ??= []).push({ text, at: Date.now() });
+}
+
+/** 돈이 아직 없으면 프로필의 재력 단계로 시작 자금을 정한다 */
+export function ensureMoney(s: PlayerState) {
+  if (s.money == null && s.profile) s.money = START_MONEY[s.profile.wealth ?? "보통"] ?? 1500;
+}
+
+export async function allCharactersFor(playerId: string): Promise<Character[]> {
+  const [pub, mine] = await Promise.all([listPublicCharacters(), listCharactersBy(playerId)]);
+  const seen = new Set<string>();
+  return [...mine, ...pub].filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
+}
+
+/* ───────── 하루 정산: 월급, 투자, 바람 들킬 확률 ───────── */
+
+export async function settleDay(playerId: string, today: string) {
+  const chars = await allCharactersFor(playerId);
+  const byId = new Map(chars.map((c) => [c.id, c]));
+  await updatePlayer(playerId, (s) => {
+    if (!s.profile || s.settledOn === today) return;
+    const first = !s.settledOn;
+    s.settledOn = today;
+    ensureMoney(s);
+    if (first) return;
+    // 월급은 하루치씩
+    if (s.job) {
+      const pay = Math.round(s.job.salary / 30);
+      s.money = (s.money ?? 0) + pay;
+    }
+    // 투자: 위험도만큼 출렁인다
+    for (const inv of s.investments) {
+      const drift = 0.002 * inv.risk;
+      const vol = 0.012 * inv.risk;
+      const r = drift + (Math.random() * 2 - 1) * vol * 1.7;
+      inv.value = Math.max(0, Math.round(inv.value * (1 + r)));
+    }
+    // 평판은 천천히 회복
+    if (s.reputation < 70) s.reputation = Math.min(70, s.reputation + 1);
+    checkCheating(s, byId);
+  });
+}
+
+/** 연인이 있는데 다른 사람과 플러팅을 이어 가면 들킬 수 있다 */
+function checkCheating(s: PlayerState, byId: Map<string, Character>) {
+  if (!s.partners.length) return;
+  const flirtCount = Object.entries(s.flirts)
+    .filter(([id]) => !s.partners.includes(id) || s.partners.length > 1)
+    .reduce((a, [, n]) => a + n, 0);
+  const extraPartners = s.partners.length - 1;
+  const risk = Math.min(0.85, flirtCount * 0.08 + extraPartners * 0.3);
+  if (risk <= 0 || Math.random() >= risk) return;
+  const victim = s.partners[Math.floor(Math.random() * s.partners.length)];
+  const c = byId.get(victim);
+  const name = c?.name ?? "연인";
+  const rivals = s.partners.filter((p) => p !== victim).concat(Object.keys(s.flirts).filter((id) => id !== victim && s.flirts[id] > 0));
+  const rivalName = byId.get(rivals[0])?.name;
+  breakUp(s, victim, `${name}님이 바람을 알아챘어요${rivalName ? ` (${rivalName}님과의 DM)` : ""}. 헤어졌고 소문이 퍼졌어요.`);
+  pushInbox(s, victim, rivalName ? `${rivalName}이랑 연락하는 거 다 봤어.\n\n우리 그만하자. 연락하지 마.` : "다 알았어.\n\n우리 그만하자. 연락하지 마.");
+  s.reputation = Math.max(0, s.reputation - 25);
+  s.crowdFollowers = Math.round(s.crowdFollowers * 0.7);
+  // 소문: 다른 연애 상대들의 호감도도 떨어진다
+  for (const [id, f] of Object.entries(s.follows)) {
+    if (id === victim || f.status !== "mutual") continue;
+    s.affinity[id] = clampAffinity((s.affinity[id] ?? 20) - 12);
+  }
+  for (const p of s.partners) {
+    s.affinity[p] = clampAffinity((s.affinity[p] ?? 50) - 20);
+  }
+  notify(s, { kind: "info", text: `평판이 ${s.reputation}점으로 떨어졌어요. 당분간 새로운 사람들이 거리를 둬요.` });
+  s.flirts = {};
+}
+
+export function breakUp(s: PlayerState, id: string, text: string) {
+  s.partners = s.partners.filter((p) => p !== id);
+  s.affinity[id] = 0;
+  s.follows[id] = { status: "met", since: Date.now() };
+  notify(s, { kind: "caught", text, charId: id });
+}
+
+/* ───────── 인기도: 게시물·스토리·프로필 사진에 대한 반응 ───────── */
+
+const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+
+async function opener(c: Character, s: PlayerState, situation: string): Promise<string> {
+  try {
+    const res = await getGemini().models.generateContent({
+      model: getModel(),
+      contents: `너는 ${c.name}(${c.age ?? ""}세, ${c.job ?? ""}). 성격: ${c.personality}\n말투: ${c.speechStyle}\n상황: ${situation}. 상대 정보: ${describeProfile(s.profile).replace(/\n/g, ", ")}\n실제 DM처럼 짧게 1~2문장만 써. 지문·따옴표 없이 메시지만.`,
+      config: { temperature: 1, maxOutputTokens: 200 },
+    });
+    const t = res.text?.trim();
+    if (t) return t.slice(0, 300);
+  } catch {}
+  return pick(["사진 보고 왔어요 ㅎㅎ 분위기 좋으시네요", "혹시 이 근처 사세요? 피드 보다가 반가워서요", "갑자기 DM 죄송해요.. 사진이 너무 좋아서요"]);
+}
+
+export type WaveKind = "post" | "story" | "avatar";
+
+/**
+ * 반응 시뮬레이션. 외모 점수·이상형 궁합·공개 여부로 좋아요, 팔로우, 선디엠이 결정된다.
+ * 응답을 기다리지 않도록 백그라운드에서 돈다.
+ */
+export async function runWave(playerId: string, kind: WaveKind, itemId?: string) {
+  const s0 = await loadPlayer(playerId);
+  if (!s0.profile) return;
+  const chars = (await allCharactersFor(playerId)).filter((c) => c.id !== itemId);
+  const stats = myStats(s0);
+  const looks = stats.looks;
+  const pub = s0.isPublic;
+  const repFactor = Math.max(0.3, s0.reputation / 70);
+
+  type Act = { c: Character; like: boolean; follow: boolean; dm: boolean; reply: boolean };
+  const acts: Act[] = [];
+  for (const c of chars) {
+    const f = s0.follows[c.id]?.status;
+    if (s0.partners.includes(c.id) && kind !== "avatar") {
+      acts.push({ c, like: Math.random() < 0.9, follow: false, dm: false, reply: kind === "story" && Math.random() < 0.5 });
+      continue;
+    }
+    const cp = compatFor(c, s0);
+    const aff = s0.affinity[c.id] ?? 0;
+    if (f === "mutual") {
+      const like = Math.random() < 0.3 + aff / 150;
+      const reply = kind === "story" && aff >= 40 && Math.random() < 0.15 + aff / 300;
+      acts.push({ c, like, follow: false, dm: false, reply });
+      continue;
+    }
+    if (!pub) continue; // 비공개 계정은 맞팔 밖으로 퍼지지 않는다
+    const allure = cp.romance ? (cp.faceMatch / 100) * (looks / 100) * repFactor : 0.1;
+    const like = Math.random() < allure * 0.9;
+    const canFollow = f !== "follower" && f !== "request_in";
+    const follow = canFollow && cp.romance && looks >= 70 && cp.score >= 55 && Math.random() < ((looks - 60) / 50) * repFactor;
+    const dm = canFollow && cp.romance && looks >= 80 && cp.score >= 62 && Math.random() < ((looks - 70) / 40) * repFactor;
+    if (like || follow || dm) acts.push({ c, like, follow: follow || dm, dm, reply: false });
+  }
+
+  // 선디엠·스토리 답장 문구는 미리 만든다
+  const texts = new Map<string, string>();
+  const about = kind === "story" ? "스토리" : kind === "avatar" ? "프로필 사진" : "새 게시물";
+  await Promise.all(
+    acts.filter((a) => a.dm || a.reply).slice(0, 4).map(async (a) => texts.set(a.c.id, await opener(a.c, s0, a.reply ? `${s0.profile?.nickname ?? "상대"}의 스토리를 보고 답장을 보낸다` : `SNS에서 ${s0.profile?.nickname ?? "처음 보는 사람"}의 ${about}을(를) 보고 먼저 DM을 보낸다`))),
+  );
+
+  // 일반 사람들(군중) 반응: 외모가 높을수록 지수적으로 커진다
+  const crowdBase = pub ? Math.pow(looks / 100, 3) * 450 * repFactor : 0;
+  const crowdLikes = Math.round((pub ? 3 + crowdBase : 1 + s0.crowdFollowers * 0.05) * (0.7 + Math.random() * 0.6));
+  const crowdFollow = pub ? Math.round(Math.pow(looks / 100, 4) * 90 * repFactor * Math.random()) : 0;
+
+  await updatePlayer(playerId, (s) => {
+    const post = kind === "post" ? s.posts.find((p) => p.id === itemId) : undefined;
+    const story = kind === "story" ? s.stories.find((p) => p.id === itemId) : undefined;
+    if (post) post.likes += crowdLikes;
+    if (story) story.views += crowdLikes * 3 + 5;
+    s.crowdFollowers += crowdFollow;
+    if (crowdFollow > 0) notify(s, { kind: "follow", text: `새 팔로워 ${crowdFollow}명이 생겼어요.` });
+    if (crowdLikes > 0 && (post || story)) notify(s, { kind: "like", text: `${about}에 좋아요 ${crowdLikes}개가 달렸어요.` });
+    for (const a of acts) {
+      const st = s.follows[a.c.id]?.status;
+      if (a.like) {
+        if (post && !post.likedBy.includes(a.c.id)) {
+          post.likedBy.push(a.c.id);
+          post.likes++;
+        }
+        if (story && !story.likedBy.includes(a.c.id)) story.likedBy.push(a.c.id);
+        notify(s, { kind: "like", text: `${a.c.name}님이 ${about}에 좋아요를 눌렀어요.`, charId: a.c.id });
+      }
+      if (a.dm && st !== "mutual") {
+        s.follows[a.c.id] = { status: "request_in", since: Date.now() };
+        s.affinity[a.c.id] = Math.max(s.affinity[a.c.id] ?? 0, 30);
+        pushInbox(s, a.c.id, texts.get(a.c.id) ?? "사진 보고 연락드려요 ㅎㅎ");
+        notify(s, { kind: "dm", text: `${a.c.name}님이 먼저 DM을 보냈어요.`, charId: a.c.id });
+      } else if (a.follow && st !== "mutual") {
+        s.follows[a.c.id] = { status: st === "requested" ? "mutual" : "follower", since: Date.now() };
+        notify(s, { kind: "follow", text: st === "requested" ? `${a.c.name}님이 맞팔했어요.` : `${a.c.name}님이 나를 팔로우해요.`, charId: a.c.id });
+      }
+      if (a.reply && texts.has(a.c.id)) {
+        pushInbox(s, a.c.id, texts.get(a.c.id)!);
+        notify(s, { kind: "dm", text: `${a.c.name}님이 스토리에 답장했어요.`, charId: a.c.id });
+      }
+    }
+  });
+
+  // 외모가 아주 높으면 모르는 사람(새 인물)이 먼저 연락해 온다
+  if (pub && looks >= 78 && Math.random() < ((looks - 70) / 40) * repFactor) {
+    await spawnAdmirer(playerId, stats).catch((e) => console.error("선디엠 인물 생성 실패", e));
+  }
+}
+
+function admirerGender(s: PlayerState): Gender {
+  const want = s.profile?.interestedIn;
+  if (want === "남성" || want === "여성") return want;
+  return s.profile?.gender === "여성" ? "남성" : "여성";
+}
+
+/** SNS를 보고 먼저 DM을 보낸 새 인물. 수준은 플레이어 근처 */
+export async function spawnAdmirer(playerId: string, base: Stats) {
+  const s = await loadPlayer(playerId);
+  const gender = admirerGender(s);
+  const setup = await generateHeroineSetup(
+    { concept: "SNS에서 플레이어의 사진을 보고 반해서 먼저 DM을 보낸 사람. 첫 인사(greeting)는 먼저 보내는 DM 한두 문장.", gender },
+    describeProfile(s.profile),
+  );
+  const seed = randomUUID();
+  const stats = statsNear(base, seed, 10);
+  const style = Math.random() < 0.5 ? "realistic" : "anime";
+  let imageUrl: string | null = null;
+  try {
+    imageUrl = await saveAvatar(await generateAvatar({ ...setup, gender, looks: stats.looks }, style));
+  } catch {}
+  const c = await createCharacter(
+    { ...setup, gender, visibility: "private", isAdult: false, imageUrl, imageStyle: style },
+    playerId,
+    { stats, origin: "crowd" },
+  );
+  await updatePlayer(playerId, (st) => {
+    st.follows[c.id] = { status: "request_in", since: Date.now() };
+    st.affinity[c.id] = 35;
+    st.memories[c.id] = "SNS에서 사용자의 사진을 보고 먼저 DM을 보냈다.";
+    pushInbox(st, c.id, c.greeting);
+    notify(st, { kind: "dm", text: `처음 보는 ${c.name}님이 DM을 보냈어요.`, charId: c.id });
+  });
+}
+
+/* ───────── 답이 없으면 다시 연락 ───────── */
+
+const pinging = new Set<string>();
+
+/** 맞팔 상대가 내 답을 오래 못 받으면 호감도에 따라 먼저 DM을 보낸다 */
+export async function checkUnread(playerId: string) {
+  if (pinging.has(playerId)) return;
+  pinging.add(playerId);
+  try {
+    const s = await loadPlayer(playerId);
+    const now = Date.now();
+    const chars = await allCharactersFor(playerId);
+    const due = chars.filter((c) => {
+      const aff = s.affinity[c.id] ?? 0;
+      const last = s.lastChat[c.id];
+      if (s.follows[c.id]?.status !== "mutual" || !last || aff < 40) return false;
+      if ((s.lastPing[c.id] ?? 0) > last) return false; // 이미 한 번 연락함
+      if (s.inbox[c.id]?.length) return false;
+      const wait = s.partners.includes(c.id) ? 60 * 60e3 : aff >= 70 ? 2 * 60 * 60e3 : 6 * 60 * 60e3;
+      return now - last > wait;
+    });
+    for (const c of due.slice(0, 3)) {
+      const aff = s.affinity[c.id] ?? 0;
+      const text = await opener(
+        c,
+        s,
+        `마지막 대화 뒤로 몇 시간째 답이 없음. 호감도 ${aff}/100${s.partners.includes(c.id) ? ", 연인 사이" : ""}. 서운함·궁금함·장난 중 성격에 맞게 먼저 연락하는 상황. 사진·스토리가 아니라 대화 공백`,
+      );
+      await updatePlayer(playerId, (st) => {
+        st.lastPing[c.id] = Date.now();
+        pushInbox(st, c.id, text);
+        notify(st, { kind: "dm", text: `${c.name}님이 DM을 보냈어요.`, charId: c.id });
+      });
+    }
+  } finally {
+    pinging.delete(playerId);
+  }
+}
+
+export { overall };

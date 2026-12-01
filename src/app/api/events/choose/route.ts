@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { todayKST } from "@/lib/events";
-import { clampAffinity, getPlayerId, updatePlayer } from "@/lib/player";
+import { clampAffinity, getPlayerId, loadPlayer, updatePlayer } from "@/lib/player";
+import { compatFor } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
 
 const schema = z.object({ choice: z.number().int().min(0).max(2) });
@@ -17,6 +18,12 @@ export async function POST(req: Request) {
   const date = todayKST();
   const playerId = await getPlayerId();
 
+  // 이벤트가 잘 풀려도 수준이 안 맞으면 맞팔은 오지 않는다
+  const before = await loadPlayer(playerId);
+  const meetId = before.days[date]?.encounter.characterId;
+  const meet = meetId ? await findCharacter(meetId, playerId) : null;
+  const compat = meet ? compatFor(meet, before) : null;
+
   const out = await updatePlayer(playerId, async (s) => {
     const day = s.days[date];
     if (!day) return { error: "오늘 이벤트를 먼저 시작하세요.", status: 400 } as const;
@@ -29,6 +36,20 @@ export async function POST(req: Request) {
 
     if (id) {
       const prev = s.follows[id]?.status;
+      if (pick.fit === "good" && compat && compat.romance && compat.score < 45) {
+        // 대처는 좋았지만 상대 기준에 못 미침: 팔로우만 받아 주고 맞팔은 안 해 줌
+        if (!prev || prev === "met") s.follows[id] = { status: "met", since: Date.now() };
+        s.affinity[id] = clampAffinity((s.affinity[id] ?? 5) + 3);
+        s.memories[id] ??= memory;
+        return {
+          result: pick.fit,
+          outcome: `${day.encounter.outcomes.good}\n\n…그런데 인사만 하고 맞팔은 오지 않았다. 상대가 보기엔 아직 급이 안 맞는 듯하다. (궁합 ${compat.score}점)`,
+          characterId: id,
+          needsHeroine: false,
+          heroineHint: day.encounter.heroineHint,
+          followStatus: s.follows[id]?.status,
+        };
+      }
       if (pick.fit === "good") {
         s.follows[id] = { status: "mutual", since: Date.now() };
         s.affinity[id] = clampAffinity(Math.max(s.affinity[id] ?? 0, prev ? 30 : 20) + 5);

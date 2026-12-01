@@ -39,7 +39,48 @@ export default function DmView({ character, stories }: Props) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- DM 기록은 브라우저(localStorage)에 있다
     setMessages(readDm(character.id));
     setLoaded(true);
-  }, [character.id]);
+    // 내가 없는 동안 서버가 받아 둔 DM(선디엠, 스토리 답장, 다시 연락 등)을 가져온다
+    fetch(`/api/dm/${character.id}`, { method: "POST" })
+      .then((r) => r.json())
+      .then((d: { messages?: { text: string; at: number }[] }) => {
+        if (!d.messages?.length) return;
+        const incoming: DmMessage[] = d.messages.flatMap((m) =>
+          m.text.split(/\n\s*\n/).map((t, i) => ({ role: "model" as const, content: t.trim(), at: m.at + i })),
+        );
+        setMessages((prev) => [...prev, ...incoming]);
+        refresh();
+      })
+      .catch(() => {});
+  }, [character.id, refresh]);
+
+  // 대화가 끊기면 캐릭터가 먼저 말을 걸거나 지금 하는 일을 사진으로 보낸다 (호감도가 높을수록 빨리)
+  const nudged = useRef(false);
+  const typedRef = useRef(0);
+  useEffect(() => {
+    if (!loaded || busy || input || affinity < 30 || nudged.current) return;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "model") return;
+    const wait = affinity >= 60 ? 45_000 : 90_000;
+    const t = setTimeout(() => {
+      nudged.current = true;
+      send(messages, undefined, "idle");
+    }, wait);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 메시지·입력이 바뀔 때마다 타이머를 다시 건다
+  }, [messages, busy, input, loaded, affinity]);
+
+  // 한참 입력하다 지우면 상대가 눈치챈다 ("뭐야 쓰다 말았어? 자?")
+  useEffect(() => {
+    if (input.length >= 4) typedRef.current = input.length;
+    if (input || typedRef.current < 4 || busy || affinity < 20 || nudged.current) return;
+    const t = setTimeout(() => {
+      typedRef.current = 0;
+      nudged.current = true;
+      send(messages, undefined, "typing");
+    }, 7000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 입력이 비었을 때만 타이머
+  }, [input, busy]);
 
   useEffect(() => {
     if (loaded) writeDm(character.id, messages);
@@ -73,7 +114,7 @@ export default function DmView({ character, stories }: Props) {
     }
   }
 
-  async function send(history: DmMessage[], storyContext?: string) {
+  async function send(history: DmMessage[], storyContext?: string, nudge?: "idle" | "typing") {
     setError(null);
     setBusy(true);
     setWaiting(true);
@@ -86,6 +127,7 @@ export default function DmView({ character, stories }: Props) {
         body: JSON.stringify({
           characterId: character.id,
           story: storyContext,
+          nudge,
           messages: history.map(({ role, content, image }) => ({ role, content, image })),
         }),
       });
@@ -96,7 +138,7 @@ export default function DmView({ character, stories }: Props) {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
-      let done: { text: string; affinityDelta: number; photo: Photo | null; story: boolean } | null = null;
+      let done: { text: string; affinityDelta: number; photo: Photo | null; story: boolean; ignored?: boolean; coupled?: boolean } | null = null;
       while (true) {
         const { value, done: end } = await reader.read();
         if (end) break;
@@ -113,13 +155,25 @@ export default function DmView({ character, stories }: Props) {
           } else if (ev.done) done = ev;
         }
       }
+      if (done?.ignored) {
+        // 읽씹: 읽음 표시만 남는다
+        const h = history.slice();
+        const li = h.findLastIndex((m) => m.role === "user");
+        if (li >= 0) h[li] = { ...h[li], noReply: true };
+        setMessages(h);
+        return;
+      }
       const text = done?.text ?? raw;
       const bubbles = text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
-      if (bubbles.length === 0 && !done?.photo) throw new Error("답장이 오지 않았어요. 다시 보내 볼까요?");
+      if (bubbles.length === 0 && !done?.photo) {
+        if (nudge) return;
+        throw new Error("답장이 오지 않았어요. 다시 보내 볼까요?");
+      }
       const now = Date.now();
       setMessages([...history, ...bubbles.map((b, i) => ({ role: "model" as const, content: b, at: now + i }))]);
       setDraft([]);
-      if (done?.affinityDelta) setToast(`호감도 ${done.affinityDelta > 0 ? "+" : ""}${done.affinityDelta}`);
+      if (done?.coupled) setToast(`${character.name}님과 연인이 됐어요`);
+      else if (done?.affinityDelta) setToast(`호감도 ${done.affinityDelta > 0 ? "+" : ""}${done.affinityDelta}`);
       refresh();
       if (done?.photo) await sendPhoto(done.photo, done.story, bubbles[bubbles.length - 1] ?? "");
     } catch (e) {
@@ -136,6 +190,8 @@ export default function DmView({ character, stories }: Props) {
     const text = input.trim();
     if (!text || busy) return;
     setInput("");
+    typedRef.current = 0;
+    nudged.current = false;
     if (replyTo) {
       // 스토리 답장: 스토리 사진을 인용하고, 스토리 내용을 함께 보낸다
       const quoted: DmMessage = { role: "user", content: text, image: replyTo.image, at: Date.now() };
@@ -146,7 +202,7 @@ export default function DmView({ character, stories }: Props) {
     }
   }
 
-  const all: DmMessage[] = [{ role: "model", content: character.greeting, at: 0 }, ...messages];
+  const all: DmMessage[] = character.greeting ? [{ role: "model", content: character.greeting, at: 0 }, ...messages] : messages;
   const lastUserIndex = all.findLastIndex((m) => m.role === "user");
 
   return (
@@ -192,7 +248,8 @@ export default function DmView({ character, stories }: Props) {
                   showAvatar={m.role === "model" && lastOfGroup}
                   character={character}
                   spaced={lastOfGroup}
-                  seen={m.role === "user" && i === lastUserIndex && i < all.length - 1}
+                  seen={m.role === "user" && i === lastUserIndex && (i < all.length - 1 || Boolean(m.noReply))}
+                  noReply={Boolean(m.noReply) && i === all.length - 1}
                 />
               );
             })}
@@ -233,6 +290,11 @@ export default function DmView({ character, stories }: Props) {
               취소
             </button>
           </div>
+        )}
+        {input.trim() && (
+          <p className="mx-auto w-full max-w-2xl px-5 pt-2 text-xs text-mist" aria-live="polite">
+            {character.name}님 화면에 &lsquo;입력 중&rsquo;으로 보여요. 쓰다 지우면 상대가 눈치챌 수 있어요.
+          </p>
         )}
         <div className="mx-auto flex w-full max-w-2xl items-end gap-2 px-3 py-3">
           <label htmlFor="msg" className="sr-only">
@@ -281,12 +343,14 @@ function Bubble({
   character,
   spaced,
   seen,
+  noReply,
 }: {
   m: DmMessage;
   showAvatar: boolean;
   character: Props["character"];
   spaced: boolean;
   seen?: boolean;
+  noReply?: boolean;
 }) {
   const mine = m.role === "user";
   return (
@@ -309,7 +373,7 @@ function Bubble({
           )}
         </div>
       </div>
-      {seen && <p className="mt-1 pr-1 text-right text-xs text-mist">읽음</p>}
+      {seen && <p className="mt-1 pr-1 text-right text-xs text-mist">{noReply ? "읽음 · 답장이 없어요" : "읽음"}</p>}
     </li>
   );
 }

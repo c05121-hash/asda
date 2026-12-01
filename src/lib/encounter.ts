@@ -116,9 +116,9 @@ const setupSchema = {
 };
 
 /** AI 세팅: 이벤트 맥락(또는 짧은 콘셉트)으로 히로인 설정 초안을 만든다 */
-export async function generateHeroineSetup(input: { hint?: string; scene?: string; concept?: string }, profile: string) {
+export async function generateHeroineSetup(input: { hint?: string; scene?: string; concept?: string; gender?: "남성" | "여성" }, profile: string) {
   const prompt = `연애·인간관계 시뮬레이션 게임에 나올 새 인물(히로인)의 설정을 만드세요.
-${input.scene ? `[만난 상황]\n${input.scene}\n` : ""}${input.hint ? `[인물 단서]\n${input.hint}\n` : ""}${input.concept ? `[원하는 콘셉트]\n${input.concept}\n` : ""}${profile ? `[플레이어]\n${profile}\n` : ""}
+${input.scene ? `[만난 상황]\n${input.scene}\n` : ""}${input.hint ? `[인물 단서]\n${input.hint}\n` : ""}${input.concept ? `[원하는 콘셉트]\n${input.concept}\n` : ""}${input.gender ? `[성별]\n${input.gender}\n` : ""}${profile ? `[플레이어]\n${profile}\n` : ""}
 규칙: 반드시 만 19세 이상 성인. 현실에 있을 법한 직업과 취미, 뚜렷한 성격과 말투. 실존 인물이나 기존 작품 캐릭터를 따라 하지 마세요. 모두 한국어로.`;
   const res = await getGemini().models.generateContent({
     model: getModel(),

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { builtinCharacters, type Character, type CharacterInput } from "./characters";
+import { randomIdeal, statsNear, type Stats } from "./compat";
 
 // 로그인·Supabase를 붙이기 전까지 쓰는 임시 저장소: 서버의 JSON 파일 하나.
 // 이 함수들의 모양을 유지한 채 다음 단계에서 Supabase로 바꾼다.
@@ -39,7 +40,7 @@ export async function listPublicCharacters(): Promise<Character[]> {
 
 export async function listCharactersBy(creatorId: string): Promise<Character[]> {
   return (await readUserCharacters())
-    .filter((c) => c.creatorId === creatorId)
+    .filter((c) => c.creatorId === creatorId && c.origin !== "crowd")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -51,9 +52,25 @@ export async function findCharacter(id: string, viewerId?: string | null): Promi
   return c;
 }
 
-export async function createCharacter(input: CharacterInput, creatorId: string): Promise<Character> {
+/** 만들 때마다 이상형 표와 수준을 랜덤으로 붙인다 */
+export async function createCharacter(
+  input: CharacterInput,
+  creatorId: string,
+  extra: { stats?: Stats; origin?: "crowd" } = {},
+): Promise<Character> {
   const list = await readUserCharacters();
-  const c: Character = { ...input, id: randomUUID().slice(0, 12), creatorId, createdAt: new Date().toISOString() };
+  const id = randomUUID().slice(0, 12);
+  const gender = input.gender ?? "여성";
+  const c: Character = {
+    ...input,
+    gender,
+    id,
+    creatorId,
+    createdAt: new Date().toISOString(),
+    ideal: randomIdeal(`${id}:${Math.random()}`, gender),
+    stats: extra.stats ?? statsNear({ looks: 68, wealth: 55, education: 58, career: 55 }, id, 20),
+    ...(extra.origin ? { origin: extra.origin } : {}),
+  };
   await writeUserCharacters([c, ...list]);
   return c;
 }
@@ -62,7 +79,7 @@ export async function updateCharacter(id: string, input: CharacterInput, creator
   const list = await readUserCharacters();
   const i = list.findIndex((c) => c.id === id && c.creatorId === creatorId);
   if (i < 0) return null;
-  list[i] = { ...list[i], ...input };
+  list[i] = { ...list[i], ...input, gender: input.gender ?? list[i].gender };
   await writeUserCharacters(list);
   return list[i];
 }
@@ -73,4 +90,13 @@ export async function deleteCharacter(id: string, creatorId: string): Promise<bo
   if (next.length === list.length) return false;
   await writeUserCharacters(next);
   return true;
+}
+
+/** 게임 로직이 붙이는 값(수준 등)을 고친다 */
+export async function patchCharacter(id: string, patch: Partial<Character>): Promise<void> {
+  const list = await readUserCharacters();
+  const i = list.findIndex((c) => c.id === id);
+  if (i < 0) return;
+  list[i] = { ...list[i], ...patch };
+  await writeUserCharacters(list);
 }

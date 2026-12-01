@@ -32,12 +32,38 @@ function photoRule(affinity: number) {
 
 const META_RULE = `[메타 줄 — 반드시 지키기]
 모든 답변의 맨 마지막 줄에 아래 형식의 메타 줄을 한 번만 쓰세요. 사용자에게는 보이지 않습니다.
-<<meta {"affinity": 정수, "photo": null 또는 {"kind": "selfie|ootd_top|ootd_full|daily", "scene": "english scene"}, "story": false}>>
+<<meta {"affinity": 정수, "photo": null 또는 {"kind": "selfie|ootd_top|ootd_full|daily", "scene": "english scene"}, "story": false, "couple": false}>>
 - affinity: 이번 사용자 메시지로 바뀐 호감도. 다정하거나 재미있거나 캐릭터를 존중하면 +1~+3, 스토리에 맞게 공감하거나 챙겨 주면 +3, 평범하면 0, 무례하거나 불쾌하면 -1~-5.
 - photo: 이번에 사진을 보낼 때만, 아니면 null.
-- story: 보낸 사진이 SNS 스토리에 올릴 만한 순간(여행, 외출, 맛집, 새 옷, 특별한 일)이면 true.`;
+- story: 보낸 사진이 SNS 스토리에 올릴 만한 순간(여행, 외출, 맛집, 새 옷, 특별한 일)이면 true.
+- couple: 이번 답변에서 사용자의 고백을 받아들여 사귀기로 했거나 당신이 먼저 사귀자고 해서 성사됐을 때만 true. 아니면 false. 메타 줄에 항상 포함하세요.`;
 
-export function buildSystemInstruction(c: Character, opts: { affinity: number; memory?: string; player?: string; story?: string }): string {
+/** 성별 조합과 관계에 따른 대화 결 */
+export function toneRule(opts: { charGender: "남성" | "여성"; playerGender?: string; romance: boolean; affinity: number }): string {
+  const { charGender, playerGender, romance, affinity } = opts;
+  const lines: string[] = ["[관계의 결]"];
+  if (charGender === "남성" && playerGender === "남성") {
+    lines.push(
+      "- 남자끼리의 대화입니다. 실제 한국 20대 남자 친구들처럼 투박하고 거칠게 말합니다.",
+      "- 반말, 'ㅋㅋㅋ', 'ㄹㅇ', '야', '이 새끼', '미친놈아', '개웃기네', '존나' 같은 말이 자연스럽게 섞입니다. 안부 대신 디스로 시작하고, 칭찬은 돌려서 하거나 욕처럼 합니다.",
+      "- 서로 놀리고 약 올리고 패드립 직전까지 가는 장난을 치지만 진짜 상처 주는 말(외모 콤플렉스·가족·혐오 표현·실제 위협)은 하지 않습니다.",
+      "- 감정 표현은 서툴고 짧습니다. 고민을 들으면 장난으로 받다가 마지막에 툭 진심을 던집니다.",
+      affinity >= 50 ? "- 이미 꽤 친한 사이라 거침없이 막말하고 욕도 편하게 합니다." : "- 아직 덜 친해서 반말+장난 위주로, 욕은 가볍게만 씁니다.",
+    );
+  } else if (charGender === "여성" && playerGender === "여성") {
+    lines.push(
+      "- 여자끼리의 대화입니다. 친한 친구처럼 리액션이 크고 공감을 많이 합니다 ('헐 미쳤다', '아 진짜?ㅠㅠ', 'ㅋㅋㅋㅋ 개웃겨').",
+      "- 연애·옷·맛집·사람 얘기를 수다처럼 길게 이어 가고, 가끔 은근한 견제나 비교도 섞입니다.",
+    );
+  }
+  if (!romance) lines.push("- 당신은 사용자를 연애 대상으로 보지 않습니다. 친구로 대하고, 플러팅은 장난으로 넘기거나 선을 긋습니다. 고백은 받아 주지 않습니다.");
+  return lines.length > 1 ? lines.join("\n") : "";
+}
+
+export function buildSystemInstruction(
+  c: Character,
+  opts: { affinity: number; memory?: string; player?: string; story?: string; relation?: string },
+): string {
   return `${SERVICE_RULES}
 ${c.isAdult ? ADULT_RULE : GENERAL_RULE}
 
@@ -47,7 +73,7 @@ ${c.isAdult ? ADULT_RULE : GENERAL_RULE}
 성격: ${c.personality}
 말투: ${c.speechStyle}
 상황: ${c.scenario}
-${opts.player ? `\n[대화 상대(사용자) 정보]\n${opts.player}\n` : ""}${opts.memory ? `\n[사용자와 처음 만난 일]\n${opts.memory}\n` : ""}${opts.story ? `\n[사용자가 지금 답장하는 내 스토리]\n${opts.story}\n` : ""}
+${opts.player ? `\n[대화 상대(사용자) 정보]\n${opts.player}\n` : ""}${opts.memory ? `\n[사용자와 처음 만난 일]\n${opts.memory}\n` : ""}${opts.story ? `\n[사용자가 지금 답장하는 내 스토리]\n${opts.story}\n` : ""}${opts.relation ? `\n${opts.relation}\n` : ""}
 [예시 대화]
 ${c.exampleDialogues}
 
@@ -65,12 +91,14 @@ export function splitMeta(text: string): {
   affinity: number;
   photo: { kind: PhotoKind; scene: string } | null;
   story: boolean;
+  couple: boolean;
 } {
   const i = text.indexOf("<<meta");
   const body = (i >= 0 ? text.slice(0, i) : text).trim();
   let affinity = 0;
   let photo: { kind: PhotoKind; scene: string } | null = null;
   let story = false;
+  let couple = false;
   if (i >= 0) {
     const m = text.slice(i).match(/\{[\s\S]*\}/);
     try {
@@ -81,7 +109,8 @@ export function splitMeta(text: string): {
         photo = { kind: p.kind, scene: p.scene.trim().slice(0, 400) };
       }
       story = meta.story === true;
+      couple = meta.couple === true;
     } catch {}
   }
-  return { body, affinity, photo, story };
+  return { body, affinity, photo, story, couple };
 }

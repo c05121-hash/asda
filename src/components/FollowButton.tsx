@@ -40,6 +40,18 @@ export default function FollowButton({ id, hint }: { id: string; hint?: string }
             요청됨
           </button>
         )}
+        {(status === "follower" || status === "request_in") && (
+          <>
+            <button type="button" onClick={() => follow("POST")} disabled={busy} className={`${btn} bg-lamp text-ink`}>
+              맞팔로우 하기
+            </button>
+            {status === "request_in" && (
+              <Link href={`/dm/${id}`} className={`${btn} bg-ink-raised`}>
+                받은 메시지
+              </Link>
+            )}
+          </>
+        )}
         {status === "met" && (
           <button type="button" onClick={() => follow("POST")} disabled={busy} className={`${btn} bg-lamp text-ink`}>
             팔로우

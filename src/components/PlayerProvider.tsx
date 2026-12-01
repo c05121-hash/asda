@@ -2,8 +2,10 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import type { FaceAnalysis, Stats } from "@/lib/compat";
+import type { Booking, Investment, Job, MyPost, MyStory, Notice } from "@/lib/playerTypes";
 
-export type FollowStatus = "met" | "requested" | "mutual";
+export type FollowStatus = "met" | "requested" | "mutual" | "follower" | "request_in";
 export type Profile = {
   nickname: string;
   age: number;
@@ -13,6 +15,10 @@ export type Profile = {
   personality: string;
   appearance: string;
   intro: string;
+  wealth: string;
+  education: string;
+  career: string;
+  interestedIn: "남성" | "여성" | "모두";
 };
 export type DayView = {
   encounter: { activity: string; title: string; scene: string; choices: { text: string }[]; characterId: string | null; heroineHint?: string };
@@ -26,6 +32,23 @@ export type PlayerView = {
   follows: Record<string, { status: FollowStatus; since: number }>;
   affinity: Record<string, number>;
   days: Record<string, DayView>;
+  avatarUrl: string | null;
+  face: FaceAnalysis | null;
+  isPublic: boolean;
+  posts: MyPost[];
+  stories: MyStory[];
+  crowdFollowers: number;
+  notifications: Notice[];
+  inboxCount: Record<string, number>;
+  partners: string[];
+  reputation: number;
+  money: number | null;
+  job: Job | null;
+  investments: Investment[];
+  bookings: Booking[];
+  donated: number;
+  stats: Stats;
+  level: number;
 };
 
 type Ctx = { player: PlayerView | null; refresh: () => Promise<void> };

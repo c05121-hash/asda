@@ -1,5 +1,9 @@
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { generateAvatar, saveAvatar } from "@/lib/avatar";
+import { statsNear } from "@/lib/compat";
+import { getPlayerId, loadPlayer } from "@/lib/player";
+import { myStats } from "@/lib/sim";
 
 const schema = z.object({
   style: z.enum(["anime", "realistic"]),
@@ -8,6 +12,9 @@ const schema = z.object({
   description: z.string().trim().max(1000).optional(),
   personality: z.string().trim().max(1000).optional(),
   scenario: z.string().trim().max(1000).optional(),
+  gender: z.enum(["남성", "여성"]).optional(),
+  /** 이벤트에서 만난 인물: 외모 수준을 내 수준 근처로 */
+  matchMe: z.boolean().optional(),
 });
 
 // 캐릭터 설명으로 프로필 이미지를 생성해 저장하고 URL을 돌려준다
@@ -16,9 +23,10 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return Response.json({ error: parsed.error.issues[0]?.message ?? "입력값을 확인하세요." }, { status: 400 });
   }
-  const { style, ...subject } = parsed.data;
+  const { style, matchMe, ...subject } = parsed.data;
+  const looks = matchMe ? statsNear(myStats(await loadPlayer(await getPlayerId())), randomUUID(), 10).looks : undefined;
   try {
-    const url = await saveAvatar(await generateAvatar(subject, style));
+    const url = await saveAvatar(await generateAvatar({ ...subject, looks }, style));
     return Response.json({ url }, { status: 201 });
   } catch (err) {
     console.error("이미지 생성 실패", err);

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { headers } from "next/headers";
+import type { FaceAnalysis } from "./compat";
 
 // 로그인 전 임시 신원: 접속 IP를 해시한 값. (같은 와이파이를 쓰는 사람은 같은 플레이어로 묶이고,
 // 모바일 데이터처럼 IP가 바뀌면 다른 플레이어가 된다.) 로그인이 붙으면 Supabase 사용자 ID로 바꾼다.
@@ -22,9 +23,22 @@ export type PlayerProfile = {
   personality: string;
   appearance: string;
   intro: string;
+  /** 재력·학력·직업 단계 (compat.ts의 *_LEVELS 라벨) */
+  wealth?: string;
+  education?: string;
+  career?: string;
+  /** 관심 있는 성별 */
+  interestedIn?: "남성" | "여성" | "모두";
 };
 
-export type FollowStatus = "met" | "requested" | "mutual";
+/**
+ * met: 만난 적 있음 / requested: 내가 팔로우 요청 / mutual: 맞팔
+ * follower: 상대가 나를 팔로우(나는 아직) / request_in: 상대가 먼저 DM(선디엠)을 보냄
+ */
+export type FollowStatus = "met" | "requested" | "mutual" | "follower" | "request_in";
+
+import type { Booking, Investment, Job, MyPost, MyStory, Notice } from "./playerTypes";
+export type { Booking, Investment, Job, MyPost, MyStory, Notice };
 
 export type Encounter = {
   activity: string;
@@ -56,9 +70,61 @@ export type PlayerState = {
   days: Record<string, DayRecord>;
   /** 좋아요를 누른 스토리 ID */
   likes: string[];
+  avatarUrl: string | null;
+  face: FaceAnalysis | null;
+  isPublic: boolean;
+  posts: MyPost[];
+  stories: MyStory[];
+  /** 캐릭터가 아닌 사람들(군중) 팔로워 수 */
+  crowdFollowers: number;
+  notifications: Notice[];
+  /** 서버가 대신 받아 둔 DM (선디엠, 스토리 답장 등). DM 창을 열면 옮겨 간다 */
+  inbox: Record<string, { text: string; at: number }[]>;
+  /** 연인 */
+  partners: string[];
+  /** 평판 0~100 */
+  reputation: number;
+  /** 연인이 있는데 다른 사람과 플러팅한 횟수 */
+  flirts: Record<string, number>;
+  /** 게임 머니 (만 원). null이면 아직 프로필 재력으로 정하지 않음 */
+  money: number | null;
+  job: Job | null;
+  investments: Investment[];
+  bookings: Booking[];
+  donated: number;
+  /** 마지막으로 대화한 시각 / 안 읽어서 캐릭터가 다시 연락한 시각 */
+  lastChat: Record<string, number>;
+  lastPing: Record<string, number>;
+  /** 하루 정산을 마친 날짜 */
+  settledOn?: string;
 };
 
-const EMPTY: PlayerState = { profile: null, follows: {}, affinity: {}, memories: {}, days: {}, likes: [] };
+const EMPTY: PlayerState = {
+  profile: null,
+  follows: {},
+  affinity: {},
+  memories: {},
+  days: {},
+  likes: [],
+  avatarUrl: null,
+  face: null,
+  isPublic: true,
+  posts: [],
+  stories: [],
+  crowdFollowers: 0,
+  notifications: [],
+  inbox: {},
+  partners: [],
+  reputation: 70,
+  flirts: {},
+  money: null,
+  job: null,
+  investments: [],
+  bookings: [],
+  donated: 0,
+  lastChat: {},
+  lastPing: {},
+};
 const DIR = path.join(process.env.DATA_DIR || path.join(process.cwd(), ".data"), "players");
 const file = (id: string) => path.join(DIR, `${id}.json`);
 
@@ -103,6 +169,8 @@ export function describeProfile(p: PlayerProfile | null): string {
     p.personality && `성격: ${p.personality}`,
     p.appearance && `외모: ${p.appearance}`,
     p.intro && `자기소개: ${p.intro}`,
+    p.education && `학력: ${p.education}`,
+    p.wealth && `형편: ${p.wealth}`,
   ]
     .filter(Boolean)
     .join("\n");

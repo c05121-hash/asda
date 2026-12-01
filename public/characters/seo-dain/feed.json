@@ -1,0 +1,32 @@
+{
+  "posts": [
+    {
+      "id": "59d59943",
+      "image": "/characters/seo-dain/6b12a7c9.webp",
+      "caption": "오늘도 새벽 공기 가득 마시고 시작! 땀 흘리고 나면 역시 기분 최고예요. #오운완",
+      "kind": "selfie",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "7dbf958f",
+      "image": "/characters/seo-dain/309b8d00.webp",
+      "caption": "저번 하프 마라톤 때 찍힌 사진 발견. 가끔은 쉬어야 하는데, 뛰는 게 제일 쉬운 걸 어떡해..",
+      "kind": "daily",
+      "date": "2026-11-21"
+    }
+  ],
+  "highlights": [
+    {
+      "id": "d66496b9",
+      "title": "RUN 🏃‍♀️",
+      "image": "/characters/seo-dain/6dd3213b.webp",
+      "caption": "끝까지 달리는 즐거움"
+    },
+    {
+      "id": "69793940",
+      "title": "PT 기록",
+      "image": "/characters/seo-dain/d028dfec.webp",
+      "caption": "함께 성장하는 우리 회원님들 화이팅"
+    }
+  ]
+}
