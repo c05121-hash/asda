@@ -90,6 +90,11 @@ export default function PlayerProvider({ children }: { children: React.ReactNode
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 첫 로드 때 서버 상태를 가져온다
     refresh();
+    // 화면을 켜 둔 동안 30초마다: 새 DM·알림 배지가 저절로 뜨게
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") refresh().catch(() => {});
+    }, 30_000);
+    return () => clearInterval(t);
   }, [refresh]);
 
   return <PlayerContext.Provider value={{ player, refresh }}>{children}</PlayerContext.Provider>;

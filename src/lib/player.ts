@@ -97,7 +97,7 @@ export type PlayerState = {
   crowdFollowers: number;
   notifications: Notice[];
   /** 서버가 대신 받아 둔 DM (선디엠, 스토리 답장 등). DM 창을 열면 옮겨 간다 */
-  inbox: Record<string, { text: string; at: number }[]>;
+  inbox: Record<string, InboxItem[]>;
   /** 연인 */
   partners: string[];
   /** 평판 0~100 */
@@ -133,15 +133,35 @@ export type PlayerState = {
   replyPlans?: Record<string, ReplyPlan>;
 };
 
+/** 서버가 대신 받아 둔 DM. 사진 요청이나 읽씹 표시가 같이 올 수 있다 */
+export type InboxItem = {
+  text: string;
+  at: number;
+  /** 답장과 함께 보낼 사진 (대화방을 열면 그때 찍어 보낸다) */
+  photo?: { kind: string; scene: string; story: boolean };
+  /** 읽고 답하지 않음 (글 없이 읽음 표시만) */
+  ignored?: boolean;
+};
+
+export type DmTurn = { role: "user" | "model"; content: string; image?: string };
+
 export type ReplyPlan = {
   /** 계획을 세운 시각 (내가 첫 메시지를 보낸 때) */
   at: number;
-  /** 읽음 표시가 뜨는 시각 */
+  /** 읽음 표시가 뜨는 시각 (상대가 폰을 확인하는 때: 지금 하는 일에 따라 다르다) */
   readAt: number;
-  /** 답장이 오기 시작하는 시각 */
+  /** 답장이 오는 시각 = 읽은 뒤 안 읽은 메시지 수만큼 읽고 쓰는 시간 */
   replyAt: number;
-  /** 왜 늦는지 (화면에 '자는 중' 같은 걸 보여 주지는 않고, 기록용) */
+  /** 왜 늦는지 (화면에 보여 주지 않고, 기록용) */
   reason: string;
+  /** 답장을 만들 때 쓸 대화 (브라우저가 보낸 최근 대화). 내가 보내면 늘어난다 */
+  history?: DmTurn[];
+  /** 스토리 답장이면 그 스토리 내용 */
+  story?: string;
+  /** 대화가 바뀔 때마다 1씩 (답장을 만드는 동안 새로 보낸 메시지가 있는지 알려고) */
+  rev?: number;
+  /** 답장 만들기 실패 횟수 */
+  tries?: number;
 };
 
 export type Pending = {

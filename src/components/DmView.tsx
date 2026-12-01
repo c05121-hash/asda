@@ -53,50 +53,133 @@ export default function DmView({ character, stories }: Props) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- DM 기록은 브라우저(localStorage)에 있다
     setMessages(readDm(character.id));
+    messagesRef.current = readDm(character.id);
     setLoaded(true);
-    // 내가 없는 동안 서버가 받아 둔 DM(선디엠, 스토리 답장, 다시 연락 등)을 가져온다
-    fetch(`/api/dm/${character.id}`, { method: "POST" })
-      .then((r) => r.json())
-      .then((d: { messages?: { text: string; at: number }[] }) => {
-        if (!d.messages?.length) return;
-        const incoming: DmMessage[] = d.messages.flatMap((m) =>
-          m.text.split(/\n\s*\n/).map((t, i) => ({ role: "model" as const, content: t.trim(), at: m.at + i })),
-        );
-        setMessages((prev) => [...prev, ...incoming]);
-        refresh();
-      })
-      .catch(() => {});
-    // 보내 두고 나간 메시지에 대한 답장 계획 (이미 시각이 지났으면 곧바로 받는다)
-    fetch(`/api/dm/${character.id}/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ peek: true }) })
-      .then((r) => r.json())
-      .then((d: { plan: { readAt: number; replyAt: number } | null; now: number }) => {
-        if (d.plan) setPlan({ readAt: toLocal(d.now, d.plan.readAt), replyAt: toLocal(d.now, d.plan.replyAt) });
-      })
-      .catch(() => {});
-  }, [character.id, refresh]);
+    // 내가 없는 동안 온 DM(답장, 선디엠, 스토리 답장, 다시 연락 등)과 보내 두고 나간 메시지의 답장 계획
+    pullInbox(false).then(() => peekPlan());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 대화방을 열 때 한 번
+  }, [character.id]);
 
-  /** 답장 계획을 받는다 (이미 있으면 그대로: 여러 개 보내도 한 번에 읽고 답한다) */
+  // 화면을 보고 있는 동안: 답장 시각이 지났는데 아직 못 받았거나(폰 화면이 꺼졌다 켜짐 등), 상대가 먼저 보낸 DM이 있으면 받는다
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState !== "visible" || replyingRef.current) return;
+      if (planRef.current && Date.now() >= planRef.current.replyAt) receive();
+      else if (!planRef.current) pullInbox(true);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") pullInbox(false).then(() => peekPlan());
+    };
+    const t = setInterval(tick, 15_000);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 함수들은 ref로 최신 상태를 본다
+  }, [character.id]);
+
+  const planRef = useRef<{ readAt: number; replyAt: number } | null>(null);
+  useEffect(() => {
+    planRef.current = plan;
+  }, [plan]);
+
+  const applyPlan = (d: { plan: { readAt: number; replyAt: number } | null; now: number }) =>
+    setPlan(d.plan ? { readAt: toLocal(d.now, d.plan.readAt), replyAt: toLocal(d.now, d.plan.replyAt) } : null);
+
+  async function peekPlan() {
+    const d = await fetch(`/api/dm/${character.id}/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ peek: true }) })
+      .then((r) => r.json())
+      .catch(() => null);
+    if (d) applyPlan(d);
+  }
+
+  /** 지금 대화를 맡기고 답장 계획을 받는다 (이미 있으면 메시지 수만큼 늦춰진다: 여러 개 보내면 다 읽고 한 번에 답한다) */
   async function requestPlan() {
     try {
-      const res = await fetch(`/api/dm/${character.id}/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const res = await fetch(`/api/dm/${character.id}/plan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: messagesRef.current.slice(-40).map(({ role, content, image }) => ({ role, content, image: image?.slice(0, 300) })),
+          story: storyRef.current,
+        }),
+      });
       const d = await res.json();
-      if (res.ok && d.plan) setPlan({ readAt: toLocal(d.now, d.plan.readAt), replyAt: toLocal(d.now, d.plan.replyAt) });
+      if (res.ok) applyPlan(d);
+      storyRef.current = undefined;
     } catch {
       setError("연결이 끊겼어요. 메시지는 보냈어요. 잠시 후 다시 열어 주세요.");
     }
   }
 
-  // 계획한 시각이 되면 읽음 표시 → 답장
+  /**
+   * 서버가 받아 둔 DM을 가져와 붙인다. live면 방금 온 답장을 '입력 중' 뒤에 하나씩 보여 주고,
+   * 오래전에 온 것(내가 없을 때 온 답장)은 그 시각으로 한꺼번에 붙인다.
+   */
+  async function pullInbox(live: boolean): Promise<boolean> {
+    const d = await fetch(`/api/dm/${character.id}`, { method: "POST" })
+      .then((r) => r.json())
+      .catch(() => null);
+    const items: { text: string; at: number; photo?: Photo & { story: boolean }; ignored?: boolean }[] = d?.messages ?? [];
+    if (!items.length) return false;
+    for (const item of items) {
+      if (item.ignored) {
+        // 읽씹: 내 마지막 메시지에 읽음만 남는다
+        setReadUpTo(Date.now());
+        setMessages((prev) => {
+          const h = prev.slice();
+          const li = h.findLastIndex((m) => m.role === "user");
+          if (li >= 0) h[li] = { ...h[li], noReply: true };
+          return h;
+        });
+        continue;
+      }
+      setReadUpTo(Date.now());
+      const bubbles = item.text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
+      const fresh = live && Date.now() - item.at < 120_000;
+      if (fresh) setReplying(true);
+      for (let i = 0; i < bubbles.length; i++) {
+        // 말풍선은 한 번에 오지 않고 하나씩 쳐서 보낸다 (글이 길수록 조금 더 걸린다)
+        if (fresh) await sleep(i === 0 ? 700 : Math.min(3200, 500 + bubbles[i].length * 45));
+        const at = fresh ? Date.now() : item.at + i;
+        setMessages((prev) => [...prev, { role: "model", content: bubbles[i], at }]);
+      }
+      if (fresh) setReplying(false);
+      if (item.photo) await sendPhoto({ kind: item.photo.kind, scene: item.photo.scene }, item.photo.story, bubbles.at(-1) ?? "");
+    }
+    refresh();
+    return true;
+  }
+
+  /** 답장 시각: 서버가 아직 안 보냈으면 지금 만들게 하고 받아 온다 */
+  async function receive() {
+    if (replyingRef.current) return;
+    replyingRef.current = true;
+    setReplying(true); // 입력 중…
+    setError(null);
+    try {
+      await fetch(`/api/dm/${character.id}/deliver`, { method: "POST" });
+      await pullInbox(true);
+      // 답장을 쓰는 동안 내가 더 보낸 메시지가 있으면 이어지는 계획이 남아 있다
+      await peekPlan();
+    } catch {
+      setError("답장을 받지 못했어요.");
+    } finally {
+      replyingRef.current = false;
+      setReplying(false);
+    }
+  }
+
+  // 계획한 시각: 읽음 표시 → (읽은 뒤 메시지 수만큼 지나서) 답장
   useEffect(() => {
-    if (!plan || replying) return;
+    if (!plan) return;
     const now = Date.now();
     const timers: ReturnType<typeof setTimeout>[] = [];
     if (plan.readAt > now) timers.push(setTimeout(() => setReadUpTo(Date.now()), plan.readAt - now));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 이미 지난 읽음 시각은 바로 반영
-    else setReadUpTo((r) => Math.max(r, plan.readAt));
-    // 내가 없는 동안 답장 시각이 지났으면, 그 시각에 온 답장으로 받는다
-    const overdue = now - plan.replyAt > 60_000;
-    timers.push(setTimeout(() => deliver({ at: overdue ? plan.replyAt : undefined }), Math.max(0, plan.replyAt - now)));
+    else setReadUpTo((r) => Math.max(r, Date.now()));
+    timers.push(setTimeout(() => receive(), Math.max(0, plan.replyAt - now)));
     return () => timers.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 계획이 바뀔 때만 타이머를 다시 건다
   }, [plan]);
@@ -111,7 +194,7 @@ export default function DmView({ character, stories }: Props) {
     const wait = affinity >= 60 ? 45_000 : 90_000;
     const t = setTimeout(() => {
       nudged.current = true;
-      deliver({ nudge: "idle" });
+      nudgeReply("idle");
     }, wait);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 메시지·입력이 바뀔 때마다 타이머를 다시 건다
@@ -126,7 +209,7 @@ export default function DmView({ character, stories }: Props) {
     const t = setTimeout(() => {
       typedRef.current = 0;
       nudged.current = true;
-      deliver({ nudge: "typing" });
+      nudgeReply("typing");
     }, 7000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 입력이 비었을 때만 타이머
@@ -164,46 +247,25 @@ export default function DmView({ character, stories }: Props) {
     }
   }
 
-  /**
-   * 상대의 답장을 받는다. 답장을 쓰는 동안에도 나는 계속 보낼 수 있고,
-   * 그때 보낸 메시지는 이번 답장이 끝난 뒤 다음 답장 계획으로 넘어간다.
-   * at: 내가 없을 때 이미 온 답장이면 그 시각으로 찍는다
-   */
-  async function deliver(opts: { nudge?: "idle" | "typing"; at?: number } = {}) {
-    if (replyingRef.current) return;
+  /** 화면을 보고 있을 때 상대가 먼저 말을 거는 메시지 (대화가 끊김·입력하다 지움) */
+  async function nudgeReply(nudge: "idle" | "typing") {
+    if (replyingRef.current || planRef.current) return;
     replyingRef.current = true;
     setError(null);
     setReplying(true);
     const snapshot = messagesRef.current;
-    const lastSent = snapshot.findLast((m) => m.role === "user")?.at ?? 0;
-    const storyContext = storyRef.current;
-    let later = false; // 이번 답장 뒤에 계획을 다시 세울지
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          characterId: character.id,
-          story: opts.nudge ? undefined : storyContext,
-          nudge: opts.nudge,
-          messages: snapshot.map(({ role, content, image }) => ({ role, content, image })),
-        }),
+        body: JSON.stringify({ characterId: character.id, nudge, messages: snapshot.map(({ role, content, image }) => ({ role, content, image })) }),
       });
-      if (res.status === 425) {
-        // 아직 답할 때가 아니다 (시계가 어긋남): 서버 계획을 다시 받는다
-        const d = await res.json().catch(() => ({}));
-        if (d.replyAt) later = true;
-        return;
-      }
-      if (!res.ok || !res.body) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error ?? "답장을 받지 못했어요.");
-      }
+      if (!res.ok || !res.body) return;
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
       let raw = "";
-      let done: { text: string; affinityDelta: number; photo: Photo | null; story: boolean; ignored?: boolean; coupled?: boolean } | null = null;
+      let done: { text: string; photo: Photo | null; story: boolean } | null = null;
       while (true) {
         const { value, done: end } = await reader.read();
         if (end) break;
@@ -217,55 +279,28 @@ export default function DmView({ character, stories }: Props) {
           else if (ev.done) done = ev;
         }
       }
-      if (!opts.nudge) storyRef.current = undefined;
-      setPlan(null);
-      if (done?.ignored) {
-        // 읽씹: 읽음 표시만 남는다
-        setReplying(false);
-        setReadUpTo(Date.now());
-        setMessages((prev) => {
-          const h = prev.slice();
-          const li = h.findLastIndex((m) => m.role === "user" && m.at <= lastSent);
-          if (li >= 0) h[li] = { ...h[li], noReply: true };
-          return h;
-        });
-        return;
-      }
-      const text = done?.text ?? raw;
-      const bubbles = text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
-      if (bubbles.length === 0 && !done?.photo) {
-        if (!opts.nudge) throw new Error("답장이 오지 않았어요.");
-        return;
-      }
-      setReadUpTo(Date.now());
-      // 말풍선은 한 번에 오지 않고, 하나씩 쳐서 보낸다 (글이 길수록 조금 더 걸린다). 이미 지난 답장은 바로 보여 준다
+      const bubbles = (done?.text ?? raw).split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
       for (let i = 0; i < bubbles.length; i++) {
-        if (!opts.at) await sleep(i === 0 ? 600 : Math.min(3200, 500 + bubbles[i].length * 45));
-        const at = opts.at ? opts.at + i : Date.now();
-        setMessages((prev) => [...prev, { role: "model", content: bubbles[i], at }]);
+        await sleep(i === 0 ? 600 : Math.min(3200, 500 + bubbles[i].length * 45));
+        setMessages((prev) => [...prev, { role: "model", content: bubbles[i], at: Date.now() }]);
       }
-      if (done?.coupled) setToast(`${character.name}님과 연인이 됐어요`);
-      refresh();
       setReplying(false);
-      if (done?.photo) await sendPhoto(done.photo, done.story, bubbles[bubbles.length - 1] ?? "");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "연결이 끊겼어요.");
+      if (done?.photo) await sendPhoto(done.photo, done.story, bubbles.at(-1) ?? "");
+    } catch {
+      // 먼저 말 걸기는 실패해도 조용히 넘어간다
     } finally {
       replyingRef.current = false;
       setReplying(false);
-      // 답장을 쓰는 동안 내가 더 보낸 메시지가 있으면 그것도 이어서 읽고 답한다
-      if (later || messagesRef.current.some((m) => m.role === "user" && m.at > lastSent)) requestPlan();
     }
   }
 
-  /** 내 메시지를 바로 띄우고, 상대의 답장 계획을 받는다 */
+  /** 내 메시지를 바로 띄우고, 대화를 맡겨 답장 계획을 받는다 (답장을 쓰는 중이어도 메시지 수만큼 늦춰진다) */
   function post(msg: DmMessage) {
     nudged.current = false;
     typedRef.current = 0;
     setMessages((prev) => [...prev, msg]);
     messagesRef.current = [...messagesRef.current, msg];
-    // 상대가 답장을 쓰는 중이면 그게 끝난 뒤에 계획한다
-    if (!replyingRef.current) requestPlan();
+    requestPlan();
   }
 
   async function giveGift(id: string) {
@@ -354,7 +389,6 @@ export default function DmView({ character, stories }: Props) {
                   character={character}
                   spaced={lastOfGroup}
                   seen={m.role === "user" && i === lastUserIndex && (i < all.length - 1 || Boolean(m.noReply) || (readUpTo > 0 && m.at <= readUpTo))}
-                  noReply={Boolean(m.noReply) && i === all.length - 1}
                 />
                 </Fragment>
               );
@@ -372,7 +406,7 @@ export default function DmView({ character, stories }: Props) {
             <p role="alert" className="mt-4 text-center text-sm text-lamp-ink">
               {error}{" "}
               {plan && !replying && (
-                <button type="button" onClick={() => deliver()} className="font-semibold underline">
+                <button type="button" onClick={() => receive()} className="font-semibold underline">
                   다시 받기
                 </button>
               )}
@@ -487,14 +521,12 @@ function Bubble({
   character,
   spaced,
   seen,
-  noReply,
 }: {
   m: DmMessage;
   showAvatar: boolean;
   character: Props["character"];
   spaced: boolean;
   seen?: boolean;
-  noReply?: boolean;
 }) {
   const mine = m.role === "user";
   return (
@@ -517,7 +549,7 @@ function Bubble({
           )}
         </div>
       </div>
-      {seen && <p className="mt-1 pr-1 text-right text-xs text-mist">{noReply ? "읽음 · 답장이 없어요" : "읽음"}</p>}
+      {seen && <p className="mt-1 pr-1 text-right text-xs text-mist">읽음</p>}
     </li>
   );
 }

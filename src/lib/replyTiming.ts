@@ -1,7 +1,7 @@
 import "server-only";
 import type { Character } from "./characters";
 import { activityAt, kstNow, type Slot } from "./outfit";
-import type { PlayerState, ReplyPlan } from "./player";
+import type { DmTurn, PlayerState, ReplyPlan } from "./player";
 
 // DM 답장 텀: 사람은 메시지가 오자마자 답하지 않는다.
 // 지금 하는 일(자는 중·일하는 중·운동 중·집에서 쉬는 중), 사이(연인·호감도·모르는 사람),
@@ -30,7 +30,30 @@ function untilAwake(c: Character, date: string, slot: Slot, hourNow: number): nu
   return ms;
 }
 
-export function planReply(c: Character, s: PlayerState, now = Date.now()): ReplyPlan {
+/** 마지막 상대 답장 뒤로 내가 보낸(아직 답 못 받은) 메시지 */
+export function unanswered(history: DmTurn[]): DmTurn[] {
+  const i = history.findLastIndex((m) => m.role === "model");
+  return history.slice(i + 1).filter((m) => m.role === "user");
+}
+
+/**
+ * 읽은 뒤 답장까지 걸리는 시간: 안 읽은 메시지 수만큼 읽고(글이 길수록 오래), 답장을 쳐서 보내는 시간.
+ * 화면을 보고 있든 말든 이 시간이 지나면 답장이 온다.
+ */
+export function replyGap(n: number, history: DmTurn[]): number {
+  const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
+  const msgs = unanswered(history).slice(-Math.max(1, n));
+  const count = Math.max(1, n, msgs.length);
+  let ms = 0;
+  for (let i = 0; i < count; i++) {
+    const len = msgs[i]?.content.length ?? 15;
+    ms += between(4, 12) * SEC + Math.min(20, len * 0.12) * SEC; // 하나씩 읽기
+  }
+  ms += between(6, 20) * SEC; // 답장 쓰기
+  return Math.round(Math.min(4 * MIN, ms));
+}
+
+export function planReply(c: Character, s: PlayerState, history: DmTurn[] = [], now = Date.now()): ReplyPlan {
   const r = Math.random;
   const between = (lo: number, hi: number) => lo + r() * (hi - lo);
   const k = kstNow(new Date(now));
@@ -82,8 +105,10 @@ export function planReply(c: Character, s: PlayerState, now = Date.now()): Reply
       reason += " (마침 폰 봄)";
     }
   }
-  reply = Math.max(3 * SEC, Math.round(reply));
-  // 읽는 건 답장보다 먼저: 대화 중이면 바로, 아니면 텀의 20~90% 지점 (읽고 한참 뒤에 답하기도 한다)
-  const read = reason === "대화 중" ? between(1, 3) * SEC : reply * between(0.2, 0.9);
-  return { at: now, readAt: now + Math.round(read), replyAt: now + reply, reason };
+  // 위에서 정한 시간은 '폰을 확인하기까지(읽음)'. 답장은 읽은 뒤 메시지 수만큼 읽고 쓰는 시간이 더 지나서 온다
+  // DM_REPLY_SPEED: 시험할 때만 쓰는 배속 (0.01이면 100배 빨리). 운영에서는 두지 않는다
+  const speed = Math.max(0.001, Math.min(1, Number(process.env.DM_REPLY_SPEED) || 1));
+  const read = reason === "대화 중" ? between(1, 3) * SEC : Math.max(2 * SEC, Math.round(reply * speed));
+  const readAt = now + Math.round(read);
+  return { at: now, readAt, replyAt: readAt + replyGap(unanswered(history).length, history), reason };
 }

@@ -15,7 +15,7 @@ export default async function Inbox() {
   const people: InboxPerson[] = [];
   for (const [id, f] of Object.entries(s.follows)) {
     const c = await findCharacter(id, playerId);
-    const waiting = s.inbox[id] ?? [];
+    const waiting = (s.inbox[id] ?? []).filter((m) => !m.ignored && m.text);
     // 답장 시각이 지났는데 대화방을 안 열어 아직 못 받은 답장
     const due = isDue(s.replyPlans?.[id]?.replyAt);
     if (c)

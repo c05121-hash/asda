@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { deliverDueReplies } from "@/lib/dmReply";
 import { z } from "zod";
 import { overall } from "@/lib/compat";
 import { loadClock } from "@/lib/clock";
@@ -14,6 +15,8 @@ export async function GET() {
   await loadClock();
   await settleDay(id, todayKST());
   await deliverPending(id);
+  // 때가 된 DM 답장 (보통은 서버 타이머가 먼저 보낸다)
+  after(() => deliverDueReplies(id).catch((e) => console.error("답장 보내기 실패", e)));
   after(() => checkUnread(id).catch((e) => console.error("다시 연락 실패", e)));
   after(() => birthdayWishes(id).catch((e) => console.error("생일 축하 실패", e)));
   const s = await loadPlayer(id);
@@ -44,7 +47,7 @@ export async function GET() {
     notifications: s.notifications,
     // 답장 시각이 지났는데 아직 대화방을 안 열어서 못 받은 답장도 '새 메시지'로 센다
     inboxCount: Object.fromEntries(
-      [...new Set([...Object.keys(s.inbox), ...Object.keys(s.replyPlans ?? {})])].map((k) => [k, (s.inbox[k]?.length ?? 0) + ((s.replyPlans?.[k]?.replyAt ?? Infinity) <= Date.now() ? 1 : 0)]),
+      [...new Set([...Object.keys(s.inbox), ...Object.keys(s.replyPlans ?? {})])].map((k) => [k, (s.inbox[k]?.filter((m) => !m.ignored).length ?? 0) + ((s.replyPlans?.[k]?.replyAt ?? Infinity) <= Date.now() ? 1 : 0)]),
     ),
     partners: s.partners,
     reputation: s.reputation,
