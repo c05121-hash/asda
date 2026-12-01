@@ -131,7 +131,11 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
   const history = input.messages.slice(-MAX_HISTORY);
   const contents: Content[] = [
     ...(character.origin === "crowd" || !player.memories[characterId] ? [] : [{ role: "model" as const, parts: [{ text: character.greeting }] }]),
-    ...history.map((m) => ({ role: m.role, parts: [{ text: m.image ? `${m.content}\n(사진을 보냄)`.trim() : m.content || "(사진을 보냄)" }] })),
+    ...history.map((m) => ({
+      role: m.role,
+      // 사진: 누가 보냈는지와 사진 내용(내가 보낸 사진은 설명이 붙어 있다)을 같이 넣어, 실제로 보고 반응하게
+      parts: [{ text: m.image ? `${m.content}\n(${m.role === "user" ? "사용자가" : "내가"} 사진을 보냄${m.imageNote ? `: ${m.imageNote}` : ""})`.trim() : m.content || "(사진을 보냄)" }],
+    })),
     ...(nudge ? [{ role: "user" as const, parts: [{ text: NUDGE[nudge] }] }] : []),
   ];
   // 지금 하는 일·장소·오늘 옷·사진 습관 (대화와 사진이 서로 맞게)

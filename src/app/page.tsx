@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { HomeTopBar } from "@/components/AppShell";
 import Avatar from "@/components/Avatar";
 import PostCard from "@/components/PostCard";
+import JobStatus from "@/components/JobStatus";
 import Stories from "@/components/Stories";
 import TodayStrip from "@/components/TodayStrip";
 import { handleOf } from "@/lib/characters";
@@ -96,6 +97,9 @@ export default function Home() {
         <main className="w-full max-w-[470px] md:pt-6">
           <div className="border-b border-line pt-1 pb-3 md:border-0">
             <Stories withMe />
+          </div>
+          <div className="pt-3">
+            <JobStatus />
           </div>
           <div className="mt-3 mb-2 md:mb-4">
             <Suspense fallback={<div className="mx-3 h-[66px] rounded-xl border border-line md:mx-0" />}>

@@ -20,6 +20,7 @@ export function ProfileHead({
   bio,
   note,
   actions,
+  listHref,
 }: {
   name: string;
   id: string;
@@ -32,6 +33,8 @@ export function ProfileHead({
   bio?: React.ReactNode;
   note?: React.ReactNode;
   actions?: React.ReactNode;
+  /** 팔로워·팔로잉 목록 주소 (있으면 숫자를 누를 수 있다). ?tab=followers|following 이 붙는다 */
+  listHref?: string;
 }) {
   const fmt = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(1).replace(/\.0$/, "")}만` : n.toLocaleString("ko-KR"));
   return (
@@ -53,9 +56,12 @@ export function ProfileHead({
               ["팔로잉", stats.following],
             ] as const
           ).map(([label, n]) => (
-            <div key={label} className="flex flex-col-reverse md:flex-row md:gap-1.5">
+            <div key={label} className="relative flex flex-col-reverse md:flex-row md:gap-1.5">
               <dt className="text-sm text-paper md:text-base">{label}</dt>
               <dd className="font-semibold md:text-base">{fmt(n)}</dd>
+              {listHref && label !== "게시물" && (
+                <Link href={`${listHref}?tab=${label === "팔로워" ? "followers" : "following"}`} className="absolute inset-0" aria-label={`${label} 목록 보기`} />
+              )}
             </div>
           ))}
         </dl>

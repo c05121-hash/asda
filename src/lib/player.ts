@@ -129,6 +129,8 @@ export type PlayerState = {
   actions?: Record<string, { kind: "gift" | "date"; text: string; at: number }>;
   /** 데이트 약속 */
   dates?: DatePlan[];
+  /** 사진 만들기 화면 사용량 (하루 한도) */
+  studio?: { date: string; count: number };
   /** 내가 보낸 DM에 상대가 언제 읽고 언제 답할지 (서버가 정한다. 답하면 지운다) */
   replyPlans?: Record<string, ReplyPlan>;
 };
@@ -143,7 +145,7 @@ export type InboxItem = {
   ignored?: boolean;
 };
 
-export type DmTurn = { role: "user" | "model"; content: string; image?: string };
+export type DmTurn = { role: "user" | "model"; content: string; image?: string; imageNote?: string };
 
 export type ReplyPlan = {
   /** 계획을 세운 시각 (내가 첫 메시지를 보낸 때) */
@@ -166,11 +168,15 @@ export type ReplyPlan = {
 
 export type Pending = {
   at: number;
-  kind: "like" | "crowdLikes" | "crowdFollow" | "follow" | "dm" | "reply" | "admirer" | "hello";
+  kind: "like" | "crowdLikes" | "crowdFollow" | "follow" | "dm" | "reply" | "admirer" | "hello" | "comment" | "crowdComment" | "commentReply";
   charId?: string;
   item?: { kind: "post" | "story" | "avatar"; id?: string };
   n?: number;
   text?: string;
+  /** 댓글: 어느 게시물 ("캐릭터ID/게시물ID" 또는 "me/게시물ID") */
+  key?: string;
+  /** 댓글 단 사람 (crowd:핸들) */
+  by?: string;
 };
 
 const EMPTY: PlayerState = {

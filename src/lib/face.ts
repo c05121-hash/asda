@@ -7,7 +7,8 @@ import { getGemini, getModel } from "./gemini";
 /** 올린 이미지를 WebP로 줄인다. 이미지가 아니면 null */
 export async function normalizeImage(bytes: Buffer, max = 1080): Promise<Buffer | null> {
   try {
-    return await sharp(bytes).rotate().resize(max, max, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+    // 100MB까지 받는 큰 원본도 열 수 있게 픽셀 수 제한을 넉넉히
+    return await sharp(bytes, { limitInputPixels: 600_000_000 }).rotate().resize(max, max, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
   } catch {
     return null;
   }

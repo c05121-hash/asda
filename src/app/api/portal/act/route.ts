@@ -66,6 +66,8 @@ export async function POST(req: Request) {
         const chance = Math.max(0.05, Math.min(0.95, 0.5 + (mine - item.tier) / 40));
         if (Math.random() < chance) {
           s.job = { title: item.title, company: item.provider, tier: item.tier, salary: item.price };
+          // 프로필의 직업도 같이 바꾼다 (상태창·대화에서 같은 직업으로 보이게)
+          if (s.profile) s.profile = { ...s.profile, job: `${item.provider} ${item.title}`, jobId: undefined, jobRank: undefined };
           notify(s, { kind: "job", text: `${item.provider} 합격! 월급 ${item.price.toLocaleString("ko-KR")}만 원` });
           return { ok: true, message: `합격했어요! (합격 확률 ${Math.round(chance * 100)}%) 직업 점수가 ${item.tier}점이 됐어요.` };
         }

@@ -17,6 +17,7 @@ export default function NewPost({ initialKind }: { initialKind: "post" | "story"
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pick = useRef<HTMLInputElement>(null);
+  const MAX_BYTES = 100 * 1024 * 1024;
 
   useEffect(() => {
     if (!file) return;
@@ -74,7 +75,12 @@ export default function NewPost({ initialKind }: { initialKind: "post" | "story"
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = "";
-          if (f) setFile(f);
+          if (!f) return;
+          // 게시물·스토리에는 사진만, 100MB까지
+          if (!f.type.startsWith("image/")) return setError("사진만 올릴 수 있어요. (영상·다른 파일은 안 돼요)");
+          if (f.size > MAX_BYTES) return setError("100MB 이하 사진만 올릴 수 있어요.");
+          setError(null);
+          setFile(f);
         }}
       />
       <button

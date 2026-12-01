@@ -118,11 +118,18 @@ export default function PostCard({ item, now, detail = false, priority = false }
             {item.caption}
           </p>
         )}
-        {!detail && item.comments > 0 && (
+        {!detail && item.comments > 2 && (
           <Link href={href} className="mt-1 block text-sm text-mist">
             댓글 {item.comments}개 모두 보기
           </Link>
         )}
+        {!detail &&
+          item.preview.map((c, i) => (
+            <p key={i} className="mt-0.5 line-clamp-1 text-sm">
+              <span className="mr-1.5 font-semibold">{c.handle}</span>
+              {c.text}
+            </p>
+          ))}
         {!detail && (
           <Link href={href} className="mt-1 block text-sm text-mist">
             댓글 달기…

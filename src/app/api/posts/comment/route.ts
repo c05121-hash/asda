@@ -37,6 +37,10 @@ export async function POST(req: Request) {
     const post = c ? (await getFeed(c)).posts.find((p) => p.id === postId) : null;
     if (!c || !post) return Response.json({ error: "게시물을 찾을 수 없어요." }, { status: 404 });
     const s = await loadPlayer(playerId);
+    // 댓글은 맞팔인 사람만 달 수 있다
+    if (s.follows[charId]?.status !== "mutual" && !s.partners.includes(charId)) {
+      return Response.json({ error: "맞팔인 사람의 게시물에만 댓글을 달 수 있어요." }, { status: 403 });
+    }
     const compat = compatFor(c, s);
     const status = s.follows[charId]?.status ?? "모르는 사이";
     const aff = s.affinity[charId] ?? 0;
@@ -53,7 +57,11 @@ affinity: 이 댓글로 바뀐 호감도 -3~+2 (모르는 사이면 0 또는 1).
         config: { responseMimeType: "application/json", responseSchema: replySchema, temperature: 0.9 },
       });
       const d = JSON.parse(res.text ?? "{}");
-      if (typeof d.reply === "string" && d.reply.trim()) reply = { id: randomUUID().slice(0, 8), by: charId, text: d.reply.trim().slice(0, 200), at: Date.now() + 1 };
+      if (typeof d.reply === "string" && d.reply.trim()) {
+        // 답글은 바로 달리지 않는다: 사이가 가까울수록 빨리 (몇 분 ~ 몇 시간 뒤)
+        const minutes = aff >= 60 ? 1 + Math.random() * 15 : aff >= 30 ? 5 + Math.random() * 60 : 20 + Math.random() * 180;
+        reply = { id: randomUUID().slice(0, 8), by: charId, text: d.reply.trim().slice(0, 200), at: Date.now() + Math.round(minutes * 60_000) };
+      }
       delta = Math.max(-3, Math.min(2, Math.round(Number(d.affinity) || 0)));
     } catch (err) {
       console.error("댓글 답글 실패", err);
@@ -63,7 +71,7 @@ affinity: 이 댓글로 바뀐 호감도 -3~+2 (모르는 사이면 0 또는 1).
   const comments = await updatePlayer(playerId, (s) => {
     const list = (s.comments[key] ??= []);
     list.push(mine);
-    if (reply) list.push(reply);
+    if (reply) (s.pending ??= []).push({ at: reply.at, kind: "commentReply", charId, key, text: reply.text });
     if (delta && charId !== "me" && s.follows[charId]) s.affinity[charId] = clampAffinity((s.affinity[charId] ?? 0) + delta);
     return list;
   });

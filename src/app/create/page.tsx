@@ -8,6 +8,7 @@ const ITEMS = [
   { href: "/create/post", icon: PlusSquareIcon, title: "게시물", desc: "" },
   { href: "/create/post?kind=story", icon: CameraIcon, title: "스토리", desc: "" },
   { href: "/create/character", icon: PeopleIcon, title: "캐릭터", desc: "" },
+  { href: "/create/photo", icon: CameraIcon, title: "사진 만들기", desc: "캐릭터 사진을 장면을 정해 직접 찍어요" },
 ];
 
 export default function CreatePage() {

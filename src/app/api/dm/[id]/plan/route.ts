@@ -7,7 +7,7 @@ const schema = z.object({
   peek: z.boolean().optional(),
   /** 최근 대화 (서버가 답장 시각에 이걸로 답장을 만든다) */
   messages: z
-    .array(z.object({ role: z.enum(["user", "model"]), content: z.string().max(4000), image: z.string().max(300).optional() }))
+    .array(z.object({ role: z.enum(["user", "model"]), content: z.string().max(4000), image: z.string().max(300).optional(), imageNote: z.string().max(300).optional() }))
     .max(60)
     .optional(),
   /** 스토리 답장이면 그 스토리 내용 */

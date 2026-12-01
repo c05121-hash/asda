@@ -13,6 +13,7 @@ import { getGemini, getModel } from "./gemini";
 import { clampAffinity, describeProfile, loadPlayer, updatePlayer, type Notice, type Pending, type PlayerState } from "./player";
 import { loadImage } from "./avatar";
 import { classifyPostPhoto } from "./face";
+import { commentOnMyPost } from "./postCommentsAi";
 import { createCharacter, listCharactersBy, listPublicCharacters } from "./store";
 
 /* ───────── 내 수준 · 궁합 ───────── */
@@ -310,6 +311,16 @@ export async function runWave(playerId: string, kind: WaveKind, itemId?: string)
     else if (a.follow) plan.push({ at: rand(30, 1440), kind: "follow", charId: a.c.id });
     if (a.reply && texts.has(a.c.id)) plan.push({ at: rand(10, 180), kind: "reply", charId: a.c.id, text: texts.get(a.c.id) });
   }
+  // 맞팔인 사람들이 내 게시물 사진을 보고 댓글을 단다 (좋아요 누른 사람 중 일부, 최대 3명, 몇 분~몇 시간 뒤)
+  if (kind === "post" && src) {
+    const commenters = acts
+      .filter((a) => a.like && (s0.follows[a.c.id]?.status === "mutual" || s0.partners.includes(a.c.id)))
+      .filter((a) => Math.random() < (s0.partners.includes(a.c.id) ? 0.8 : 0.35 + (s0.affinity[a.c.id] ?? 0) / 250))
+      .slice(0, 3);
+    const nick = s0.profile?.nickname ?? "상대";
+    const made = await Promise.all(commenters.map(async (a) => ({ a, text: await commentOnMyPost(a.c, src.imageUrl, src.caption, nick) })));
+    for (const { a, text } of made) if (text) plan.push({ at: rand(10, 300), kind: "comment", charId: a.c.id, key: `me/${itemId}`, text });
+  }
   // 외모가 아주 높으면 모르는 사람(새 인물)이 먼저 연락해 온다 (몇 시간 뒤)
   if (pub && looks >= 78 && Math.random() < ((looks - 70) / 40) * repFactor) plan.push({ at: rand(120, 1440), kind: "admirer" });
   await updatePlayer(playerId, (s) => {
@@ -359,6 +370,11 @@ export async function deliverPending(playerId: string, upTo = Date.now()) {
       } else if ((p.kind === "reply" || p.kind === "hello") && c && p.text) {
         pushInbox(s, c.id, p.text);
         notify(s, { kind: "dm", text: p.kind === "reply" ? `${c.name}님이 스토리에 답장했어요.` : `${c.name}님이 메시지를 보냈어요.`, charId: c.id });
+      } else if ((p.kind === "comment" || p.kind === "commentReply") && c && p.key && p.text) {
+        // 맞팔인 사람의 댓글(내 게시물) 또는 내 댓글에 대한 답글
+        if (s.follows[c.id]?.status !== "mutual" && !s.partners.includes(c.id)) continue;
+        (s.comments[p.key] ??= []).push({ id: randomUUID().slice(0, 8), by: c.id, text: p.text, at: p.at });
+        notify(s, { kind: "comment", text: p.kind === "comment" ? `${c.name}님이 내 게시물에 댓글을 남겼어요: ${p.text.slice(0, 30)}` : `${c.name}님이 답글을 남겼어요: ${p.text.slice(0, 30)}`, charId: c.id });
       } else if (p.kind === "admirer") {
         admirers++;
       }

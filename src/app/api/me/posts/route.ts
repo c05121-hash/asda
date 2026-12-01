@@ -5,7 +5,8 @@ import { classifyPostPhoto, normalizeImage } from "@/lib/face";
 import { getPlayerId, updatePlayer } from "@/lib/player";
 import { runWave } from "@/lib/sim";
 
-const MAX = 8 * 1024 * 1024;
+// 게시물·스토리는 사진만, 100MB까지 (큰 원본도 받아서 줄여 저장한다)
+const MAX = 100 * 1024 * 1024;
 
 // 내 피드 게시물 또는 스토리 올리기
 export async function POST(req: Request) {
@@ -14,7 +15,8 @@ export async function POST(req: Request) {
   const kind = form?.get("kind") === "story" ? "story" : "post";
   const caption = String(form?.get("caption") ?? "").trim().slice(0, 300);
   if (!(file instanceof File)) return Response.json({ error: "사진을 골라 주세요." }, { status: 400 });
-  if (file.size > MAX) return Response.json({ error: "8MB 이하 사진만 올릴 수 있어요." }, { status: 413 });
+  if (!file.type.startsWith("image/")) return Response.json({ error: "사진만 올릴 수 있어요. (영상·다른 파일은 안 돼요)" }, { status: 415 });
+  if (file.size > MAX) return Response.json({ error: "100MB 이하 사진만 올릴 수 있어요." }, { status: 413 });
   const img = await normalizeImage(Buffer.from(await file.arrayBuffer()));
   if (!img) return Response.json({ error: "이미지 파일만 올릴 수 있어요." }, { status: 400 });
   const imageUrl = await saveAvatar(img);

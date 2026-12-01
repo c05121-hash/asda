@@ -70,6 +70,7 @@ export default function MeView({ created, createdCount, now }: { created: React.
           id="me"
           avatar={p.avatarUrl}
           ring={liveStory}
+          listHref="/me/follows"
           stats={{ posts: p.posts.length, followers: p.crowdFollowers + charFollowers, following }}
           sub={[`${prof.age}세`, p.job ? `${p.job.company} ${p.job.title}` : prof.job].filter(Boolean).join(" · ")}
           bio={prof.intro}

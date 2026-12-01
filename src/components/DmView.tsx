@@ -101,7 +101,7 @@ export default function DmView({ character, stories }: Props) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: messagesRef.current.slice(-40).map(({ role, content, image }) => ({ role, content, image: image?.slice(0, 300) })),
+          messages: messagesRef.current.slice(-40).map(({ role, content, image, imageNote }) => ({ role, content, image: image?.slice(0, 300), imageNote })),
           story: storyRef.current,
         }),
       });
@@ -323,6 +323,28 @@ export default function DmView({ character, stories }: Props) {
     post({ role: "user", content: `${when} ${place} 갈래?`, at: Date.now() });
   }
 
+  /** 내 사진 보내기 (얼굴·일상 등, 사진만 100MB까지). 올린 뒤 메시지로 붙이고 답장 계획에 넣는다 */
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [sendingPhoto, setSendingPhoto] = useState(false);
+  async function sendMyPhoto(f: File) {
+    if (!f.type.startsWith("image/")) return setError("사진만 보낼 수 있어요.");
+    if (f.size > 100 * 1024 * 1024) return setError("100MB 이하 사진만 보낼 수 있어요.");
+    setError(null);
+    setSendingPhoto(true);
+    try {
+      const form = new FormData();
+      form.set("file", f);
+      const res = await fetch(`/api/dm/${character.id}/photo`, { method: "POST", body: form });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return setError(d.error ?? "사진을 보내지 못했어요.");
+      post({ role: "user", content: "", image: d.url, imageNote: d.note || undefined, at: Date.now() });
+    } catch {
+      setError("사진을 보내지 못했어요. 다시 해 주세요.");
+    } finally {
+      setSendingPhoto(false);
+    }
+  }
+
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const text = input.trim();
@@ -473,6 +495,21 @@ export default function DmView({ character, stories }: Props) {
           <button type="button" onClick={() => setPanel(panel === "date" ? null : "date")} aria-label="데이트 약속" aria-pressed={panel === "date"} className="grid size-11 shrink-0 place-items-center text-xl">
             📅
           </button>
+          <button type="button" onClick={() => photoInput.current?.click()} disabled={sendingPhoto} aria-label="사진 보내기" className="grid size-11 shrink-0 place-items-center text-xl disabled:opacity-40">
+            {sendingPhoto ? "⏳" : "📷"}
+          </button>
+          <input
+            ref={photoInput}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            tabIndex={-1}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) sendMyPhoto(f);
+            }}
+          />
           <label htmlFor="msg" className="sr-only">
             메시지
           </label>
@@ -536,7 +573,7 @@ function Bubble({
         <div className={`flex max-w-[75%] flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
           {m.image && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={m.image} alt={mine ? "답장한 스토리" : `${character.name}님이 보낸 사진`} className={`rounded-2xl object-cover ${mine ? "w-28 opacity-80" : "w-60"}`} />
+            <img src={m.image} alt={mine ? (m.content ? "답장한 스토리" : "내가 보낸 사진") : `${character.name}님이 보낸 사진`} className={`rounded-2xl object-cover ${mine && m.content ? "w-28 opacity-80" : "w-60"}`} />
           )}
           {m.content && (
             <p

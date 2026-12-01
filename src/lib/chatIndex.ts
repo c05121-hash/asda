@@ -1,5 +1,7 @@
 // 로그인 전까지 DM 기록은 브라우저(localStorage)에 저장한다.
 export type DmMessage = { role: "user" | "model"; content: string; image?: string; at: number;
+  /** 내가 보낸 사진의 내용 (상대가 보고 반응하도록) */
+  imageNote?: string;
   /** 읽고 답하지 않음 (읽씹) */
   noReply?: boolean };
 

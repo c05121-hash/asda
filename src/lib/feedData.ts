@@ -1,5 +1,7 @@
 import "server-only";
-import { handleOf, type Character } from "./characters";
+import { builtinCharacters, handleOf, type Character } from "./characters";
+import { mergeComments, type PostComment } from "./postComments";
+import { cachedPostComments, ensurePostComments } from "./postCommentsAi";
 import type { PlayerState } from "./player";
 import { allCharactersFor } from "./sim";
 import { getFeed } from "./social";
@@ -20,6 +22,8 @@ export type FeedItem = {
   liked: boolean;
   saved: boolean;
   comments: number;
+  /** 최근 댓글 두 개 (피드 카드 미리보기) */
+  preview: { handle: string; text: string }[];
   /** 작성자의 직업 (게시물 머리줄 둘째 줄) */
   sub?: string;
 };
@@ -42,11 +46,31 @@ function dateToMs(date: string, key: string) {
   return (Number.isFinite(t) ? t : Date.now()) + (hash(key) % (8 * 3600_000));
 }
 
+/** 댓글 단 사람의 화면 이름 */
+function nameOf(by: string, s: PlayerState, extra: Character[] = []): string {
+  if (by === "me") return s.profile?.nickname ?? "나";
+  const c = extra.find((x) => x.id === by) ?? builtinCharacters.find((x) => x.id === by);
+  return c ? handleOf(c) : "알 수 없음";
+}
+
+/**
+ * 캐릭터 게시물의 전체 댓글: 맞팔 친구들이 사진을 보고 단 댓글(캐시) + 내가 단 댓글과 받은 답글.
+ * 아직 만들지 않았으면 백그라운드로 만들기 시작하고 지금은 저장된 것만 돌려준다.
+ */
+export async function commentsOfCharacterPost(c: Character, key: string, at: number, s: PlayerState, post?: { image: string; caption: string }): Promise<PostComment[]> {
+  const cached = await cachedPostComments(key);
+  if (!cached && post) ensurePostComments(c, { id: key.split("/")[1], ...post }, at);
+  return mergeComments(cached ?? [], s.comments[key] ?? [], Date.now());
+}
+
+const previewOf = (list: PostComment[], s: PlayerState, extra: Character[]) => list.slice(-2).map((x) => ({ handle: nameOf(x.by, s, extra), text: x.text }));
+
 export async function postsOf(c: Character, s: PlayerState): Promise<FeedItem[]> {
   const feed = await getFeed(c);
-  return feed.posts.map((p) => {
+  return Promise.all(feed.posts.map(async (p) => {
     const key = `${c.id}/${p.id}`;
     const liked = s.postLikes.includes(key);
+    const comments = await commentsOfCharacterPost(c, key, dateToMs(p.date, key), s, { image: p.image, caption: p.caption });
     return {
       key,
       authorId: c.id,
@@ -59,13 +83,14 @@ export async function postsOf(c: Character, s: PlayerState): Promise<FeedItem[]>
       likes: baseLikes(c, key) + (liked ? 1 : 0),
       liked,
       saved: s.saved.includes(key),
-      comments: (s.comments[key]?.length ?? 0) + (hash(key) % 9),
+      comments: comments.length,
+      preview: previewOf(comments, s, [c]),
       sub: c.job,
     };
-  });
+  }));
 }
 
-export function myPosts(s: PlayerState): FeedItem[] {
+export function myPosts(s: PlayerState, people: Character[] = []): FeedItem[] {
   const nick = s.profile?.nickname ?? "나";
   return s.posts.map((p) => {
     const key = `me/${p.id}`;
@@ -82,6 +107,7 @@ export function myPosts(s: PlayerState): FeedItem[] {
       liked: false,
       saved: false,
       comments: s.comments[key]?.length ?? 0,
+      preview: previewOf(s.comments[key] ?? [], s, people),
     };
   });
 }
@@ -90,7 +116,7 @@ export function myPosts(s: PlayerState): FeedItem[] {
 export async function homeFeed(playerId: string, s: PlayerState) {
   const chars = await allCharactersFor(playerId);
   const following = chars.filter((c) => ["mutual", "requested"].includes(s.follows[c.id]?.status ?? ""));
-  const items = [...myPosts(s)];
+  const items = [...myPosts(s, chars)];
   for (const c of following) items.push(...(await postsOf(c, s)));
   items.sort((a, b) => b.at - a.at);
   const suggested: FeedItem[] = [];
@@ -111,7 +137,7 @@ export async function exploreFeed(playerId: string, s: PlayerState) {
 
 export async function findPost(playerId: string, s: PlayerState, key: string) {
   const [authorId, postId] = key.split("/");
-  if (authorId === "me") return myPosts(s).find((p) => p.key === key) ?? null;
+  if (authorId === "me") return myPosts(s, await allCharactersFor(playerId)).find((p) => p.key === key) ?? null;
   const c = (await allCharactersFor(playerId)).find((x) => x.id === authorId);
   if (!c) return null;
   return (await postsOf(c, s)).find((p) => p.key === `${authorId}/${postId}`) ?? null;
