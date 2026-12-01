@@ -106,9 +106,3 @@ export function OnboardingGuard() {
   return null;
 }
 
-export function affinityLabel(n: number) {
-  if (n >= 80) return "특별한 사이";
-  if (n >= 50) return "가까운 사이";
-  if (n >= 20) return "알아가는 중";
-  return "어색한 사이";
-}

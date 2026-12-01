@@ -11,7 +11,6 @@ export default function FollowBadge({ id }: { id: string }) {
   return (
     <span className={`rounded-full px-2 py-0.5 text-[11px] ${s === "mutual" ? "bg-brand text-white" : "border border-line text-mist"}`}>
       {LABEL[s]}
-      {s === "mutual" && player ? ` · ${player.affinity[id] ?? 0}` : ""}
     </span>
   );
 }

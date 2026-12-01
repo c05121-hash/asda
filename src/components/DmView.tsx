@@ -7,7 +7,7 @@ import { readDm, writeDm, type DmMessage } from "@/lib/chatIndex";
 import { DATE_DAYS, DATE_PLACES, GIFTS } from "@/lib/gifts";
 import { SHOT_LABEL } from "@/lib/lookTypes";
 import Avatar from "./Avatar";
-import { affinityLabel, usePlayer } from "./PlayerProvider";
+import { usePlayer } from "./PlayerProvider";
 
 type Props = {
   character: { id: string; name: string; greeting: string; imageUrl: string | null };
@@ -245,7 +245,6 @@ export default function DmView({ character, stories }: Props) {
         setMessages((prev) => [...prev, { role: "model", content: bubbles[i], at }]);
       }
       if (done?.coupled) setToast(`${character.name}님과 연인이 됐어요`);
-      else if (done?.affinityDelta) setToast(`호감도 ${done.affinityDelta > 0 ? "+" : ""}${done.affinityDelta}`);
       refresh();
       setReplying(false);
       if (done?.photo) await sendPhoto(done.photo, done.story, bubbles[bubbles.length - 1] ?? "");
@@ -319,14 +318,8 @@ export default function DmView({ character, stories }: Props) {
             <Avatar name={character.name} id={character.id} imageUrl={character.imageUrl} size={36} />
             <div className="min-w-0">
               <p className="truncate font-semibold leading-tight">{character.name}</p>
-              <p className="text-xs text-mist">
-                {affinityLabel(affinity)} · 호감도 {affinity}
-              </p>
             </div>
           </Link>
-        </div>
-        <div className="h-0.5 bg-line" aria-hidden>
-          <div className="h-full bg-lamp transition-[width] duration-500" style={{ width: `${affinity}%` }} />
         </div>
       </header>
 
@@ -335,7 +328,7 @@ export default function DmView({ character, stories }: Props) {
           <div className="mb-8 flex flex-col items-center text-center">
             <Avatar name={character.name} id={character.id} imageUrl={character.imageUrl} size={88} />
             <p className="mt-3 text-lg font-semibold">{character.name}</p>
-            <p className="text-sm text-mist">{affinityLabel(affinity)} · 다락</p>
+            <p className="text-sm text-mist">다락</p>
             <Link href={`/characters/${character.id}`} className="mt-3 rounded-lg bg-ink-raised px-4 py-1.5 text-sm font-semibold">
               프로필 보기
             </Link>

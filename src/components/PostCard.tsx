@@ -28,7 +28,6 @@ export default function PostCard({ item, now, detail = false, priority = false }
   const [likes, setLikes] = useState(item.likes);
   const [saved, setSaved] = useState(item.saved);
   const [pop, setPop] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
   const mine = item.authorId === "me";
 
   async function toggleLike(force?: boolean) {
@@ -47,11 +46,8 @@ export default function PostCard({ item, now, detail = false, priority = false }
     }
     const res = await fetch("/api/posts/like", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: item.key }) });
     const data = await res.json().catch(() => ({}));
-    if (data.delta) {
-      setNote(`${item.author}님 호감도 +${data.delta}`);
-      setTimeout(() => setNote(null), 2200);
-      refresh();
-    }
+    // 호감도는 보여 주지 않는다 (말투로만 알 수 있다)
+    if (data.delta) refresh();
   }
 
   async function toggleSave() {
@@ -131,11 +127,6 @@ export default function PostCard({ item, now, detail = false, priority = false }
           <Link href={href} className="mt-1 block text-sm text-mist">
             댓글 달기…
           </Link>
-        )}
-        {note && (
-          <p role="status" className="mt-2 w-fit rounded-full bg-paper px-3 py-1 text-xs font-medium text-ink">
-            {note}
-          </p>
         )}
       </div>
     </article>

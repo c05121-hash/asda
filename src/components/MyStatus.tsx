@@ -138,7 +138,6 @@ export default function MyStatus({ people }: { people: Record<string, PersonRef>
                 <Avatar name={people[id]?.name ?? "?"} id={id} imageUrl={people[id]?.imageUrl ?? null} size={44} />
                 <Link href={`/dm/${id}`} className="flex-1 text-sm font-semibold">
                   {people[id]?.name ?? "연인"}
-                  <span className="ml-2 font-normal text-mist">호감도 {p.affinity[id] ?? 0}</span>
                 </Link>
                 <button type="button" onClick={() => breakUp(id)} className="h-8 rounded-lg bg-ink-raised px-3 text-sm font-semibold">
                   헤어지기

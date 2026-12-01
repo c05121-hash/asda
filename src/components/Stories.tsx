@@ -208,7 +208,6 @@ function StoryViewer({
   const pos = mineOnly.indexOf(s);
   const router = useRouter();
   const { refresh } = usePlayer();
-  const [note, setNote] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
 
   useEffect(() => onSeen(s.id), [s.id, onSeen]);
@@ -223,9 +222,7 @@ function StoryViewer({
   }, [index, onIndex]);
 
   async function like() {
-    const res = await fetch(`/api/stories/${s.id}/like`, { method: "POST" });
-    const data = await res.json().catch(() => ({}));
-    if (data.delta) setNote(`호감도 +${data.delta}`);
+    await fetch(`/api/stories/${s.id}/like`, { method: "POST" }).catch(() => null);
     onChanged();
     refresh();
   }
@@ -275,7 +272,6 @@ function StoryViewer({
             </svg>
           </button>
         </div>}
-        {note && <p className="absolute inset-x-0 bottom-24 mx-auto w-fit rounded-full bg-white px-3 py-1 text-sm font-medium text-black">{note}</p>}
       </div>
     </div>
   );

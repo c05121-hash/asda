@@ -15,8 +15,8 @@ export default function DateCards({ today }: { today: string }) {
   async function go(id: string) {
     setBusy(id);
     const res = await fetch("/api/date/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
-    const j = await res.json().catch(() => ({}));
-    if (res.ok) setDone((m) => ({ ...m, [id]: j.delta > 0 ? `호감도 +${j.delta}` : "" }));
+    await res.json().catch(() => ({}));
+    if (res.ok) setDone((m) => ({ ...m, [id]: "다녀왔어요" }));
     await refresh();
     setBusy(null);
   }
