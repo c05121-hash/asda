@@ -608,11 +608,11 @@ export function buildPhotoPrompt(input: PromptInput): { text: string; aspect: st
 
 const IDENTITY_SHOT_TEXT: Record<IdentityShot, string> = {
   front:
-    "Front-facing head-and-shoulders reference: looking straight into the camera, relaxed neutral expression with the mouth closed, hair exactly as in HAIR (same color shade, parting and bangs), wearing a plain heather-gray crew-neck t-shirt. Plain light wall behind, soft even daylight from a window, phone rear camera at eye level about 1 m away.",
-  threeQuarter: "Three-quarter (45-degree) view of the same head and shoulders: head turned about 45 degrees to the side, eyes toward the camera, same plain t-shirt, same wall and daylight.",
-  side: "Full side profile (90 degrees) of the same head and shoulders, showing the forehead, nose bridge, lips, chin and jaw contour, ear and hairline; same plain t-shirt, wall and daylight.",
+    "Front-facing reference from the top of the head to the upper chest: looking straight into the camera with her usual expression from FACE (mouth closed or a slight smile) and the VIBE in the eyes, hair exactly as in HAIR (same color shade, parting and bangs), wearing a simple fitted plain top in black or white with a neckline that shows the collarbones. The head takes up only about 40% of the frame height, with the shoulders and collarbones fully in frame. Clean light wall behind, soft flattering diffused window light falling on the face (gentle catchlights in the eyes, no harsh shadows). Phone rear camera in 2x portrait mode (about 50–70 mm equivalent) at eye level about 1.5 m away — no wide-angle enlargement of the face.",
+  threeQuarter: "Three-quarter (45-degree) view of the same person, top of the head to the upper chest: head turned about 45 degrees, eyes toward the camera, same top, wall and soft window light; 2x portrait lens, head about 40% of the frame height.",
+  side: "Full side profile (90 degrees) of the same person, top of the head to the upper chest, showing the forehead, nose bridge, lips, chin and jaw contour, ear and hairline; same top, wall and soft window light; 2x portrait lens.",
   upper:
-    "Waist-up reference standing relaxed with arms down naturally, wearing a plain fitted long-sleeve top so the shoulder width, chest and waist shape are readable; facing the camera; same plain wall and daylight; camera at chest height 1.5 m away.",
+    "Waist-up reference standing relaxed in a natural, confident posture (shoulders back, one hand lightly resting at the side), wearing the same simple fitted top so the shoulder width, chest and waist shape are readable; facing the camera; same wall and soft window light; camera at chest height about 2 m away with a normal lens.",
   full:
     "Full-body reference from head to shoes: standing naturally with the weight slightly on one leg and arms relaxed, wearing a plain fitted top, straight-leg jeans and plain white sneakers so the body proportions are clearly readable; plain wall and floor, daylight; camera at waist height about 3 m away with a normal lens (no wide-angle stretch). Legs NOT elongated — keep the real leg ratio and head-to-body ratio from BODY PROFILE.",
 };
@@ -622,7 +622,7 @@ export function buildIdentityPrompt(shot: IdentityShot, s: PromptSubject, look: 
   const lines = [
     anime
       ? `Create a character reference illustration of a fictional adult character for consistency (not for posting), in this FIXED 2D ART STYLE: ${ART_STYLE_EN[look.artStyle!]}. Simple flat light background.`
-      : "Create a plain identity reference photo of a fictional adult character, used only to keep the character consistent across later photos (not for posting). Realistic smartphone photo of a real person, natural skin texture, no heavy beauty filter. Not a glamour portrait, not a studio model headshot, not an ID photo with harsh flash.",
+      : "Create a clean, flattering identity reference photo of a fictional adult character, used to keep the character consistent across later photos (not for posting). Realistic photo of a real person with natural skin texture, shown at their best the way FACE and the APPEARANCE LEVEL describe — like a nice natural-light profile picture the person would be happy with. Not a passport/ID photo, not flat or dull lighting, not a mugshot stare, not a heavy beauty filter or plastic skin.",
     hasFrontRef && shot !== "front" ? "This must be the SAME PERSON as the attached front reference image: identical face geometry, eye shape and eyelids, nose, lips, jaw, skin tone, marks, hair color and hairline, and the same art/photo style. Only the camera angle and framing change." : "",
     `SHOT: ${IDENTITY_SHOT_TEXT[shot]}`,
     `CHARACTER IDENTITY: ${identityBlock(s, look)}`,
@@ -631,7 +631,8 @@ export function buildIdentityPrompt(shot: IdentityShot, s: PromptSubject, look: 
     `BODY PROFILE: ${bodyBlock(look)}`,
     `MAKEUP: ${s.gender === "남성" ? "none" : look.fashion.makeup}.`,
     anime ? "" : `PRESENTATION: ${presentationText(look)}`,
-    `AVOID: ${AVOID_LIST}${anime ? ", photorealistic rendering, 3D CGI look, art-style drift" : ""}.`,
+    look.face.vibe ? `VIBE: ${look.face.vibe} — show it through the expression, gaze and posture.` : "",
+    `AVOID: ${AVOID_LIST}${anime ? ", photorealistic rendering, 3D CGI look, art-style drift" : ""}, oversized head, wide flat face, passport-photo look.`,
     SAFETY(s.age),
   ];
   return { text: lines.filter(Boolean).join("\n"), aspect: "3:4", size: [768, 1024] };

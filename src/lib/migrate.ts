@@ -2,7 +2,7 @@ import "server-only";
 import { unlink } from "node:fs/promises";
 import path from "node:path";
 import type { Character } from "./characters";
-import { ensureIdentity } from "./identity";
+import { ensureIdentity, startIdentityJob } from "./identity";
 import { defaultLook, getLook, loadLook, saveLook } from "./lookStore";
 import { regenerateProfile } from "./photoPipeline";
 import { generateFeed, getFeed } from "./social";
@@ -12,7 +12,8 @@ import { patchCharacter } from "./store";
 // 이름·나이·성격·직업·취미·DM·관계·피드 데이터는 그대로 두고, 없는 외형·패션·촬영 성향·옷장을 채운다
 // (기본 캐릭터는 ID 시드라 매번 같은 값). 이어서 기준 이미지, 프로필 사진, 피드를 원하는 단계만 다시 만든다.
 
-export const MIGRATE_STEPS = ["look", "identity", "profile", "feed"] as const;
+// identityRedo: 기준 이미지가 이미 있어도 5장을 모두 새로 만든다 (기준 이미지 규칙을 바꾼 뒤)
+export const MIGRATE_STEPS = ["look", "identity", "identityRedo", "profile", "feed"] as const;
 export type MigrateStep = (typeof MIGRATE_STEPS)[number];
 
 export type MigrateJob = {
@@ -42,6 +43,11 @@ async function migrateOne(c: Character, steps: MigrateStep[], log: (s: string) =
   if (steps.includes("identity")) {
     await ensureIdentity(c);
     log(`${c.name}: 기준 이미지 완료`);
+  }
+  if (steps.includes("identityRedo")) {
+    const job = startIdentityJob(c, { regenerate: true });
+    while (job.state === "running") await new Promise((r) => setTimeout(r, 3000));
+    log(`${c.name}: 기준 이미지 다시 만들기 ${job.state === "done" ? "완료" : "실패"}`);
   }
   if (steps.includes("profile")) {
     const { url, meta } = await regenerateProfile(c);

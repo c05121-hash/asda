@@ -38,7 +38,7 @@ export async function generateIdentityShot(shot: IdentityShot, s: IdentitySubjec
     const qa = qaOn()
       ? await checkPhoto(bytes, front ? [front] : [], {
           kind: "identity",
-          request: `identity reference image (${shot}) of the character: plain clothes, plain wall, neutral expression`,
+          request: `flattering identity reference image (${shot}) of the character: simple fitted top, clean wall, soft window light, the character's usual expression; the head must be small relative to the shoulders when the FACE says a small head`,
           age: s.age,
           renderStyle: look.renderStyle,
           artStyle: look.artStyle,
