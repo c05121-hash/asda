@@ -9,6 +9,18 @@ import { generateDraftProfile } from "@/lib/photoPipeline";
 import { getPlayerId, loadPlayer } from "@/lib/player";
 import { myStats } from "@/lib/sim";
 
+type AvatarJob = { state: "running" | "done" | "error"; startedAt: number; url?: string; look?: Look; qa?: unknown; error?: string };
+// 서버가 켜져 있는 동안의 작업 목록 (개발 서버 HMR에도 하나만)
+const jobStore = () => ((globalThis as unknown as { __darakAvatarJobs?: Map<string, AvatarJob> }).__darakAvatarJobs ??= new Map());
+
+/** 이미지 작업 상태: running이면 아직 그리는 중 */
+export async function GET(req: Request) {
+  const id = new URL(req.url).searchParams.get("job") ?? "";
+  const j = jobStore().get(id);
+  if (!j) return Response.json({ state: "error", error: "작업을 찾을 수 없어요. 다시 만들어 주세요." }, { status: 404 });
+  return Response.json(j, { headers: { "Cache-Control": "no-store" } });
+}
+
 const schema = z.object({
   style: z.enum(["anime", "realistic"]),
   name: z.string().trim().min(1, "이름을 먼저 입력하세요.").max(30),
@@ -49,22 +61,24 @@ export async function POST(req: Request) {
     imageStyle: "realistic",
     looks,
   };
-  try {
-    const draft = d.look ? normalizeLook(d.look as Look, basics).look : null;
-    const { url, look, qa } = await generateDraftProfile(basics, draft);
-    await saveDraftLook(url, look);
-    return Response.json({ url, look, qa }, { status: 201 });
-  } catch (err) {
-    console.error("이미지 생성 실패", err instanceof Error ? err.message : err);
-    const status = (err as { status?: number }).status === 429 ? 429 : 502;
-    return Response.json(
-      {
-        error:
-          status === 429
-            ? "지금 이미지 요청이 많아요. 잠시 후 다시 만들어 주세요."
-            : "이미지를 만들지 못했어요. 소개 문구를 조금 바꿔서 다시 시도해 주세요.",
-      },
-      { status },
-    );
-  }
+  // 이미지는 몇 분 걸릴 수 있어서(고품질 모델 + 정면 후보 여러 장) 요청을 붙잡지 않고 작업으로 돌린다.
+  // 화면은 GET ?job=ID로 몇 초마다 확인한다 (휴대폰 화면이 꺼지거나 연결이 끊겨도 실패하지 않는다)
+  const jobId = randomUUID().slice(0, 12);
+  const jobs = jobStore();
+  jobs.set(jobId, { state: "running", startedAt: Date.now() });
+  (async () => {
+    try {
+      const draft = d.look ? normalizeLook(d.look as Look, basics).look : null;
+      const { url, look, qa } = await generateDraftProfile(basics, draft);
+      await saveDraftLook(url, look);
+      jobs.set(jobId, { state: "done", startedAt: Date.now(), url, look, qa });
+    } catch (err) {
+      console.error("이미지 생성 실패", err instanceof Error ? err.message : err);
+      const status = (err as { status?: number }).status === 429 ? 429 : 502;
+      jobs.set(jobId, { state: "error", startedAt: Date.now(), error: status === 429 ? "지금 이미지 요청이 많아요. 잠시 후 다시 만들어 주세요." : "이미지를 만들지 못했어요. 소개 문구를 조금 바꿔서 다시 시도해 주세요." });
+    }
+    // 오래된 작업은 30분 뒤 지운다
+    setTimeout(() => jobs.delete(jobId), 30 * 60_000);
+  })();
+  return Response.json({ job: jobId }, { status: 202 });
 }

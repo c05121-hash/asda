@@ -71,10 +71,10 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
   async function drawAvatar(src: CharacterInput = v, srcLook: Look | null = look) {
     setDrawing(true);
     setImageError(null);
-    // 연결이 끊기거나(휴대폰 화면 꺼짐 등) 서버가 오래 답하지 않으면 '그리는 중'에 멈추지 않고 다시 시도하게 한다
+    // 서버는 작업만 시작하고 바로 답한다. 그림은 몇 분 걸릴 수 있으니 몇 초마다 확인한다
+    // (요청 하나를 몇 분씩 붙잡지 않아서, 휴대폰 화면이 꺼지거나 연결이 잠깐 끊겨도 실패하지 않는다)
     const res = await fetch("/api/avatars", {
       method: "POST",
-      signal: AbortSignal.timeout(5 * 60_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         style: "realistic",
@@ -93,22 +93,38 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     }).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
     if (res instanceof Error) {
       setDrawing(false);
-      return setImageError(res.name === "TimeoutError" ? "그리는 데 너무 오래 걸려요. 잠시 후 다시 만들어 주세요." : "연결이 끊겼어요. 다시 만들어 주세요.");
+      return setImageError("연결이 끊겼어요. 다시 만들어 주세요.");
     }
-    const data = await res.json().catch(() => ({}));
+    const started = await res.json().catch(() => ({}));
+    if (!res.ok || !started.job) {
+      setDrawing(false);
+      return setImageError(started.error ?? "이미지를 만들지 못했어요. 다시 시도해 주세요.");
+    }
+    // 작업 확인: 3초마다, 최대 15분. 잠깐 연결이 끊겨도 계속 확인한다
+    let data: { state?: string; url?: string; look?: Look; error?: string } = {};
+    const until = Date.now() + 15 * 60_000;
+    while (Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 3000));
+      const r = await fetch(`/api/avatars?job=${started.job}`, { cache: "no-store" }).catch(() => null);
+      if (!r) continue; // 연결이 잠깐 끊김: 다음에 다시 확인
+      data = await r.json().catch(() => ({}));
+      if (data.state && data.state !== "running") break;
+    }
     setDrawing(false);
-    if (!res.ok) return setImageError(data.error ?? "이미지를 만들지 못했어요. 다시 시도해 주세요.");
-    setV((prev) => ({ ...prev, imageUrl: data.url }));
-    // 그리는 동안(30초~1분) 사용자가 외형을 고쳤으면 그 수정을 지킨다. 기준 이미지는 고친 외형과 안 맞으니 비워 두고 다음에 그릴 때 새로 만든다
-    if (data.look)
+    if (data.state !== "done" || !data.url) return setImageError(data.error ?? "그리는 데 너무 오래 걸려요. 잠시 후 다시 만들어 주세요.");
+    const doneLook = data.look;
+    const url = data.url;
+    setV((prev) => ({ ...prev, imageUrl: url }));
+    // 그리는 동안 사용자가 외형을 고쳤으면 그 수정을 지킨다. 기준 이미지는 고친 외형과 안 맞으니 비워 두고 다음에 그릴 때 새로 만든다
+    if (doneLook)
       setLook((cur) => {
-        if (!cur) return data.look;
+        if (!cur) return doneLook;
         const key = (l: Look | null) => (l ? JSON.stringify([l.body, l.face, l.hair, l.fashion]) : "");
-        return key(cur) === key(srcLook) ? data.look : { ...cur, identity: {} };
+        return key(cur) === key(srcLook) ? doneLook : { ...cur, identity: {} };
       });
   }
 
-  // AI 세팅: 설정 전체를 AI가 채우고, 이어서 프로필 이미지도 그린다
+  // AI 세팅: 설정 전체를 AI가 채운다. 프로필 이미지는 사용자가 '이미지 만들기'를 누를 때만 그린다
   async function aiSetup() {
     setSettingUp(true);
     setError(null);
@@ -126,7 +142,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     setLook(nextLook ?? null);
     setTags((fields.tags ?? []).join(", "));
     setHobbies((fields.hobbies ?? []).join(", "));
-    drawAvatar(next, nextLook ?? null);
+    // 이미지는 자동으로 그리지 않는다 (사용자가 설정을 확인·수정한 뒤 직접 누른다)
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -171,7 +187,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
           <p className="font-medium">AI 세팅</p>
           <p id="concept-hint" className="mt-1 text-sm text-mist">
             {fromEvent
-              ? "오늘 만난 상황을 바탕으로 AI가 이름, 성격, 말투, 외모, 프로필 사진까지 채워요. 원하는 점을 적으면 그대로 반영해요."
+              ? "오늘 만난 상황을 바탕으로 AI가 이름, 성격, 말투, 외모를 채워요. 원하는 점을 적으면 그대로 반영해요. 프로필 사진은 확인한 뒤 아래에서 직접 만들어요."
               : "어떤 캐릭터인지 자유롭게 서술하면, 적은 내용은 그대로 두고 나머지를 거기에 맞춰 채워요. 외모(키, 몸무게, 몸매, 가슴 사이즈, 머리)도 적은 대로 들어가요."}
           </p>
           <textarea
@@ -300,7 +316,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
               disabled={drawing || !v.name.trim() || !v.tagline.trim()}
               className="h-11 w-full rounded-xl border border-paper px-4 text-lamp-ink disabled:border-line disabled:text-mist"
             >
-              {drawing ? "만드는 중… (30초~1분)" : v.imageUrl ? "다시 만들기" : "이미지 만들기"}
+              {drawing ? "만드는 중… (1~3분, 화면이 꺼져도 돼요)" : v.imageUrl ? "다시 만들기" : "이미지 만들기"}
             </button>
             {!v.name.trim() || !v.tagline.trim() ? (
               <p className="text-sm text-mist">이름과 한 줄 소개를 먼저 채워 주세요.</p>
