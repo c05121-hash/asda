@@ -4,7 +4,9 @@ import { Type } from "@google/genai";
 import { getGemini, getModel } from "./gemini";
 
 // 게임 속 검색 포털 "누리". 결과는 모두 가상의 업체·상품이고 돈은 게임 머니(만 원)다.
-export type PortalCategory = "travel" | "stay" | "donate" | "job" | "invest" | "info";
+export type PortalCategory = "travel" | "stay" | "donate" | "job" | "invest" | "shop" | "info";
+/** 쇼핑 상품 종류 */
+export type Goods = "car" | "house" | "watch" | "bag" | "fashion" | "electronics" | "etc";
 export type PortalItem = {
   id: string;
   category: PortalCategory;
@@ -18,6 +20,8 @@ export type PortalItem = {
   tier: number;
   /** invest: 위험도 1~5 */
   risk: number;
+  /** shop: 상품 종류 */
+  goods?: Goods;
 };
 
 export const CATEGORY_LABEL: Record<PortalCategory, string> = {
@@ -26,6 +30,7 @@ export const CATEGORY_LABEL: Record<PortalCategory, string> = {
   donate: "기부",
   job: "채용",
   invest: "투자",
+  shop: "쇼핑",
   info: "정보",
 };
 
@@ -39,7 +44,8 @@ const schema = {
       items: {
         type: Type.OBJECT,
         properties: {
-          category: { type: Type.STRING, enum: ["travel", "stay", "donate", "job", "invest", "info"] },
+          category: { type: Type.STRING, enum: ["travel", "stay", "donate", "job", "invest", "shop", "info"] },
+          goods: { type: Type.STRING, enum: ["car", "house", "watch", "bag", "fashion", "electronics", "etc"] },
           title: { type: Type.STRING },
           provider: { type: Type.STRING },
           description: { type: Type.STRING },
@@ -71,6 +77,7 @@ category:
 - donate: 기부처 (price = 권장 기부액, 만 원)
 - job: 채용 공고 (price = 세전 월급 만 원, tier = 요구 수준 0~100: 알바 25, 중소기업 45, 중견 55, 대기업 72, 전문직·외국계 85, 최상위 95)
 - invest: 투자 상품 (주식·코인·채권·펀드·부동산 조각투자 등. price = 최소 투자금 만 원, risk = 1(안전)~5(매우 위험))
+- shop: 살 수 있는 물건 (자동차·집·아파트·오피스텔·시계·가방·옷·신발·전자기기 등). price = 판매가 만 원 (현실 시세: 경차 1500, 중형차 3500, 수입차 6000~15000, 원룸 오피스텔 2억=20000, 서울 아파트 10억 이상=100000 등), goods = 종류 (car/house/watch/bag/fashion/electronics/etc). 쇼핑 검색이면 가격대를 다양하게
 - info: 그 밖의 정보 (price 0)
 해당 없는 숫자는 0. place는 지역/위치. description은 한두 문장 한국어.
 [플레이어]\n${profile}`;
@@ -90,6 +97,7 @@ category:
     place: String(r.place ?? "").slice(0, 40),
     tier: Math.max(0, Math.min(100, Math.round(Number(r.tier) || 0))),
     risk: Math.max(1, Math.min(5, Math.round(Number(r.risk) || 1))),
+    goods: r.category === "shop" ? ((["car", "house", "watch", "bag", "fashion", "electronics", "etc"] as const).find((g) => g === r.goods) ?? "etc") : undefined,
   }));
   last.set(playerId, new Map(items.map((i) => [i.id, i])));
   return items;

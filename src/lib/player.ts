@@ -129,6 +129,8 @@ export type PlayerState = {
   actions?: Record<string, { kind: "gift" | "date"; text: string; at: number }>;
   /** 데이트 약속 */
   dates?: DatePlan[];
+  /** 산 물건 (자동차·집·시계·가방·옷 등). 자산에 들어간다 */
+  owned?: Owned[];
   /** 사진 만들기 화면 사용량 (하루 한도) */
   studio?: { date: string; count: number };
   /** 내가 보낸 DM에 상대가 언제 읽고 언제 답할지 (서버가 정한다. 답하면 지운다) */
@@ -148,6 +150,8 @@ export type InboxItem = {
 };
 
 export type DmTurn = { role: "user" | "model"; content: string; image?: string; imageNote?: string };
+
+export type Owned = { id: string; goods: "car" | "house" | "watch" | "bag" | "fashion" | "electronics" | "etc"; title: string; provider: string; price: number; at: number; bragged?: boolean };
 
 export type ReplyPlan = {
   /** 계획을 세운 시각 (내가 첫 메시지를 보낸 때) */

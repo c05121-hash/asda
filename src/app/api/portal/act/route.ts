@@ -74,6 +74,13 @@ export async function POST(req: Request) {
         notify(s, { kind: "job", text: `${item.provider} 불합격` });
         return { ok: false, message: `아쉽게 떨어졌어요. (합격 확률 ${Math.round(chance * 100)}%) 학력이나 경력을 올려 보세요.` };
       }
+      case "shop": {
+        if (!pay(item.price)) return { error: "게임 머니가 부족해요." };
+        const owned = { id: randomUUID().slice(0, 8), goods: item.goods ?? "etc", title: item.title, provider: item.provider, price: item.price, at: Date.now() };
+        (s.owned ??= []).unshift(owned);
+        notify(s, { kind: "money", text: `${item.provider} ${item.title} 구매 · -${item.price.toLocaleString("ko-KR")}만 원` });
+        return { ok: true, message: "샀어요! 자랑글을 올릴 수 있어요.", ownedId: owned.id, goods: owned.goods };
+      }
       case "invest": {
         const amount = Math.max(body.amount ?? item.price, item.price);
         if (!pay(amount)) return { error: "게임 머니가 부족해요." };

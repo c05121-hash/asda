@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { FaceAnalysis, Stats } from "@/lib/compat";
 import type { Booking, Investment, Job, MyPost, MyStory, Notice } from "@/lib/playerTypes";
 import { setDayOffset } from "@/lib/events";
@@ -78,23 +78,44 @@ export function usePlayer() {
 // 플레이어 상태는 서버(접속 IP 기준)에 있다. 화면은 /api/me로 받아 쓴다.
 export default function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [player, setPlayer] = useState<PlayerView | null>(null);
+  const router = useRouter();
+  const stamp = useRef<string | null>(null);
   const refresh = useCallback(async () => {
     const res = await fetch("/api/me", { cache: "no-store" });
     if (res.ok) {
       const p = (await res.json()) as PlayerView;
       setDayOffset(p.dayOffset ?? 0);
       setPlayer(p);
+      // 무언가 바뀌었으면(알림·DM·돈·팔로우·좋아요·스토리) 서버에서 그리는 화면(피드·DM 목록·게시물)도 새로 그린다
+      const next = JSON.stringify([
+        p.notifications?.length,
+        p.notifications?.[0]?.id,
+        p.inboxCount,
+        p.money,
+        p.follows,
+        p.posts?.map((x) => x.likes),
+        p.stories?.length,
+      ]);
+      if (stamp.current !== null && stamp.current !== next) router.refresh();
+      stamp.current = next;
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 첫 로드 때 서버 상태를 가져온다
     refresh();
-    // 화면을 켜 둔 동안 30초마다: 새 DM·알림 배지가 저절로 뜨게
+    // 실시간: 화면을 켜 둔 동안 8초마다, 그리고 다시 화면으로 돌아왔을 때 바로
     const t = setInterval(() => {
       if (document.visibilityState === "visible") refresh().catch(() => {});
-    }, 30_000);
-    return () => clearInterval(t);
+    }, 8_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [refresh]);
 
   return <PlayerContext.Provider value={{ player, refresh }}>{children}</PlayerContext.Provider>;

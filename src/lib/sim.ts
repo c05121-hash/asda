@@ -20,7 +20,9 @@ import { createCharacter, listCharactersBy, listPublicCharacters } from "./store
 
 export function myStats(s: PlayerState): Stats {
   // 재력은 현금 + 투자 평가액
-  const assets = s.money == null ? null : s.money + s.investments.reduce((a, i) => a + i.value, 0);
+  // 재력 = 현금 + 투자 평가액 + 가진 물건(집은 그대로, 차는 60%, 나머지는 30% 가치)
+  const ownedValue = (s.owned ?? []).reduce((a, o) => a + o.price * (o.goods === "house" ? 1 : o.goods === "car" ? 0.6 : 0.3), 0);
+  const assets = s.money == null ? null : s.money + s.investments.reduce((a, i) => a + i.value, 0) + Math.round(ownedValue);
   return playerStats(s.profile, s.face, { money: assets, jobTier: s.job?.tier ?? null });
 }
 
