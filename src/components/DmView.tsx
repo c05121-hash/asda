@@ -381,9 +381,20 @@ export default function DmView({ character, stories }: Props) {
     }
   }
 
-  function onSubmit(e: React.FormEvent) {
+  // 보낼 사진: 고르면 입력창 위에 미리보기로 두고, 보내기를 눌러야 보낸다
+  const [pickedPhoto, setPickedPhoto] = useState<{ file: File; url: string } | null>(null);
+  useEffect(() => () => {
+    if (pickedPhoto) URL.revokeObjectURL(pickedPhoto.url);
+  }, [pickedPhoto]);
+
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const text = input.trim();
+    if (pickedPhoto) {
+      const f = pickedPhoto.file;
+      setPickedPhoto(null);
+      await sendMyPhoto(f);
+    }
     if (!text) return;
     setInput("");
     setError(null);
@@ -486,6 +497,18 @@ export default function DmView({ character, stories }: Props) {
       )}
 
       <form onSubmit={onSubmit} className="bg-ink pb-[env(safe-area-inset-bottom)]">
+        {pickedPhoto && (
+          <div className="mx-auto flex w-full max-w-2xl items-end gap-3 px-4 pt-3">
+            <div className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element -- 보낼 사진 미리보기 */}
+              <img src={pickedPhoto.url} alt="보낼 사진 미리보기" className="h-28 w-auto max-w-[60vw] rounded-2xl border border-line object-cover" />
+              <button type="button" onClick={() => setPickedPhoto(null)} aria-label="사진 빼기" className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full bg-ink text-sm text-paper shadow ring-1 ring-line">
+                ✕
+              </button>
+            </div>
+            <p className="pb-1 text-xs text-mist">보내기를 누르면 전송돼요</p>
+          </div>
+        )}
         {replyTo && (
           <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-4 pt-3 text-sm text-mist">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -576,7 +599,11 @@ export default function DmView({ character, stories }: Props) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
-              if (f) sendMyPhoto(f);
+              if (!f) return;
+              if (!f.type.startsWith("image/")) return setError("사진만 보낼 수 있어요.");
+              if (f.size > 100 * 1024 * 1024) return setError("100MB 이하 사진만 보낼 수 있어요.");
+              setError(null);
+              setPickedPhoto({ file: f, url: URL.createObjectURL(f) });
             }}
           />
           <label htmlFor="msg" className="sr-only">
@@ -597,7 +624,7 @@ export default function DmView({ character, stories }: Props) {
               placeholder="메시지 보내기…"
               className="field-sizing-content max-h-36 min-h-11 flex-1 resize-none bg-transparent px-4 py-2.5 leading-relaxed placeholder:text-mist/70 focus:outline-none"
             />
-            {input.trim() && (
+            {(input.trim() || pickedPhoto) && (
               <button type="submit" className="mb-1 h-9 rounded-full px-3 font-semibold text-brand disabled:opacity-40">
                 보내기
               </button>
