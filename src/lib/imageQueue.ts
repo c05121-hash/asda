@@ -1,5 +1,15 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { getGemini } from "./gemini";
+
+/** 작업(예: 캐릭터 이미지 만들기) 단위의 취소 신호. 작업을 취소하면 그 작업의 이미지 요청이 바로 멈춘다 */
+export const jobScope = new AsyncLocalStorage<{ signal: AbortSignal }>();
+export class JobCancelled extends Error {
+  constructor() {
+    super("CANCELLED");
+    this.name = "JobCancelled";
+  }
+}
 
 // 이미지 API 호출을 한 줄로 세운다 (프로세스 전체에서 동시에 IMAGE_CONCURRENCY개, 기본 1·최대 4).
 // 이미지 모델은 429(분당 한도)를 자주 돌려주므로 지수 백오프로 다시 시도하고,
@@ -81,7 +91,12 @@ export function queueStatus() {
 export type InlinePart = { inlineData: { mimeType: string; data: string } };
 export type TextPart = { text: string };
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** ms만큼 기다린다. 취소 신호가 오면 바로 깨어난다 */
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((r) => {
+    const t = setTimeout(r, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), r()), { once: true });
+  });
 const retryable = (err: unknown) => {
   const s = (err as { status?: number }).status;
   const msg = String((err as Error)?.message ?? "");
@@ -108,7 +123,10 @@ const SAFETY_REASONS = /SAFETY|PROHIBITED|BLOCKLIST|SPII|RECITATION/i;
  * hiRes: 나중에 잘라 낼 원본처럼 해상도가 중요할 때, 모델이 받는 가장 큰 크기로 만든다
  */
 export async function generateImage(parts: (InlinePart | TextPart)[], aspectRatio: string, opts: { hiRes?: boolean; urgent?: boolean; tier?: ImageTier } = {}): Promise<ImageResult> {
+  // 작업 신호는 여기서(호출한 쪽의 문맥에서) 잡아 둔다: 줄에서 나중에 실행될 때는 문맥이 달라질 수 있다
+  const cancelSignal = jobScope.getStore()?.signal;
   return enqueueImage(async () => {
+    if (cancelSignal?.aborted) throw new JobCancelled();
     const model = getImageModel(opts.tier);
     const imageConfig = { aspectRatio, ...(opts.hiRes && supportsImageSize(model) ? { imageSize: "2K" } : {}) };
     const start = Date.now();
@@ -117,11 +135,12 @@ export async function generateImage(parts: (InlinePart | TextPart)[], aspectRati
     let empty = 0;
     for (let tries = 1; tries <= maxTries; tries++) {
       try {
+        if (cancelSignal?.aborted) throw new JobCancelled();
         await rateGate();
         const res = await getGemini().models.generateContent({
           model,
           contents: [{ role: "user", parts }],
-          config: { responseModalities: ["IMAGE"], imageConfig, abortSignal: AbortSignal.timeout(callTimeout()) },
+          config: { responseModalities: ["IMAGE"], imageConfig, abortSignal: AbortSignal.any([AbortSignal.timeout(callTimeout()), ...(cancelSignal ? [cancelSignal] : [])]) },
         });
         const data = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;
         if (data) return { bytes: Buffer.from(data, "base64"), model, tries, ms: Date.now() - start };
@@ -131,6 +150,7 @@ export async function generateImage(parts: (InlinePart | TextPart)[], aspectRati
         if (SAFETY_REASONS.test(reason)) throw new ImageSafetyRefusal(reason);
         if (++empty >= 3) break;
       } catch (err) {
+        if (cancelSignal?.aborted) throw new JobCancelled();
         // 시간 초과는 두 번까지만 다시 해 본다 (계속 안 되면 기다리게 하지 말고 실패를 알린다)
         if (isTimeout(err) && ++timeouts > 2) throw err;
         if (isSafetyRefusal(err) || !retryable(err) || tries === maxTries) throw err;
@@ -138,7 +158,8 @@ export async function generateImage(parts: (InlinePart | TextPart)[], aspectRati
         const wait = Math.min(90_000, 5000 * 2 ** (tries - 1)) * (0.8 + Math.random() * 0.4);
         if ((err as { status?: number }).status === 429 || /RESOURCE_EXHAUSTED/.test(String((err as Error)?.message))) q.cooldownUntil = Math.max(q.cooldownUntil ?? 0, Date.now() + wait);
         console.warn(`이미지 API 한도·일시 오류, ${Math.round(wait / 1000)}초 뒤 다시 시도 (${tries}/${maxTries})`);
-        await sleep(wait);
+        await sleep(wait, cancelSignal);
+        if (cancelSignal?.aborted) throw new JobCancelled();
       }
     }
     throw new Error("NO_IMAGE");

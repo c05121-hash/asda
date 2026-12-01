@@ -6,12 +6,24 @@ import { lookSchema } from "@/lib/lookSchema";
 import { saveDraftLook } from "@/lib/lookStore";
 import type { Look, LookBasics } from "@/lib/lookTypes";
 import { generateDraftProfile } from "@/lib/photoPipeline";
+import { JobCancelled, jobScope } from "@/lib/imageQueue";
 import { getPlayerId, loadPlayer } from "@/lib/player";
 import { myStats } from "@/lib/sim";
 
-type AvatarJob = { state: "running" | "done" | "error"; startedAt: number; url?: string; look?: Look; qa?: unknown; error?: string };
+type AvatarJob = { state: "running" | "done" | "error" | "cancelled"; startedAt: number; url?: string; look?: Look; qa?: unknown; error?: string; ctrl?: AbortController };
+const cancelCtrl = new Map<string, AbortController>();
 // 서버가 켜져 있는 동안의 작업 목록 (개발 서버 HMR에도 하나만)
 const jobStore = () => ((globalThis as unknown as { __darakAvatarJobs?: Map<string, AvatarJob> }).__darakAvatarJobs ??= new Map());
+
+/** 만들기 취소: 진행 중인 이미지 요청을 멈춘다 */
+export async function DELETE(req: Request) {
+  const id = new URL(req.url).searchParams.get("job") ?? "";
+  const ctrl = cancelCtrl.get(id);
+  if (ctrl) ctrl.abort();
+  const j = jobStore().get(id);
+  if (j && j.state === "running") jobStore().set(id, { ...j, state: "cancelled", error: "만들기를 취소했어요." });
+  return Response.json({ ok: true });
+}
 
 /** 이미지 작업 상태: running이면 아직 그리는 중 */
 export async function GET(req: Request) {
@@ -65,20 +77,29 @@ export async function POST(req: Request) {
   // 화면은 GET ?job=ID로 몇 초마다 확인한다 (휴대폰 화면이 꺼지거나 연결이 끊겨도 실패하지 않는다)
   const jobId = randomUUID().slice(0, 12);
   const jobs = jobStore();
+  // 취소하면 이 작업의 이미지 요청이 모두 멈춘다 (jobScope 문맥으로 연결)
+  const ctrl = new AbortController();
+  cancelCtrl.set(jobId, ctrl);
   jobs.set(jobId, { state: "running", startedAt: Date.now() });
-  (async () => {
+  jobScope.run({ signal: ctrl.signal }, async () => {
     try {
       const draft = d.look ? normalizeLook(d.look as Look, basics).look : null;
       const { url, look, qa } = await generateDraftProfile(basics, draft);
       await saveDraftLook(url, look);
+      if (ctrl.signal.aborted) return; // 취소된 뒤에 끝났으면 결과는 버린다
       jobs.set(jobId, { state: "done", startedAt: Date.now(), url, look, qa });
     } catch (err) {
+      if (err instanceof JobCancelled || ctrl.signal.aborted) {
+        jobs.set(jobId, { state: "cancelled", startedAt: Date.now(), error: "만들기를 취소했어요." });
+        return;
+      }
       console.error("이미지 생성 실패", err instanceof Error ? err.message : err);
       const status = (err as { status?: number }).status === 429 ? 429 : 502;
       jobs.set(jobId, { state: "error", startedAt: Date.now(), error: status === 429 ? "지금 이미지 요청이 많아요. 잠시 후 다시 만들어 주세요." : "이미지를 만들지 못했어요. 소개 문구를 조금 바꿔서 다시 시도해 주세요." });
     }
+    cancelCtrl.delete(jobId);
     // 오래된 작업은 30분 뒤 지운다
     setTimeout(() => jobs.delete(jobId), 30 * 60_000);
-  })();
+  });
   return Response.json({ job: jobId }, { status: 202 });
 }

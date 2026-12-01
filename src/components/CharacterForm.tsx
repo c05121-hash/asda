@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CharacterInput } from "@/lib/characters";
 import type { Look } from "@/lib/lookTypes";
 import AppearanceEditor from "./look/AppearanceEditor";
@@ -68,6 +68,16 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
       .catch(() => {});
   }, [initialId]);
 
+  // 지금 그리고 있는 작업 (취소하면 비운다)
+  const drawJob = useRef<string | null>(null);
+  async function cancelDraw() {
+    const id = drawJob.current;
+    drawJob.current = null;
+    setDrawing(false);
+    setImageError("만들기를 취소했어요.");
+    if (id) await fetch(`/api/avatars?job=${id}`, { method: "DELETE" }).catch(() => {});
+  }
+
   async function drawAvatar(src: CharacterInput = v, srcLook: Look | null = look) {
     setDrawing(true);
     setImageError(null);
@@ -102,14 +112,17 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     }
     // 작업 확인: 3초마다, 최대 15분. 잠깐 연결이 끊겨도 계속 확인한다
     let data: { state?: string; url?: string; look?: Look; error?: string } = {};
+    drawJob.current = started.job;
     const until = Date.now() + 15 * 60_000;
-    while (Date.now() < until) {
+    while (Date.now() < until && drawJob.current === started.job) {
       await new Promise((r) => setTimeout(r, 3000));
       const r = await fetch(`/api/avatars?job=${started.job}`, { cache: "no-store" }).catch(() => null);
       if (!r) continue; // 연결이 잠깐 끊김: 다음에 다시 확인
       data = await r.json().catch(() => ({}));
       if (data.state && data.state !== "running") break;
     }
+    if (drawJob.current !== started.job) return; // 사용자가 취소했다
+    drawJob.current = null;
     setDrawing(false);
     if (data.state !== "done" || !data.url) return setImageError(data.error ?? "그리는 데 너무 오래 걸려요. 잠시 후 다시 만들어 주세요.");
     const doneLook = data.look;
@@ -318,6 +331,11 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
             >
               {drawing ? "만드는 중… (1~3분, 화면이 꺼져도 돼요)" : v.imageUrl ? "다시 만들기" : "이미지 만들기"}
             </button>
+            {drawing && (
+              <button type="button" onClick={cancelDraw} className="mt-2 h-10 w-full rounded-xl px-4 text-sm text-mist hover:text-paper">
+                취소
+              </button>
+            )}
             {!v.name.trim() || !v.tagline.trim() ? (
               <p className="text-sm text-mist">이름과 한 줄 소개를 먼저 채워 주세요.</p>
             ) : null}

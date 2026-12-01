@@ -308,6 +308,8 @@ export function decideMakeup(o: { look: Look; gender: PromptSubject["gender"]; o
 export type ExposureUse = "covered" | "everyday" | "fitted" | "revealing";
 export type ExposurePlan = { level: Exposure; used: ExposureUse; text: string; refusedFrom?: ExposureUse };
 
+/** 상대가 가슴골·브이넥 옷을 요청한 말 (사진 장면에 들어간다) */
+const WANT_REVEAL_RE = /가슴골|가슴 (이|보이)|브이넥|딥\s?브이|딥 V|노출|섹시|cleavage|deep v|low-cut|plunging|low neck/i;
 const SWIM_RE = /\b(beach|pool|swim(ming)?|resort|waterpark|ocean|seaside)\b|바다|해변|수영장|워터파크/i;
 const EXPOSURE_TEXT = {
   covered: "Covered, modest styling: necklines at the collarbone or higher, no crop tops, no off-shoulder tops, skirts and shorts at knee length or longer.",
@@ -362,8 +364,10 @@ export function decideExposure(o: {
   const r = rng(`exposure:${o.seed}`)();
   const plan = (used: ExposureUse, text: string): ExposurePlan => ({ level, used, text });
   if (level === "modest") return plan("covered", EXPOSURE_TEXT.covered);
-  if (!o.faceShown) return plan("everyday", EXPOSURE_TEXT.everyday);
   const male = o.gender === "남성";
+  // 상대가 가슴골·브이넥 같은 옷을 콕 집어 요청했으면 얼굴이 안 나오는 구도(항공샷 등)라도 그 옷으로 찍는다
+  if (!male && WANT_REVEAL_RE.test(o.scene ?? "")) return plan("revealing", revealingText(o));
+  if (!o.faceShown) return plan("everyday", EXPOSURE_TEXT.everyday);
   if (level === "normal") return o.occasion === "goingOut" && !male && r < 0.3 ? plan("fitted", EXPOSURE_TEXT.fittedF) : plan("everyday", EXPOSURE_TEXT.everyday);
   // bold
   if (male) return plan("fitted", EXPOSURE_TEXT.fittedM);

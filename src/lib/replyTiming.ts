@@ -108,7 +108,9 @@ export function planReply(c: Character, s: PlayerState, history: DmTurn[] = [], 
   // 위에서 정한 시간은 '폰을 확인하기까지(읽음)'. 답장은 읽은 뒤 메시지 수만큼 읽고 쓰는 시간이 더 지나서 온다
   // DM_REPLY_SPEED: 시험할 때만 쓰는 배속 (0.01이면 100배 빨리). 운영에서는 두지 않는다
   const speed = Math.max(0.001, Math.min(1, Number(process.env.DM_REPLY_SPEED) || 1));
-  const read = reason === "대화 중" ? between(1, 3) * SEC : Math.max(2 * SEC, Math.round(reply * speed));
+  // 읽는 시간은 짧게 캡: 자는 중이어도 최대 20분, 그 밖에는 최대 3분 (몇 시간씩 기다리면 채팅이 죽은 것처럼 보인다)
+  const readCap = reason === "자는 중" ? 20 * MIN : 3 * MIN;
+  const read = reason === "대화 중" ? between(1, 3) * SEC : Math.min(readCap, Math.max(2 * SEC, Math.round(reply * speed)));
   const readAt = now + Math.round(read);
   return { at: now, readAt, replyAt: readAt + replyGap(unanswered(history).length, history), reason };
 }

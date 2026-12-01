@@ -84,15 +84,23 @@ export async function PUT(req: Request) {
 const patchSchema = z.object({
   isPublic: z.boolean().optional(),
   readNotifications: z.boolean().optional(),
+  /** 월급 (만 원, 세전). 직장이 있을 때만 */
+  jobSalary: z.number().int().min(0).max(100000).optional(),
 });
 
 /** 계정 공개 전환, 알림 읽음 처리 */
 export async function PATCH(req: Request) {
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
-  await updatePlayer(await getPlayerId(), (s) => {
+  const out = await updatePlayer(await getPlayerId(), (s) => {
+    if (parsed.data.jobSalary !== undefined) {
+      if (!s.job) return { error: "직장이 없어요." };
+      s.job = { ...s.job, salary: parsed.data.jobSalary };
+    }
     if (parsed.data.isPublic !== undefined) s.isPublic = parsed.data.isPublic;
     if (parsed.data.readNotifications) for (const n of s.notifications) n.read = true;
+    return null;
   });
+  if (out?.error) return Response.json({ error: out.error }, { status: 409 });
   return Response.json({ ok: true });
 }

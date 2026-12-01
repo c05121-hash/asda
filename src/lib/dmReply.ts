@@ -13,7 +13,7 @@ import { todayKST } from "./events";
 import { DM_PHOTO_KINDS, type DmPhotoKind } from "./lookTypes";
 import { takePhoto } from "./photoPipeline";
 import { addStory } from "./social";
-import { replyGap } from "./replyTiming";
+import { replyGap, unanswered } from "./replyTiming";
 import { compatFor, followsBack, isBirthday, notify, snsFacts, strangerReserve } from "./sim";
 import { findCharacter } from "./store";
 
@@ -22,6 +22,12 @@ import { findCharacter } from "./store";
 const MAX_HISTORY = 40;
 
 export type Nudge = "idle" | "typing";
+const TONE_CHECK = "[답장 전 확인 — 메시지 아님] 말풍선은 1~2개, 한 말풍선은 20자 안팎. 말줄임표(...)는 쓰지 않는다. 물음표로 끝내는 건 가끔만. '~하세요?', '~네요!' 같은 상담원·AI 말투 금지. 상대 말을 되풀이하거나 요약하지 말고 바로 반응. 예 (이런 짧은 결): '저 지금 자려구요ㅋㅋ' / '저녁은 먹었어요' / '헐 진짜요?' / '아 그건 좀 아닌듯'. 이 캐릭터의 원래 말투(존댓말·반말, 짧은 대답 습관)를 그대로.";
+/** 사진 장면: 캐릭터가 적은 장면 + 상대가 실제로 요청한 말(노출·옷 요청이 빠지지 않게) */
+function photoScene(scene: string, history: DmTurn[] | undefined) {
+  const asked = [...(history ?? [])].reverse().find((m) => m.role === "user")?.content;
+  return asked ? `${scene} (상대가 요청한 내용을 반드시 반영: "${asked.slice(0, 120)}")` : scene;
+}
 const NUDGE: Record<Nudge, string> = {
   idle: "[상황 안내 — 사용자 메시지 아님] 사용자가 한동안 답이 없습니다. 당신이 먼저 짧게 말을 거세요. 지금 무엇을 하고 있는지(장소·시간대에 맞게, 예: PC방이면 게임 화면, 카페면 음료) 말하고, 호감도가 20 이상이면 그 모습을 daily 사진으로 보내도 좋습니다. 재촉하거나 서운해하는 건 호감도와 성격에 맞게. affinity는 0.",
   typing: "[상황 안내 — 사용자 메시지 아님] 사용자가 메시지를 한참 입력하다가 보내지 않고 지웠습니다(입력 중 표시가 떴다가 사라짐). 그걸 눈치챈 것처럼 가볍게 반응하세요. 예: '뭐야 쓰다 말았어?', '자?', '할 말 있음 해 ㅋㅋ'. 성격과 호감도에 맞게 한두 마디. affinity는 0.",
@@ -93,7 +99,8 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
     });
   }
   // 수준·궁합이 안 맞으면 읽고 답하지 않는다 (읽씹)
-  const base = nudge || isPartner || status === "request_in" ? 0 : compat.ignoreChance * (affinity >= 60 ? 0.4 : 1);
+  // 친구(맞팔)·연인·요청 수락된 사이는 읽씹하지 않는다. 읽씹은 모르는 사람에게만 (맞팔인데 궁합 때문에 안 읽으면 채팅이 죽은 것처럼 보인다)
+  const base = nudge || isPartner || !stranger ? 0 : compat.ignoreChance * (affinity >= 60 ? 0.4 : 1);
   // 모르는 사람의 DM: 성격이 닫혀 있을수록, 호감도가 낮을수록 읽씹. 외모가 좋거나 이상형이면 답한다
   const ignoreChance = stranger ? (followsBack(character, player) ? Math.min(base, 0.1) : Math.min(0.95, base + strangerReserve(character) + (affinity < 20 ? 0.15 : 0))) : base;
   if (Math.random() < ignoreChance) {
@@ -145,6 +152,9 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
     })),
     ...(nudge ? [{ role: "user" as const, parts: [{ text: NUDGE[nudge] }] }] : []),
   ];
+  // 답장 직전 말투 확인: 긴 지시보다 바로 앞에 있는 말이 더 잘 지켜진다. 마지막 말에 체크리스트를 붙인다
+  const lastPart = contents[contents.length - 1]?.parts?.[0];
+  if (contents[contents.length - 1]?.role === "user" && lastPart && lastPart.text) lastPart.text = `${lastPart.text}\n\n${TONE_CHECK}`;
   // 지금 하는 일·장소·오늘 옷·사진 습관 (대화와 사진이 서로 맞게)
   const context = await situationText(character);
   const config: GenerateContentConfig = {
@@ -229,7 +239,7 @@ export function deliverReply(playerId: string, characterId: string): Promise<voi
       let failed = false;
       if (done.photo && (DM_PHOTO_KINDS as readonly string[]).includes(done.photo.kind)) {
         try {
-          const shot = await takePhoto(c, { kind: done.photo.kind as DmPhotoKind, scene: done.photo.scene, purpose: "dm", allowReuse: true, affinity: done.affinity });
+          const shot = await takePhoto(c, { kind: done.photo.kind as DmPhotoKind, scene: photoScene(done.photo.scene, plan.history), purpose: "dm", allowReuse: true, affinity: done.affinity });
           image = shot.url;
           if (done.story && !shot.reused && shot.meta.makeup !== "bare") {
             await addStory({ characterId: c.id, date: todayKST(), condition: "chat", situation: done.photo.scene, caption: "", image: shot.url }).catch(() => {});
@@ -264,8 +274,21 @@ ${["아 사진이 안 올라가네ㅠ 이따 다시 보낼게", "헐 사진 전�
 
 /** 이 플레이어의 때가 된 답장을 모두 보낸다 */
 export async function deliverDueReplies(playerId: string) {
-  const s = await loadPlayer(playerId);
+  let s = await loadPlayer(playerId);
   const now = Date.now();
+  // 예전에 몇 시간 뒤로 잡혀 있던 답장은 짧게 다시 잡는다
+  const stale = Object.entries(s.replyPlans ?? {}).filter(([, p]) => p.replyAt - now > 12 * 60_000);
+  if (stale.length) {
+    s = await updatePlayer(playerId, (st) => {
+      for (const [id] of stale) {
+        const cur = st.replyPlans?.[id];
+        if (!cur) continue;
+        cur.readAt = Math.min(cur.readAt, now + 60_000 + Math.random() * 120_000);
+        cur.replyAt = cur.readAt + replyGap(unanswered(cur.history ?? []).length, cur.history ?? []);
+      }
+      return st;
+    });
+  }
   await Promise.all(
     Object.entries(s.replyPlans ?? {})
       .filter(([, p]) => p.replyAt <= now && p.history?.length)
@@ -285,9 +308,49 @@ export function startReplyTicker(everyMs = 15_000) {
       for (const f of files) {
         if (!f.endsWith(".json")) continue;
         await deliverDueReplies(f.slice(0, -5)).catch((e) => console.error("답장 보내기 실패", e));
+        await proactiveDms(f.slice(0, -5)).catch((e) => console.error("먼저 연락 실패", e));
       }
     } catch (err) {
       console.error("답장 타이머 오류", err);
     }
   }, everyMs);
+}
+
+/**
+ * 관심 있는 사람은 먼저 다가온다: 맞팔 중이고 마음이 있으면 (연인·호감 높음·궁합 좋음) 한참 대화가 없을 때 먼저 말을 건다.
+ * 티커가 15초마다 부르고, 확률로 한 번에 한 명만 보낸다 (호감이 높을수록 자주).
+ */
+export async function proactiveDms(playerId: string) {
+  const s = await loadPlayer(playerId);
+  const now = Date.now();
+  for (const [cid, f] of Object.entries(s.follows)) {
+    if (f.status !== "mutual") continue;
+    if (s.replyPlans?.[cid] || (s.inbox[cid]?.length ?? 0) > 0) continue; // 이미 할 말·보낼 말이 있다
+    if (now - (s.lastChat[cid] ?? 0) < 20 * 60_000) continue; // 방금 대화했으면 기다린다
+    const aff = s.affinity[cid] ?? 0;
+    const partner = s.partners.includes(cid);
+    if (!partner && aff < 40) continue;
+    const c = await findCharacter(cid, playerId);
+    if (!c) continue;
+    const romance = compatFor(c, s).romance;
+    const interested = partner || aff >= 70 || (aff >= 50 && romance) || (aff >= 40 && romance && (s.lastChat[cid] ?? 0) === 0);
+    if (!interested) continue;
+    // 15초마다 확인: 연인·호감 높음은 약 1시간에 한 번, 그 밖은 약 3시간에 한 번쯤
+    const p = partner || aff >= 70 ? 1 / 240 : 1 / 720;
+    if (Math.random() >= p) continue;
+    try {
+      const prep = await prepareReply({ playerId, character: c, messages: [], nudge: "idle" });
+      if (prep.kind !== "ok") return;
+      const res = await getGemini().models.generateContent({ model: getModel(), contents: prep.contents, config: { ...prep.config, abortSignal: AbortSignal.timeout(90_000) } });
+      const done = await prep.finish(res.text ?? "");
+      if (!done.text) return;
+      await updatePlayer(playerId, (st) => {
+        (st.inbox[cid] ??= []).push({ text: done.text, at: Date.now() });
+        notify(st, { kind: "dm", text: `${c.name}님이 메시지를 보냈어요.`, charId: cid });
+      });
+    } catch (err) {
+      console.error("먼저 보낸 DM 실패", cid, err instanceof Error ? err.message : err);
+    }
+    return; // 한 번에 한 명만
+  }
 }
