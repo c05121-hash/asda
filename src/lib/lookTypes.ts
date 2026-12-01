@@ -170,6 +170,11 @@ export type WardrobeItem = {
   lastWorn?: string;
 };
 
+/** 노출 성향: 사진에서 얼마나 드러내는 옷을 입는지 (기본 normal) */
+export const EXPOSURE_LEVELS = ["modest", "normal", "bold"] as const;
+export type Exposure = (typeof EXPOSURE_LEVELS)[number];
+export const EXPOSURE_LABEL: Record<Exposure, string> = { modest: "단정 (가리는 옷)", normal: "보통", bold: "과감 (노출 있는 옷도)" };
+
 export type FashionProfile = {
   primary: FashionStyle;
   secondary: FashionStyle;
@@ -184,6 +189,8 @@ export type FashionProfile = {
   notes: string;
   /** 평소 화장 (영어) */
   makeup: string;
+  /** 노출 성향 (없으면 normal) */
+  exposure?: Exposure;
 };
 
 /* ───────── 촬영 성향 ───────── */

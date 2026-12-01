@@ -8,6 +8,8 @@ import {
   BANGS,
   BODY_TYPES,
   CATEGORY_LABEL,
+  EXPOSURE_LABEL,
+  EXPOSURE_LEVELS,
   EXPRESSIONS,
   EYE_SHAPES,
   EYE_TILTS,
@@ -32,6 +34,7 @@ import {
   SKIN_TEXTURES,
   THICKNESS3,
   type ArtStyle,
+  type Exposure,
   type Look,
   type LookPart,
 } from "@/lib/lookTypes";
@@ -306,6 +309,28 @@ export default function AppearanceEditor({ value, onChange, basics, characterId,
                   {FIELD_LABEL.interest} {value.fashion.interest}
                 </label>
                 <input id={`${uid}-interest`} type="range" min={0} max={100} value={value.fashion.interest} disabled={disabled || locked("fashion")} onChange={(e) => set("fashion", { interest: Number(e.target.value) })} className="mt-2 w-full" />
+              </div>
+              <div>
+                <label htmlFor={`${uid}-exposure`} className="text-xs text-mist">
+                  {FIELD_LABEL.exposure}
+                </label>
+                <select
+                  id={`${uid}-exposure`}
+                  className={`mt-1 ${field}`}
+                  value={value.fashion.exposure ?? "normal"}
+                  disabled={disabled || locked("fashion")}
+                  onChange={(e) => set("fashion", { exposure: e.target.value as Exposure })}
+                  aria-describedby={`${uid}-exposure-help`}
+                >
+                  {EXPOSURE_LEVELS.map((o) => (
+                    <option key={o} value={o}>
+                      {EXPOSURE_LABEL[o]}
+                    </option>
+                  ))}
+                </select>
+                <p id={`${uid}-exposure-help`} className="mt-1 text-xs text-mist">
+                  과감: 스토리·DM 사진에서 파인 옷도 입어요 (피드는 조금 얌전하게). 어떤 경우에도 노출 사진은 만들지 않아요.
+                </p>
               </div>
               <details className="col-span-full text-sm">
                 <summary className="cursor-pointer text-mist">옷장 {value.wardrobe.length}벌 보기</summary>

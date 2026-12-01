@@ -170,6 +170,7 @@ export const FIELD_LABEL: Record<string, string> = {
   primary: "주 스타일",
   secondary: "보조 스타일",
   interest: "패션 관심도",
+  exposure: "노출 성향",
   fit: "핏",
   profilePic: "프로필 사진 유형",
   faceExposure: "얼굴 노출",

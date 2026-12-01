@@ -11,6 +11,7 @@ import {
   type ArtStyle,
   type Body,
   type BodyType,
+  type Exposure,
   type Face,
   type FashionProfile,
   type FashionStyle,
@@ -445,7 +446,7 @@ const MID_F =
   "youthful Korean Instagram-selfie prettiness: clear, bright 'glass skin' with a natural flush on the cheeks; a soft oval-to-round small face with a small chin; large clear eyes (double lids or a soft inner fold) with visible aegyo-sal (the small puffy fold under the eyes); soft straight brows; glossy pink or coral gradient lips; light natural Korean daily makeup";
 const MID_M = "pale clear skin; soft refined features with a slim jaw; large double-lid eyes; light natural lip color; a messy soft black fringe falling over the brows";
 const HIGH_F =
-  "a striking, memorable 'visual center' beauty that stands out at first glance: a very small face, a sharp V-line jaw with a slim pointed chin and a long slender neck; flawless luminous porcelain skin (fine natural texture still visible); large eyes with defined double lids and long lashes — slightly upturned cat-like or deep doe eyes — with a subtle eyeliner wing; a high straight nose bridge with a small refined tip; full, well-defined lips with a glossy rosy or berry tint; polished but natural makeup (soft contour, light shimmer on the lids); a refined overall beauty";
+  "a striking, memorable 'visual center' beauty that stands out at first glance: a very small face, a sharp V-line jaw with a slim pointed chin and a long slender neck; flawless luminous porcelain skin (fine natural texture still visible); large eyes with defined double lids and long lashes — slightly upturned cat-like or deep doe eyes — with a subtle eyeliner wing; a high straight nose bridge with a small refined tip; full, well-defined lips with a glossy rosy or berry tint; polished but natural makeup (soft contour, light shimmer on the lids); every feature delicate and refined, the eyes the clear focal point — the kind of face people turn to look at, yet still a real person";
 const HIGH_M = "a very small face, a sharp jaw, a high nose bridge, clear skin, deep double-lid eyes, neat or soft-fringe hair and model-like proportions";
 
 /** 외모 수준에 맞는 묘사. 낮아도 존중하는 사실적인 묘사로 */
@@ -456,7 +457,7 @@ export function appealText(appeal: number, b: Pick<LookBasics, "age" | "gender">
   const real = "Still a real adult person in a natural phone photo — not a stage, magazine or ad look, and not resembling any real celebrity.";
   switch (appealTier(appeal)) {
     case "plain":
-      return `APPEARANCE LEVEL (plain): an ordinary, plain-looking ${who} — average, slightly uneven features, a somewhat wide face with fuller cheeks, smaller eyes, ${F ? "little or no makeup" : "no grooming beyond the basics"}, some natural skin texture. A real everyday person who is neat and clean; not a caricature, not unkempt, no exaggerated flaws.`;
+      return `APPEARANCE LEVEL (plain): an ordinary, plain-looking ${who} — average, slightly uneven features, a somewhat wide face with fuller cheeks, smaller eyes, ${F ? "simple basic makeup" : "no grooming beyond the basics"}, some natural skin texture. A real everyday person who is neat and clean; not a caricature, not unkempt, no exaggerated flaws.`;
     case "average":
       return `APPEARANCE LEVEL (typical pretty, mid): ${a} ${who} with ${F ? MID_F : MID_M}. ${real}`;
     case "pretty":
@@ -890,14 +891,28 @@ export function generateFashion(b: LookBasics, seed: string): FashionProfile {
   const pretty = tier === "pretty" || tier === "veryPretty";
   let makeup = "no makeup (maybe sunscreen and lip balm)";
   if (F) {
-    if (tier === "plain") makeup = "little or no makeup: lip balm, untouched brows, bare skin";
+    if (tier === "plain") makeup = "simple basic makeup: light cushion base, filled-in brows, a little mascara and a lip tint — nothing elaborate";
     else if (tier === "veryPretty" || tier === "pretty") makeup = "polished but natural makeup: luminous light base, soft contour, light shimmer on the lids, a subtle eyeliner wing, glossy rosy or berry lips";
     else if (s.gymJob || athleticOf(s) > 0.6) makeup = "minimal makeup: sunscreen, tinted lip balm, groomed brows";
     else if (age <= 25) makeup = pretty || tier === "average" ? "light natural Korean daily makeup: light dewy base, natural flush on the cheeks, soft straight brows, glossy pink or coral gradient lips" : "light everyday makeup: soft tinted lips, natural brows, thin or no eyeliner, real skin texture visible";
     else if (age <= 29) makeup = "light-to-moderate everyday makeup: even base, soft eyeliner, MLBB lips";
     else makeup = "minimal neat makeup: light base, natural brows, nude lips";
   }
-  return { primary, secondary, interest, budget, fit, palette, avoid, notes, makeup };
+  return { primary, secondary, interest, budget, fit, palette, avoid, notes, makeup, exposure: inferExposure(b) };
+}
+
+/**
+ * 성격·소개·직업으로 노출 성향을 추정한다 (기본 normal).
+ * 장난기·여유·자신감·무대·운동 직업 쪽이면 bold, 차분·수줍음 쪽이면 modest.
+ * 만 19~20세는 자동으로 bold가 되지 않는다 (직접 고르면 가능).
+ */
+export function inferExposure(b: Pick<LookBasics, "age" | "gender" | "job" | "hobbies" | "description" | "personality">): Exposure {
+  const text = [b.personality, b.description, b.job, ...(b.hobbies ?? [])].filter(Boolean).join(" ");
+  const boldHits = (text.match(/장난기|여유|자신감|당당|대담|섹시|화끈|무대|보컬|밴드|댄서|클럽|파티|트레이너|필라테스|요가|비키니|수영|모델/g) ?? []).length;
+  const modestHits = (text.match(/차분|말수가 적|수줍|쑥스|내성적|조용|단정|보수적|낯을/g) ?? []).length;
+  if (modestHits > boldHits) return "modest";
+  if (boldHits >= 2 && b.age >= 21) return "bold";
+  return "normal";
 }
 
 /** 패션 프로필에 맞춰 옷장을 만든다 (카테고리별 최소 개수 보장) */

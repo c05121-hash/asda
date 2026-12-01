@@ -1,7 +1,7 @@
 import "server-only";
 import { getGemini } from "./gemini";
 
-// 이미지 API 호출을 한 줄로 세운다 (프로세스 전체에서 동시에 1~2개).
+// 이미지 API 호출을 한 줄로 세운다 (프로세스 전체에서 동시에 IMAGE_CONCURRENCY개, 기본 1·최대 4).
 // 이미지 모델은 429(분당 한도)를 자주 돌려주므로 지수 백오프로 다시 시도하고,
 // 그림 없이 글만 돌려주는 경우도 몇 번 다시 시도한다.
 
@@ -16,7 +16,7 @@ type QueueState = { active: number; waiting: Task[] };
 const g = globalThis as unknown as { __darakImageQueue?: QueueState };
 const q: QueueState = (g.__darakImageQueue ??= { active: 0, waiting: [] });
 
-const concurrency = () => Math.max(1, Math.min(2, Number(process.env.IMAGE_CONCURRENCY) || 1));
+const concurrency = () => Math.max(1, Math.min(4, Number(process.env.IMAGE_CONCURRENCY) || 1));
 
 function pump() {
   while (q.active < concurrency() && q.waiting.length) {
@@ -55,6 +55,16 @@ const retryable = (err: unknown) => {
 
 export type ImageResult = { bytes: Buffer; model: string; tries: number; ms: number };
 
+/** 이미지 모델이 안전 문제로 그림을 거절했을 때 (옷차림을 얌전하게 바꿔 다시 찍는다) */
+export class ImageSafetyRefusal extends Error {
+  constructor(public reason: string) {
+    super(`IMAGE_SAFETY_REFUSAL: ${reason}`);
+    this.name = "ImageSafetyRefusal";
+  }
+}
+export const isSafetyRefusal = (err: unknown): err is ImageSafetyRefusal => err instanceof ImageSafetyRefusal || String((err as Error)?.message ?? "").startsWith("IMAGE_SAFETY_REFUSAL");
+const SAFETY_REASONS = /SAFETY|PROHIBITED|BLOCKLIST|SPII|RECITATION/i;
+
 /** 이미지 한 장 생성 (큐 + 백오프). 이미지들은 앞에, 글은 마지막에 넣는다 */
 export async function generateImage(parts: (InlinePart | TextPart)[], aspectRatio: string): Promise<ImageResult> {
   return enqueueImage(async () => {
@@ -71,10 +81,13 @@ export async function generateImage(parts: (InlinePart | TextPart)[], aspectRati
         });
         const data = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;
         if (data) return { bytes: Buffer.from(data, "base64"), model, tries, ms: Date.now() - start };
-        console.warn("이미지 없음", res.candidates?.[0]?.finishReason);
+        const reason = String(res.candidates?.[0]?.finishReason ?? res.promptFeedback?.blockReason ?? "");
+        console.warn("이미지 없음", reason);
+        // 안전 거절은 같은 프롬프트로 다시 해도 거의 같으니 바로 알린다
+        if (SAFETY_REASONS.test(reason)) throw new ImageSafetyRefusal(reason);
         if (++empty >= 3) break;
       } catch (err) {
-        if (!retryable(err) || tries === maxTries) throw err;
+        if (isSafetyRefusal(err) || !retryable(err) || tries === maxTries) throw err;
         // 5초, 10초, 20초, 40초… (최대 60초) + 흔들기
         const wait = Math.min(60_000, 5000 * 2 ** (tries - 1)) * (0.8 + Math.random() * 0.4);
         console.warn(`이미지 API 한도·일시 오류, ${Math.round(wait / 1000)}초 뒤 다시 시도 (${tries}/${maxTries})`);

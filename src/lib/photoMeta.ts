@@ -26,6 +26,12 @@ export type PhotoMeta = {
   cards: { composition?: string; style?: string };
   /** 이번 사진에서 쓴 모자·마스크·선글라스 */
   wear?: { hat: boolean; mask: boolean; sunglasses: boolean };
+  /** 이번 사진의 화장 (bare = 쌩얼: 집 + 호감도 60 이상일 때만) */
+  makeup?: "full" | "light" | "minimal" | "bare" | "groomed";
+  /** 노출 성향과 이번에 쓴 옷차림. refusedFrom이 있으면 이미지 모델이 거절해 얌전하게 다시 찍은 것 */
+  exposure?: { level: "modest" | "normal" | "bold"; used: "covered" | "everyday" | "fitted" | "revealing"; refusedFrom?: string };
+  /** DM 말풍선에 붙이면 좋은 말 (예: 쌩얼 주의) */
+  captionHint?: string;
   model: string;
   createdAt: string;
   ms: number;

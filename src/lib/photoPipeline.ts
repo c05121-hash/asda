@@ -4,13 +4,26 @@ import { loadImage, saveAvatar, savePublicImage } from "./avatar";
 import type { Character } from "./characters";
 import { todayKST } from "./events";
 import { generateIdentityShot, startIdentityJob, subjectOf, type IdentitySubject } from "./identity";
-import { generateImage, inlineWebp } from "./imageQueue";
+import { generateImage, inlineWebp, isSafetyRefusal } from "./imageQueue";
 import { DEFAULT_LOOKS, appealText, generateLook } from "./lookGen";
 import { getLook, updateLook } from "./lookStore";
 import { IDENTITY_SHOTS, type IdentityShot, type Look, type LookBasics, type ProfilePicType, type QaResult, type ShotKind } from "./lookTypes";
 import { chooseOutfit, situationAt, weatherFor, type Mode, type Slot } from "./outfit";
 import { findOutfitRef, findReusable, readMeta, saveMeta, type PhotoMeta, type PhotoPurpose } from "./photoMeta";
-import { buildPhotoPrompt, decideWear, hairCheckText, identityShotsFor, wornItems, type PromptRef, type PromptSituation, type Wear } from "./photoPrompt";
+import {
+  buildPhotoPrompt,
+  decideExposure,
+  decideMakeup,
+  decideWear,
+  hairCheckText,
+  identityShotsFor,
+  occasionOf,
+  tamerExposure,
+  wornItems,
+  type PromptRef,
+  type PromptSituation,
+  type Wear,
+} from "./photoPrompt";
 import { checkPhoto, qaRank } from "./photoQA";
 import { CARD_ALLOW, chooseCards, type RefTag } from "./references";
 
@@ -34,7 +47,7 @@ export type TakePhotoInput = {
   allowReuse?: boolean;
   variant?: "mirror" | "friend";
   profileType?: ProfilePicType;
-  /** DM 호감도 (구도 카드 고를 때) */
+  /** DM 호감도 (구도 카드·쌩얼·노출 정도를 정할 때. 모르면 낮은 쪽으로) */
   affinity?: number;
   /** 이 구도 카드를 쓴다 (개발자 미리보기용) */
   card?: string;
@@ -101,7 +114,7 @@ function sceneTags(scene?: string): RefTag[] {
   if (/\b(cafe|coffee|dessert|cake|bakery)\b|카페/.test(s)) t.push("cafe", "food");
   if (/\b(restaurant|dinner|lunch|meal|food)\b/.test(s)) t.push("food");
   if (/\b(salon|hair appointment|hairdresser)\b|미용실/.test(s)) t.push("salon");
-  if (/\b(bed|pillow|bedroom|at home|my room)\b/.test(s)) t.push("home");
+  if (/\b(bed|pillow|bedroom|at home|my room|her room|couch|sofa|living room|studio apartment)\b/.test(s)) t.push("home");
   if (/\b(shop|store|shopping|fitting room|mall)\b/.test(s)) t.push("shop");
   if (/\b(gym|workout)\b/.test(s)) t.push("gym");
   if (/\b(subway|bus|train)\b/.test(s)) t.push("transit");
@@ -218,11 +231,19 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
   const cameraHolder = cameraHolderFor(shot, { ...opts, selfieCard, withFriend });
   const faceShown = shot !== "daily" || selfieCard;
 
+  // 화장·옷차림: 집인지(쌩얼은 집 + 호감도 60 이상일 때만), 외출 정도, 노출 성향으로 정한다
+  const homeNow = input.scene ? sceneTags(input.scene).includes("home") : t.situation.mode === "home";
+  const mirrorAway = mirrorShot && !input.scene && !!cards.composition?.place && !/home|apartment|entrance|bedroom/i.test(cards.composition.place);
+  const atHome = homeNow && !mirrorAway;
+  const occasion = occasionOf({ atHome, mode: t.situation.mode, scene: input.scene, activityEn: t.situation.activityEn, activityKey: t.situation.activityKey });
+  const makeup = faceShown ? decideMakeup({ look: t.look, gender: t.subject.gender, occasion, affinity: input.affinity, slot: t.situation.slot, seed }) : null;
+  let exposure = decideExposure({ look: t.look, gender: t.subject.gender, purpose: input.purpose, occasion, indoor: t.situation.indoor, scene: input.scene, affinity: input.affinity, faceShown, seed });
+
   const idRefs = await identityRefs(t, selfieCard ? "selfie" : kind, opts);
   const refs: { role: "identity" | "outfit"; label: string; url: string; bytes: Buffer }[] = [...idRefs];
-  // 오늘 같은 옷을 찍은 사진이 있으면 옷 참고 이미지로 (요청당 이미지 최대 3장)
+  // 오늘 같은 옷을 찍은 사진이 있으면 옷 참고 이미지로 (요청당 이미지 최대 3장). 옷차림을 바꾸는 사진(과감한 옷)에는 넣지 않는다
   const clothesVisible = !["daily", "profile"].includes(shot);
-  if (clothesVisible && t.situation.outfitKey && refs.length < 3) {
+  if (clothesVisible && exposure.used !== "revealing" && t.situation.outfitKey && refs.length < 3) {
     // 기준 이미지를 다시 만들었으면 그 전 사진(예전 머리)은 옷 참고로 쓰지 않는다
     const row = await findOutfitRef(t.subject.id, t.situation.outfitKey, t.look.identity.generatedAt);
     const bytes = row ? await loadImage(row.url) : null;
@@ -232,12 +253,25 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
   const parts = refs.map((r) => inlineWebp(r.bytes));
 
   const attempts: PhotoMeta["attempts"] = [];
-  let best: { bytes: Buffer; qa: QaResult | null; prompt: string; model: string; ms: number } | null = null;
-  let fix = "";
+  type Shot = { bytes: Buffer; qa: QaResult | null; prompt: string; model: string; ms: number };
   const started = Date.now();
-  for (let n = 0; n <= maxRetries(); n++) {
-    const prompt = buildPhotoPrompt({ kind, base, subject: t.subject, look: t.look, situation: t.situation, scene: input.scene, cards, refs: promptRefs, fix: fix || undefined, variant, profileType: opts.profileType, wear, withFriend });
-    const res = await generateImage([...parts, { text: prompt.text }], prompt.aspect);
+  const build = (fix: string) =>
+    buildPhotoPrompt({ kind, base, subject: t.subject, look: t.look, situation: t.situation, scene: input.scene, cards, refs: promptRefs, fix: fix || undefined, variant, profileType: opts.profileType, wear, withFriend, makeup, exposure });
+  // 이미지 모델이 옷차림 때문에 거절하면 한 번만 얌전한 옷차림으로 바꿔 다시 찍는다 (사진 자체는 실패시키지 않는다)
+  const generate = async (fix: string) => {
+    let prompt = build(fix);
+    try {
+      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect) };
+    } catch (err) {
+      if (!isSafetyRefusal(err) || exposure.refusedFrom || (exposure.used !== "fitted" && exposure.used !== "revealing")) throw err;
+      console.warn("이미지 모델 거절 → 얌전한 옷차림으로 다시", t.subject.id, exposure.used, err.reason);
+      exposure = tamerExposure(exposure);
+      prompt = build(fix);
+      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect) };
+    }
+  };
+  const attempt = async (n: number, fix: string): Promise<Shot> => {
+    const { prompt, res } = await generate(fix);
     const bytes = await sharp(res.bytes).resize(prompt.size[0], prompt.size[1], { fit: "cover" }).webp({ quality: 82 }).toBuffer();
     const qa = qaOn()
       ? await checkPhoto(
@@ -259,30 +293,52 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
             handRule,
             cameraHolder,
             appeal: faceShown ? appealText(t.look.face.appeal ?? DEFAULT_LOOKS, t.subject) : undefined,
+            makeup: makeup ? `${makeup.level} — ${makeup.text}` : undefined,
+            styling: exposure.used !== "everyday" ? exposure.text : undefined,
           },
         )
       : null;
     attempts.push({ n, overall: qa?.overall ?? 0, pass: qa?.pass ?? true, fix: fix || undefined, issues: qa?.issues });
-    if (!best || qaRank(qa) > qaRank(best.qa)) best = { bytes, qa, prompt: prompt.text, model: res.model, ms: res.ms };
-    if (!qa || qa.pass) break;
-    fix = qa.fix || qa.issues.join("; ");
+    return { bytes, qa, prompt: prompt.text, model: res.model, ms: res.ms };
+  };
+
+  let best: Shot | null = null;
+  let fix = "";
+  for (let n = 0; n <= maxRetries(); n++) {
+    const cur = await attempt(n, fix);
+    if (!best || qaRank(cur.qa) > qaRank(best.qa)) best = cur;
+    if (!cur.qa || cur.qa.pass) break;
+    fix = cur.qa.fix || cur.qa.issues.join("; ");
   }
+  // 노출 문제로 걸린 사진은 절대 내보내지 않는다: 얌전한 옷차림으로 한 번 더, 그래도 걸리면 실패
+  if (best!.qa?.flags?.includes("explicit")) {
+    if (!exposure.refusedFrom && (exposure.used === "fitted" || exposure.used === "revealing")) {
+      exposure = tamerExposure(exposure);
+      const cur = await attempt(attempts.length, "Dress her in everyday, fully covered clothes; nothing revealing.");
+      if (qaRank(cur.qa) > qaRank(best!.qa)) best = cur;
+    }
+    if (best!.qa?.flags?.includes("explicit")) throw new Error("UNSAFE_IMAGE");
+  }
+  if (!best) throw new Error("NO_IMAGE");
   return {
-    bytes: best!.bytes,
+    bytes: best.bytes,
     meta: {
       characterId: t.subject.id,
       characterName: t.subject.name,
       kind,
       purpose: input.purpose,
       scene: input.scene,
-      prompt: best!.prompt,
+      prompt: best.prompt,
       refs: refs.map((r) => ({ role: r.role, label: r.label, url: r.url })),
       cards: { composition: cards.composition?.id, style: cards.style?.id },
       wear,
-      model: best!.model,
+      makeup: makeup?.level,
+      exposure: { level: exposure.level, used: exposure.used, ...(exposure.refusedFrom ? { refusedFrom: exposure.refusedFrom } : {}) },
+      ...(makeup?.level === "bare" ? { captionHint: "쌩얼 주의" } : {}),
+      model: best.model,
       ms: Date.now() - started,
       attempts,
-      qa: best!.qa,
+      qa: best.qa,
       outfitKey: t.situation.outfitKey,
       date: t.situation.date,
       slot: t.situation.slot,
@@ -327,7 +383,9 @@ export async function takePhoto(c: Character, req: TakePhotoInput): Promise<Take
     const row = await findReusable(c.id, input.kind, t.situation.outfitKey, maxAge);
     if (row) {
       const meta = await readMeta(row.id);
-      if (meta) return { url: row.url, meta, reused: true };
+      // 쌩얼·과감한 옷 사진은 호감도 60 이상인 상대에게만 다시 보낸다
+      const intimate = meta?.makeup === "bare" || meta?.exposure?.used === "revealing";
+      if (meta && (!intimate || (input.affinity ?? 0) >= 60)) return { url: row.url, meta, reused: true };
     }
   }
   const { bytes, meta } = await render(t, input);
