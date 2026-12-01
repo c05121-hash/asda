@@ -19,7 +19,8 @@ async function Dm({ params }: { params: Promise<{ id: string }> }) {
     .map((s) => ({ id: s.id, image: s.image, caption: s.caption, situation: s.situation }));
   // 상대가 먼저 DM을 보낸 경우(선디엠)는 그 DM이 첫 메시지라 기본 인사를 쓰지 않는다
   const greeting = c.origin === "crowd" || !player.memories[id] ? "" : c.greeting;
-  const view = <DmView character={{ id: c.id, name: c.name, greeting, imageUrl: c.imageUrl }} stories={stories} />;
+  // 채팅방마다 따로 만든다 (다른 방의 상태가 이어지지 않게)
+  const view = <DmView key={c.id} character={{ id: c.id, name: c.name, greeting, imageUrl: c.imageUrl }} stories={stories} />;
   return c.isAdult ? <AdultGate>{view}</AdultGate> : view;
 }
 

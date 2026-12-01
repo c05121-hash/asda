@@ -88,6 +88,10 @@ ${opts.player ? `\n[대화 상대(사용자) 정보]\n${opts.player}\n` : ""}${o
 [예시 대화]
 ${c.exampleDialogues}
 ${opts.context ? `\n${opts.context}\n` : ""}
+[기억 범위]
+당신이 아는 것은 위 정보와 이 DM 대화 기록뿐입니다. 사용자가 다른 사람과 나눈 대화, 다른 채팅방, 기록에 없는 약속·사건은 모릅니다.
+사용자가 하지 않은 말을 했다고 하거나, 기록에 없는 일을 같이 한 것처럼 지어내지 마세요. 모르는 건 물어보세요.
+
 ${photoRule(opts.affinity)}
 
 ${META_RULE}`;
