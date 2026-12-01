@@ -89,7 +89,7 @@ export async function generateFeed(c: Character, opts = { posts: 4, highlights: 
 취미: ${c.hobbies?.join(", ") ?? ""}
 촬영 습관: ${habitsKo(look)}
 지금은 ${now.date} (서울, 겨울). 게시물은 최근 1~20일 사이(daysAgo), 하이라이트는 지난 몇 달 사이의 순간.
-사진 종류(kind)는 selfie·mirror·ootd_top·ootd_full·night·daily·friend 중에서 촬영 습관에 맞게 고루 섞고, 직업과 취미가 드러나게 (얼굴을 잘 안 보여 주는 사람은 daily·ootd_top 위주).
+사진 종류(kind)는 selfie·mirror·ootd_top·ootd_full·night·daily·friend 중에서 촬영 습관에 맞게 고루 섞고, 직업과 취미가 드러나게 (얼굴을 잘 안 보여 주는 사람은 daily·ootd_top 위주). ootd_top·ootd_full은 스스로 찍은 사진(항공샷·전신 거울 셀카)이고, friend나 친구가 찍어 준 전신은 친구와 같이 있는 장면일 때만 (scene에 "with a friend"를 적기).
 각 사진의 시간대(slot)와 옷 상황(mode)을 장면에 맞게 정하세요 (예: 헬스장 운동 = workout, 집 = home).
 scene은 영어로 장소·행동·포즈만. 하이라이트는 여행, 취미, 일상처럼 주제별로.
 모두 옷을 입은 평범한 일상 사진. 등장인물은 성인. 광고·화보 같은 장면은 피하세요.`,

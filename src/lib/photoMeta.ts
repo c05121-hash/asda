@@ -24,6 +24,8 @@ export type PhotoMeta = {
   /** 요청에 첨부한 이미지 (참고 사진은 글 카드만 쓰므로 여기엔 캐릭터 자신의 이미지뿐) */
   refs: { role: "identity" | "outfit"; label: string; url: string }[];
   cards: { composition?: string; style?: string };
+  /** 이번 사진에서 쓴 모자·마스크·선글라스 */
+  wear?: { hat: boolean; mask: boolean; sunglasses: boolean };
   model: string;
   createdAt: string;
   ms: number;
@@ -104,10 +106,11 @@ export async function findReusable(characterId: string, kind: ShotKind, outfitKe
 }
 
 /** 오늘 같은 옷이 잘 보이는 사진 (옷 참고 이미지로 쓴다) */
-export async function findOutfitRef(characterId: string, outfitKey: string): Promise<PhotoIndexRow | null> {
+export async function findOutfitRef(characterId: string, outfitKey: string, since?: string): Promise<PhotoIndexRow | null> {
   const rows = await readIndex();
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
+    if (since && r.createdAt < since) continue;
     if (r.characterId === characterId && r.outfitKey === outfitKey && ["ootd_full", "mirror", "ootd_top", "friend"].includes(r.kind) && r.pass !== false) return r;
   }
   return null;

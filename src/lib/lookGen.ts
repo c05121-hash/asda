@@ -423,6 +423,50 @@ export function describeBody(x: Body, b: Pick<LookBasics, "gender" | "age">): st
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/* ───────── 외모 수준 ───────── */
+
+// 게임은 히로인 외모를 플레이어 수준에 맞춘다 (0~100). 화면의 얼굴 점수 구간과 같게 나눈다:
+//   45 미만 평범(낮음) / 45~74 평타(보통: 한국 인스타 셀카에서 흔히 보는 예쁜 얼굴) / 75 이상 예쁨·잘생김(높음: 첫눈에 기억에 남는 '비주얼' 급, 88 이상은 더 화려하게)
+// 실제 인물·연예인을 닮게 하지 않는다. 사진 자체는 늘 평범한 폰 사진이다.
+
+/** 외모 수준을 정하지 않았을 때 (기본 캐릭터·직접 만든 캐릭터): 예쁜 쪽 */
+export const DEFAULT_LOOKS = 85;
+/** 기본 캐릭터(히로인)는 이 아래로 내려가지 않는다 */
+export const BUILTIN_LOOKS_FLOOR = 82;
+export type AppealTier = "plain" | "average" | "pretty" | "veryPretty";
+export const appealTier = (looks: number): AppealTier => (looks < 45 ? "plain" : looks < 75 ? "average" : looks < 88 ? "pretty" : "veryPretty");
+export const looksOf = (b: Pick<LookBasics, "looks">) => Math.round(clamp(Number(b.looks ?? DEFAULT_LOOKS), 0, 100));
+
+function ageBand(age: number) {
+  return age <= 25 ? "early-to-mid-20s" : age <= 29 ? "late-20s" : age <= 39 ? "30-something" : `${age}-year-old`;
+}
+
+const MID_F =
+  "youthful Korean Instagram-selfie prettiness: clear, bright 'glass skin' with a natural flush on the cheeks; a soft oval-to-round small face with a small chin; large clear eyes (double lids or a soft inner fold) with visible aegyo-sal (the small puffy fold under the eyes); soft straight brows; glossy pink or coral gradient lips; light natural Korean daily makeup";
+const MID_M = "pale clear skin; soft refined features with a slim jaw; large double-lid eyes; light natural lip color; a messy soft black fringe falling over the brows";
+const HIGH_F =
+  "a striking, memorable 'visual center' beauty that stands out at first glance: a very small face, a sharp V-line jaw with a slim pointed chin and a long slender neck; flawless luminous porcelain skin (fine natural texture still visible); large eyes with defined double lids and long lashes — slightly upturned cat-like or deep doe eyes — with a subtle eyeliner wing; a high straight nose bridge with a small refined tip; full, well-defined lips with a glossy rosy or berry tint; polished but natural makeup (soft contour, light shimmer on the lids); a refined overall beauty";
+const HIGH_M = "a very small face, a sharp jaw, a high nose bridge, clear skin, deep double-lid eyes, neat or soft-fringe hair and model-like proportions";
+
+/** 외모 수준에 맞는 묘사. 낮아도 존중하는 사실적인 묘사로 */
+export function appealText(appeal: number, b: Pick<LookBasics, "age" | "gender">): string {
+  const F = gk(b) === "F";
+  const who = `${ageBand(b.age)} Korean ${F ? "woman" : "man"}`;
+  const a = /^[aeiou]/i.test(who) ? "an" : "a";
+  const real = "Still a real adult person in a natural phone photo — not a stage, magazine or ad look, and not resembling any real celebrity.";
+  switch (appealTier(appeal)) {
+    case "plain":
+      return `APPEARANCE LEVEL (plain): an ordinary, plain-looking ${who} — average, slightly uneven features, a somewhat wide face with fuller cheeks, smaller eyes, ${F ? "little or no makeup" : "no grooming beyond the basics"}, some natural skin texture. A real everyday person who is neat and clean; not a caricature, not unkempt, no exaggerated flaws.`;
+    case "average":
+      return `APPEARANCE LEVEL (typical pretty, mid): ${a} ${who} with ${F ? MID_F : MID_M}. ${real}`;
+    case "pretty":
+      // 75~87: 화면의 '예쁨' 구간이라 높은 단계 묘사를 쓰되 조금 덜 화려하게
+      return `APPEARANCE LEVEL (high): ${a} ${who} with ${F ? HIGH_F : HIGH_M}, a little softer and less glamorous than the very top level. ${real}`;
+    default:
+      return `APPEARANCE LEVEL (high): ${a} ${who} with ${F ? HIGH_F : HIGH_M}. ${real}`;
+  }
+}
+
 /* ───────── 얼굴 ───────── */
 
 const FACE_TYPE_EN: Record<FaceType, string> = {
@@ -449,7 +493,7 @@ const FACE_TPL: Record<FaceType, FaceTpl> = {
   고양이상: { eyeTilt: ["up"], eyeShape: ["almond", "upturned"], eyeSize: ["medium"], jawline: ["defined", "v-line"], shape: ["oval", "heart", "diamond"], noseHeight: ["medium", "high"], browShape: ["angled", "straight"], lipThickness: ["medium", "thin"] },
   여우상: { eyeTilt: ["up"], eyeShape: ["narrow", "upturned"], eyeSize: ["small", "medium"], jawline: ["v-line", "defined"], shape: ["oval", "diamond", "oblong"], noseHeight: ["high"], noseTip: ["pointed"], chinLength: ["medium", "long"], cheekbones: ["high", "medium"] },
   강아지상: { eyeTilt: ["down", "neutral"], eyeShape: ["droopy", "round"], eyeSize: ["large", "medium"], jawline: ["soft", "rounded"], shape: ["round", "oval"], noseTip: ["rounded", "button"], cheekVolume: ["medium", "high"], browShape: ["soft arch", "straight"] },
-  토끼상: { eyeTilt: ["neutral"], eyeShape: ["round"], eyeSize: ["large"], jawline: ["soft", "v-line"], shape: ["oval", "heart"], philtrum: ["short"], noseLength: ["short"], noseTip: ["button", "rounded"], lipThickness: ["medium", "full"] },
+  토끼상: { eyeTilt: ["neutral"], eyeShape: ["round"], eyeSize: ["large"], jawline: ["soft", "v-line"], shape: ["oval", "heart"], philtrum: ["short"], noseLength: ["short"], noseTip: ["button", "rounded"], lipThickness: ["medium", "thick"] },
   곰상: { eyeTilt: ["neutral", "down"], eyeShape: ["round", "narrow"], eyeSize: ["small", "medium"], jawline: ["rounded", "soft", "angular"], shape: ["round", "square"], cheekVolume: ["high", "medium"], browThickness: ["thick"], noseTip: ["rounded", "slightly bulbous"] },
   사슴상: { eyeTilt: ["neutral", "down"], eyeShape: ["almond", "round"], eyeSize: ["large"], jawline: ["soft", "v-line"], shape: ["oval", "oblong"], noseHeight: ["medium", "high"], lipThickness: ["medium"], cheekbones: ["medium"] },
   공룡상: { eyeTilt: ["neutral", "up"], eyeShape: ["narrow", "almond"], eyeSize: ["small", "medium"], jawline: ["angular", "defined"], shape: ["oblong", "square"], noseLength: ["long"], noseHeight: ["high"], chinLength: ["long"], browThickness: ["thick"], browShape: ["straight", "angled"] },
@@ -523,7 +567,7 @@ export function generateFace(b: LookBasics, seed: string): Face {
     noseLength: f("noseLength", ["short", "medium", "medium", "long"]),
     noseHeight: f("noseHeight", ["low", "medium", "medium", "high"]),
     noseTip: f("noseTip", ["rounded", "button", "pointed", "slightly bulbous"]),
-    lipThickness: f("lipThickness", ["thin", "medium", "medium", "full"]),
+    lipThickness: f("lipThickness", ["thin", "medium", "medium", "thick"]),
     lipWidth: f("lipWidth", ["small", "medium", "medium", "large"]),
     philtrum: f("philtrum", ["short", "medium", "medium", "long"]),
     jawline: f("jawline", F ? ["soft", "rounded", "v-line", "defined"] : ["rounded", "defined", "angular", "soft"]),
@@ -539,7 +583,7 @@ export function generateFace(b: LookBasics, seed: string): Face {
       ["deep tan", 0.3 + tan * 6],
     ]),
     skinTexture: pick(r, ["clear with visible pores", "slightly oily t-zone", "dry patches", "a few faint acne marks", "light freckling"]),
-    marks: pickN(r, F ? MARKS : MARKS.filter((m) => !m.includes("beauty mark")), pickW(r, [[0, 45], [1, 40], [2, 15]])),
+    marks: pickN(r, F ? MARKS : MARKS.filter((m) => !m.includes("beauty mark")), pickW(r, [[0, 50], [1, 40], [2, 10]])),
     asymmetry: pick(r, ASYM),
     defaultExpression: s.outgoing ? pick(r, ["bright open smile", "slight closed-mouth smile"]) : s.calm || s.shy ? pick(r, ["calm neutral", "slight closed-mouth smile", "cool deadpan"]) : pick(r, ["slight closed-mouth smile", "calm neutral", "sleepy relaxed", "subtle pout"]),
     impression: "",
@@ -548,13 +592,104 @@ export function generateFace(b: LookBasics, seed: string): Face {
   // 20대 초중반은 인중이 길거나 얼굴이 아주 긴 쪽을 덜 고른다 (나이 들어 보이지 않게)
   if (b.age <= 24 && face.philtrum === "long" && r() < 0.6) face.philtrum = "medium";
   if (b.age <= 24 && face.shape === "oblong" && r() < 0.4) face.shape = "oval";
+  applyAppeal(face, looksOf(b), F, r);
   face.ratio = r2(clamp({ oval: 1.38, round: 1.25, oblong: 1.5, square: 1.3, heart: 1.36, diamond: 1.4 }[face.shape] + normal(r, 0, 0.03), 1.2, 1.55));
   face.impression = `${pick(r, FACE_TYPE_KO[faceType])} ${faceType}`;
   return normalizeFace(face, b);
 }
 
-export function normalizeFace(face: Face, b: Pick<LookBasics, "age" | "gender">): Face {
+/** 외모 수준에 맞게 얼굴 특징을 기울인다 (높을수록 기준 얼굴 쪽으로). 같은 시드면 같은 결과 */
+type FaceTarget = Partial<{ [K in keyof Face]: readonly Face[K][] }>;
+const TARGET_F: Record<AppealTier, FaceTarget> = {
+  plain: {
+    eyeSize: ["small", "medium"],
+    eyelid: ["monolid", "hooded", "monolid"],
+    shape: ["round", "square"],
+    cheekVolume: ["high"],
+    jawline: ["rounded", "soft"],
+    noseTip: ["rounded", "slightly bulbous"],
+    skinTexture: ["slightly uneven tone with visible pores", "a few faint acne marks", "slightly oily t-zone"],
+    foreheadWidth: ["medium", "large"],
+  },
+  average: {
+    shape: ["oval", "round"],
+    chinLength: ["short"],
+    eyeSize: ["large"],
+    eyelid: ["double", "inner double"],
+    eyeShape: ["round", "almond"],
+    browShape: ["straight"],
+    skinTexture: ["clear, smooth with a natural glow"],
+    cheekVolume: ["medium", "high"],
+    noseTip: ["rounded", "button"],
+    noseLength: ["short", "medium"],
+    philtrum: ["short"],
+    jawline: ["soft", "v-line"],
+    lipThickness: ["medium", "thick"],
+  },
+  pretty: {
+    shape: ["oval", "heart"],
+    chinLength: ["short", "medium"],
+    eyeSize: ["large"],
+    eyelid: ["double", "inner double"],
+    eyeShape: ["almond", "round", "upturned"],
+    browShape: ["straight", "soft arch"],
+    skinTexture: ["clear, smooth with a natural glow"],
+    cheekVolume: ["medium"],
+    noseHeight: ["medium", "high"],
+    noseTip: ["pointed", "button"],
+    noseLength: ["short", "medium"],
+    philtrum: ["short"],
+    jawline: ["v-line"],
+    lipThickness: ["medium", "thick"],
+  },
+  veryPretty: {
+    shape: ["oval", "heart"],
+    chinLength: ["short", "medium"],
+    eyeSize: ["large"],
+    eyelid: ["double"],
+    eyeShape: ["almond", "upturned", "round"],
+    browShape: ["straight", "soft arch"],
+    skinTexture: ["clear, smooth with a natural glow"],
+    skinTone: ["fair cool", "fair neutral"],
+    cheekVolume: ["low", "medium"],
+    cheekbones: ["medium"],
+    noseHeight: ["high"],
+    noseTip: ["pointed"],
+    noseLength: ["medium", "short"],
+    philtrum: ["short"],
+    jawline: ["v-line"],
+    lipThickness: ["thick"],
+    lipWidth: ["medium"],
+    foreheadWidth: ["small", "medium"],
+  },
+};
+const TARGET_M: Record<AppealTier, FaceTarget> = {
+  plain: TARGET_F.plain,
+  average: { eyeSize: ["large", "medium"], eyelid: ["double", "inner double"], skinTexture: ["clear with visible pores", "clear, smooth with a natural glow"], skinTone: ["fair neutral", "fair cool", "light warm"], jawline: ["soft", "defined"], noseTip: ["rounded", "pointed"], browShape: ["straight"] },
+  pretty: { eyeSize: ["large", "medium"], eyelid: ["double"], skinTexture: ["clear with visible pores", "clear, smooth with a natural glow"], jawline: ["defined", "v-line"], noseHeight: ["high"], noseTip: ["pointed"], shape: ["oval"] },
+  veryPretty: { eyeSize: ["large"], eyelid: ["double"], skinTexture: ["clear, smooth with a natural glow"], skinTone: ["fair neutral", "fair cool"], jawline: ["defined", "v-line"], noseHeight: ["high"], noseTip: ["pointed"], shape: ["oval"], chinLength: ["medium"], foreheadWidth: ["small", "medium"] },
+};
+
+function applyAppeal(face: Face, appeal: number, F: boolean, r: () => number) {
+  face.appeal = appeal;
+  const tier = appealTier(appeal);
+  // 75 이상(예쁨)은 높은 단계 기준 얼굴 쪽으로 (88 미만은 조금 덜 강하게)
+  const target = (F ? TARGET_F : TARGET_M)[tier === "pretty" ? "veryPretty" : tier];
+  const p = tier === "plain" ? 0.7 : tier === "average" ? 0.75 : tier === "pretty" ? 0.85 : 0.95;
+  for (const k of Object.keys(target) as (keyof Face)[]) {
+    const vals = target[k] as readonly unknown[] | undefined;
+    if (!vals?.length || vals.includes(face[k]) || r() >= p) continue;
+    (face as Record<string, unknown>)[k] = vals[Math.floor(r() * vals.length) % vals.length];
+  }
+  // 평범한 얼굴에 '날렵한 여우상' 같은 인상은 어울리지 않는다
+  if (tier === "plain" && (face.faceType === "여우상" || face.faceType === "고양이상") && r() < 0.7) face.faceType = pick(r, ["곰상", "강아지상", "토끼상"] as const);
+  if (tier !== "plain") face.marks = face.marks.filter((m) => !/scar|freckl|neck/.test(m)).slice(0, 1);
+  if (tier === "veryPretty" || tier === "pretty") face.marks = face.marks.filter((m) => /beauty mark|mole under the left eye|near the right eyebrow/.test(m));
+}
+
+export function normalizeFace(face: Face, b: Pick<LookBasics, "age" | "gender" | "looks">): Face {
   const x = { ...face, marks: (face.marks ?? []).slice(0, 4).map((m) => String(m).slice(0, 80)) };
+  x.appeal = Math.round(clamp(Number(face.appeal ?? looksOf(b)), 0, 100));
   x.ratio = r2(clamp(Number(x.ratio) || 1.35, 1.2, 1.55));
   x.asymmetry = String(x.asymmetry ?? "").slice(0, 120);
   x.impression = String(x.impression ?? "").slice(0, 40);
@@ -570,16 +705,16 @@ function faceAgeCue(age: number) {
   return `face of a ${age}-year-old, natural age signs appropriate to that age`;
 }
 
-export function describeFace(x: Face, b: Pick<LookBasics, "age" | "gender">): string {
+export function describeFace(x: Face, b: Pick<LookBasics, "age" | "gender" | "looks">): string {
   const eyes = `${x.eyeSize} ${x.eyeShape} eyes with ${x.eyelid === "monolid" ? "monolids" : x.eyelid === "inner double" ? "inner (tapered) double eyelids" : x.eyelid === "hooded" ? "hooded lids" : "clear double eyelids"}, ${x.eyeTilt === "up" ? "slightly upturned outer corners" : x.eyeTilt === "down" ? "slightly downturned outer corners" : "level eye line"}, ${x.eyeSpacing} spacing`;
   const nose = `${x.noseLength} nose with a ${x.noseHeight} bridge and ${x.noseTip} tip`;
-  const lips = `${x.lipThickness} ${x.lipWidth}-width lips, ${x.philtrum} philtrum`;
+  const lips = `${x.lipThickness === "thick" ? "full" : x.lipThickness} ${x.lipWidth}-width lips, ${x.philtrum} philtrum`;
   return [
     `${cap(x.shape)} face (length-to-width about ${x.ratio}), ${x.foreheadWidth} ${x.foreheadHeight}-set forehead; ${eyes}; ${x.browThickness} ${x.browShape} brows; ${nose}; ${lips};`,
     `${x.jawline} jawline with a ${x.chinLength} chin, ${x.cheekbones} cheekbones and ${x.cheekVolume} cheek volume; ${x.skinTone} skin, ${x.skinTexture}.`,
     x.marks.length ? `Distinctive marks: ${x.marks.join("; ")}.` : "",
-    `Natural asymmetry: ${x.asymmetry}. Korean "${FACE_TYPE_EN[x.faceType]}" impression. Usual expression: ${x.defaultExpression}. ${faceAgeCue(b.age)}.`,
-    `An ordinary, naturally attractive Korean ${gk(b) === "F" ? "woman" : "man"} — not a celebrity, idol or model face.`,
+    `Natural asymmetry: ${appealTier(x.appeal ?? looksOf(b)) === "plain" ? x.asymmetry : `${x.asymmetry} (barely noticeable)`}. Korean "${FACE_TYPE_EN[x.faceType]}" impression. Usual expression: ${x.defaultExpression}. ${faceAgeCue(b.age)}.`,
+    appealText(x.appeal ?? looksOf(b), b),
   ]
     .filter(Boolean)
     .join(" ");
@@ -590,7 +725,7 @@ export function describeFace(x: Face, b: Pick<LookBasics, "age" | "gender">): st
 type HairTpl = Omit<Hair, "color" | "dyed" | "thickness" | "volume" | "situational" | "description"> & { w: (b: LookBasics, s: Signals) => number };
 
 const HAIR_F: HairTpl[] = [
-  { length: "chest", bangs: "see-through", parting: "center", texture: "straight", usualStyle: "long straight hair worn down with wispy see-through bangs, a few flyaways", w: (b) => (b.age <= 27 ? 26 : 10) },
+  { length: "chest", bangs: "see-through", parting: "center", texture: "straight", usualStyle: "long straight hair worn down with airy see-through bangs over the forehead, a few flyaways", w: (b) => (b.age <= 27 ? 26 : 10) },
   { length: "chest", bangs: "curtain", parting: "center", texture: "slight wave", usualStyle: "long layered 'hush cut' with curtain bangs framing the face, ends flipped slightly outward", w: (b, s) => (b.age <= 28 ? 18 : 6) + s.fashion * 8 },
   { length: "collarbone", bangs: "side-swept", parting: "side", texture: "c-curl perm", usualStyle: "collarbone-length hair with a soft C-curl at the ends, tucked behind one ear", w: () => 18 },
   { length: "shoulder", bangs: "none", parting: "6:4", texture: "straight", usualStyle: "neat shoulder-length straight cut, low-maintenance", w: (b, s) => 8 + (b.age >= 28 ? 10 : 0) + s.office * 6 },
@@ -598,6 +733,9 @@ const HAIR_F: HairTpl[] = [
   { length: "chest", bangs: "none", parting: "center", texture: "wavy", usualStyle: "long loose waves (build perm), center part", w: (b) => (b.age >= 23 ? 12 : 5) },
   { length: "chest", bangs: "see-through", parting: "center", texture: "straight", usualStyle: "long straight hair usually pulled into a high ponytail, baby hairs at the temples", w: (b, s) => 4 + athleticOf(s) * 30 },
   { length: "ear", bangs: "side-swept", parting: "side", texture: "straight", usualStyle: "short layered cut around the ears, slightly tousled", w: (b, s) => 3 + s.creative * 3 + athleticOf(s) * 4 },
+  { length: "shoulder", bangs: "none", parting: "side", texture: "straight", usualStyle: "plain shoulder-length hair, a little flat, simply tucked behind the ears, not styled", w: (b) => (appealTier(looksOf(b)) === "plain" ? 60 : 0) },
+  { length: "waist", bangs: "see-through", parting: "center", texture: "straight", usualStyle: "long, very glossy straight hair worn down, sleek and well-kept, with airy see-through bangs over the forehead", w: (b) => (appealTier(looksOf(b)) === "veryPretty" ? 30 : 0) },
+  { length: "waist", bangs: "none", parting: "center", texture: "straight", usualStyle: "long, very glossy straight hair worn down, sleek and well-kept, tucked behind one ear", w: (b) => (appealTier(looksOf(b)) === "veryPretty" ? 20 : 0) },
 ];
 const HAIR_M: HairTpl[] = [
   { length: "short", bangs: "comma", parting: "6:4", texture: "down perm", usualStyle: "comma-hair style: bangs swept into a soft comma curve exposing part of the forehead, sides pressed with a down perm", w: (b) => (b.age <= 29 ? 24 : 8) },
@@ -606,26 +744,41 @@ const HAIR_M: HairTpl[] = [
   { length: "ear", bangs: "curtain", parting: "center", texture: "slight wave", usualStyle: "center-parted curtain hair with a soft wave, ear length", w: (b, s) => 8 + s.fashion * 10 + s.music * 6 },
   { length: "short", bangs: "full", parting: "none", texture: "straight", usualStyle: "see-through dandy cut with bangs down over the forehead, unstyled", w: (b, s) => (b.age <= 25 ? 16 : 6) + s.gamer * 6 + s.student * 5 },
   { length: "buzz", bangs: "none", parting: "none", texture: "straight", usualStyle: "buzz cut", w: () => 2 },
+  { length: "short", bangs: "full", parting: "none", texture: "straight", usualStyle: "plain short haircut, a bit overgrown and unstyled", w: (b) => (appealTier(looksOf(b)) === "plain" ? 50 : 0) },
 ];
+
+/** 외모 단계별로 어울리는 머리를 더 자주 고른다 (높음: 길고 윤기 나는 생머리, 보통: 앞머리 있는 긴 머리·허쉬컷) */
+function hairTierWeight(t: HairTpl, tier: AppealTier): number {
+  const long = t.length === "chest" || t.length === "waist";
+  if (tier === "veryPretty") return long && t.texture === "straight" ? 6 : long ? 1.5 : 0.3;
+  if (tier === "average" || tier === "pretty") return long && t.bangs !== "none" ? 4 : long ? 1.5 : 0.3;
+  return /plain/.test(t.usualStyle) ? 3 : long ? 0.4 : 1;
+}
 
 export function generateHair(b: LookBasics, seed: string, fashionInterest = 50): Hair {
   const r = rng(`hair:${seed}`);
   const s = signalsOf(b);
   const F = gk(b) === "F";
-  const tpl = pickW(r, (F ? HAIR_F : HAIR_M).map((t) => [t, t.w(b, s)] as [HairTpl, number]));
-  const dyeChance = clamp(0.15 + fashionInterest / 250 + (b.age <= 26 ? 0.12 : 0) - s.office * 0.15 - (F ? 0 : 0.12), 0.03, 0.7);
-  const dyed = r() < dyeChance;
-  const color = dyed ? pick(r, F ? (["ash brown", "milk brown", "chocolate brown", "dark brown", "ash gray"] as const) : (["ash brown", "dark brown", "chocolate brown", "ash gray"] as const)) : pick(r, ["natural black", "natural black", "soft black", "dark brown"] as const);
+  const tier = appealTier(looksOf(b));
+  const tpl = pickW(r, (F ? HAIR_F : HAIR_M).map((t) => [t, t.w(b, s) * (F ? hairTierWeight(t, tier) : 1)] as [HairTpl, number]));
+  const dyeChance = clamp(0.15 + fashionInterest / 250 + (b.age <= 26 ? 0.12 : 0) - s.office * 0.15 - (F ? 0 : 0.12) - (F && tier !== "plain" ? 0.25 : 0), 0.03, 0.7);
+  // 높은 단계 기준: 길고 윤기 나는 검은 생머리
+  const dyed = r() < (F && tier === "veryPretty" ? dyeChance * 0.25 : dyeChance);
+  const color = dyed
+    ? pick(r, F ? (["ash brown", "milk brown", "chocolate brown", "dark brown", "ash gray"] as const) : (["ash brown", "dark brown", "chocolate brown", "ash gray"] as const))
+    : F && tier === "veryPretty"
+      ? pick(r, ["natural black", "soft black", "soft black"] as const)
+      : pick(r, ["natural black", "natural black", "soft black", "dark brown"] as const);
   const hair: Hair = {
     length: tpl.length,
     bangs: tpl.bangs,
     parting: tpl.parting,
     texture: tpl.texture,
-    usualStyle: tpl.usualStyle,
+    usualStyle: F && tier === "veryPretty" && tpl.texture === "straight" && !/glossy/.test(tpl.usualStyle) ? `${tpl.usualStyle.replace(/^long straight hair/, "long, very glossy straight hair").replace(", a few flyaways", "")}, sleek and well-kept` : tpl.usualStyle,
     color,
     dyed,
-    thickness: pick(r, ["thin", "medium", "medium", "thick"] as const),
-    volume: pick(r, ["low", "medium", "medium", "high"] as const),
+    thickness: F && tier !== "plain" ? pick(r, ["medium", "medium", "thick"] as const) : pick(r, ["thin", "medium", "medium", "thick"] as const),
+    volume: F && tier !== "plain" ? pick(r, ["medium", "medium", "high"] as const) : pick(r, ["low", "medium", "medium", "high"] as const),
     situational: F
       ? {
           workout: "tied up in a high ponytail with a plain hair tie, loose strands at the temples",
@@ -733,15 +886,17 @@ export function generateFashion(b: LookBasics, seed: string): FashionProfile {
         : age <= 29
           ? "20대 후반: 직업·생활에 맞춘 출퇴근·캐주얼·데이트·운동복"
           : "30대 이상: 직업과 취향 중심, 일부러 나이 들어 보이게 하지 않음";
-  const makeup = F
-    ? s.gymJob || athleticOf(s) > 0.6
-      ? "minimal makeup: sunscreen, tinted lip balm, groomed brows"
-      : age <= 24
-        ? "light everyday makeup: soft tinted lips, natural brows, thin or no eyeliner, real skin texture visible"
-        : age <= 29
-          ? "light-to-moderate everyday makeup: even base, soft eyeliner, MLBB lips"
-          : "minimal neat makeup: light base, natural brows, nude lips"
-    : "no makeup (maybe sunscreen and lip balm)";
+  const tier = appealTier(looksOf(b));
+  const pretty = tier === "pretty" || tier === "veryPretty";
+  let makeup = "no makeup (maybe sunscreen and lip balm)";
+  if (F) {
+    if (tier === "plain") makeup = "little or no makeup: lip balm, untouched brows, bare skin";
+    else if (tier === "veryPretty" || tier === "pretty") makeup = "polished but natural makeup: luminous light base, soft contour, light shimmer on the lids, a subtle eyeliner wing, glossy rosy or berry lips";
+    else if (s.gymJob || athleticOf(s) > 0.6) makeup = "minimal makeup: sunscreen, tinted lip balm, groomed brows";
+    else if (age <= 25) makeup = pretty || tier === "average" ? "light natural Korean daily makeup: light dewy base, natural flush on the cheeks, soft straight brows, glossy pink or coral gradient lips" : "light everyday makeup: soft tinted lips, natural brows, thin or no eyeliner, real skin texture visible";
+    else if (age <= 29) makeup = "light-to-moderate everyday makeup: even base, soft eyeliner, MLBB lips";
+    else makeup = "minimal neat makeup: light base, natural brows, nude lips";
+  }
   return { primary, secondary, interest, budget, fit, palette, avoid, notes, makeup };
 }
 

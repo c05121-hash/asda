@@ -30,7 +30,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "아직 이 사진을 받을 만한 사이가 아니에요." }, { status: 403 });
   }
   try {
-    const { url, reused } = await takePhoto(c, { kind, scene, purpose: "dm", allowReuse: true });
+    const { url, reused } = await takePhoto(c, { kind, scene, purpose: "dm", allowReuse: true, affinity });
     // 스토리에 올릴 만한 순간이면 캐릭터 스토리에도 올린다
     if (story && !reused) {
       await addStory({

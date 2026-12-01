@@ -235,6 +235,22 @@ export default function AppearanceEditor({ value, onChange, basics, characterId,
             "face",
             LOOK_PART_LABEL.face,
             <>
+              <div>
+                <label htmlFor={`${uid}-appeal`} className="text-xs text-mist">
+                  외모 수준 (0~100)
+                </label>
+                <input
+                  id={`${uid}-appeal`}
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  className={`mt-1 ${field}`}
+                  value={value?.face.appeal ?? ""}
+                  disabled={disabled || !value || locked("face")}
+                  onChange={(e) => set("face", { appeal: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))) })}
+                />
+              </div>
               {select("face", "faceType", FACE_TYPES, (v) => v)}
               {select("face", "shape", FACE_SHAPES)}
               {select("face", "eyeSize", SIZE3)}

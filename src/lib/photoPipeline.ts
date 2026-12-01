@@ -5,12 +5,12 @@ import type { Character } from "./characters";
 import { todayKST } from "./events";
 import { generateIdentityShot, startIdentityJob, subjectOf, type IdentitySubject } from "./identity";
 import { generateImage, inlineWebp } from "./imageQueue";
-import { generateLook } from "./lookGen";
+import { DEFAULT_LOOKS, appealText, generateLook } from "./lookGen";
 import { getLook, updateLook } from "./lookStore";
 import { IDENTITY_SHOTS, type IdentityShot, type Look, type LookBasics, type ProfilePicType, type QaResult, type ShotKind } from "./lookTypes";
 import { chooseOutfit, situationAt, weatherFor, type Mode, type Slot } from "./outfit";
 import { findOutfitRef, findReusable, readMeta, saveMeta, type PhotoMeta, type PhotoPurpose } from "./photoMeta";
-import { buildPhotoPrompt, identityShotsFor, type PromptRef, type PromptSituation } from "./photoPrompt";
+import { buildPhotoPrompt, decideWear, hairCheckText, identityShotsFor, wornItems, type PromptRef, type PromptSituation, type Wear } from "./photoPrompt";
 import { checkPhoto, qaRank } from "./photoQA";
 import { CARD_ALLOW, chooseCards, type RefTag } from "./references";
 
@@ -34,6 +34,10 @@ export type TakePhotoInput = {
   allowReuse?: boolean;
   variant?: "mirror" | "friend";
   profileType?: ProfilePicType;
+  /** DM 호감도 (구도 카드 고를 때) */
+  affinity?: number;
+  /** 이 구도 카드를 쓴다 (개발자 미리보기용) */
+  card?: string;
   /** 저장 위치 (기본: .data/avatars) */
   save?: (buf: Buffer) => Promise<string>;
 };
@@ -46,6 +50,8 @@ type Target = {
   situation: PromptSituation & { outfitKey?: string; date: string; slot: string; activityKey: string };
   /** 기준 이미지가 없을 때 쓰는 예전 프로필 이미지 */
   fallbackImage?: string | null;
+  /** 요청한 장면 (영어) */
+  scene?: string;
 };
 
 /* ───────── 참고 이미지 ───────── */
@@ -77,7 +83,41 @@ async function identityRefs(t: Target, kind: ShotKind, opts: { base?: ShotKind; 
   return refs;
 }
 
-function tagsFor(t: Target, kind: ShotKind): RefTag[] {
+/* ───────── 친구·장면 ───────── */
+
+const FRIEND_RE = /\b(friends?|together|with (her|his|my) (boyfriend|girlfriend|partner)|on a date|date night|classmates?|bandmates?|teammates?)\b|친구|함께|데이트|동기|언니|오빠|누나/i;
+
+/** 지금 친구(또는 데이트 상대)와 같이 있는지. 친구가 찍어 주는 사진은 이때만 쓴다 */
+export function isWithFriend(scene: string | undefined, activity: { activityEn: string; activityKo: string }): boolean {
+  return FRIEND_RE.test(`${scene ?? ""} ${activity.activityEn} ${activity.activityKo}`);
+}
+
+/** 장면 글에서 장소 태그를 뽑는다 (구도 카드 고를 때) */
+function sceneTags(scene?: string): RefTag[] {
+  if (!scene) return [];
+  const s = scene.toLowerCase();
+  const t: RefTag[] = [];
+  if (/\b(car|taxi|back seat|passenger seat|road trip|drive)\b/.test(s)) t.push("car");
+  if (/\b(cafe|coffee|dessert|cake|bakery)\b|카페/.test(s)) t.push("cafe", "food");
+  if (/\b(restaurant|dinner|lunch|meal|food)\b/.test(s)) t.push("food");
+  if (/\b(salon|hair appointment|hairdresser)\b|미용실/.test(s)) t.push("salon");
+  if (/\b(bed|pillow|bedroom|at home|my room)\b/.test(s)) t.push("home");
+  if (/\b(shop|store|shopping|fitting room|mall)\b/.test(s)) t.push("shop");
+  if (/\b(gym|workout)\b/.test(s)) t.push("gym");
+  if (/\b(subway|bus|train)\b/.test(s)) t.push("transit");
+  return t;
+}
+
+/** 장면 글로 실내/실외를 다시 정한다 (모르면 그대로) */
+function sceneIndoor(scene: string | undefined, fallback: boolean): boolean {
+  if (!scene) return fallback;
+  const s = scene.toLowerCase();
+  if (/\b(street|sidewalk|outdoors?|outside|park|crosswalk|beach|alley|parking lot|road|riverside)\b/.test(s) && !/\b(car|taxi)\b/.test(s)) return false;
+  if (/\b(cafe|room|home|bed|car|taxi|salon|store|shop|library|restaurant|indoors?|inside|elevator|restroom|gym|office|class|mall|subway|bus)\b/.test(s)) return true;
+  return fallback;
+}
+
+function tagsFor(t: Target, kind: ShotKind, wear: Wear): RefTag[] {
   const s = t.situation;
   const tags: RefTag[] = [s.indoor ? "indoor" : "outdoor", /night|evening|after midnight/.test(s.timeEn) ? "night" : "day", "winter"];
   const k = s.activityKey;
@@ -92,10 +132,13 @@ function tagsFor(t: Target, kind: ShotKind): RefTag[] {
   if (["lunch", "gukbap", "friends"].includes(k)) tags.push("food");
   if (["drawing", "homeDesk", "office", "publisher"].includes(k)) tags.push("desk");
   if (t.look.photography.subjects.includes("pets") && ["home", "catsHome", "sleep"].includes(k)) tags.push("pets");
-  if (t.situation.items.some((i) => i.category === "hat" && /cap/.test(i.name))) tags.push("cap");
+  // 모자·마스크는 이번 사진에서 쓸 때만 그런 구도 카드를 고른다
+  if (wear.hat && t.situation.items.some((i) => i.category === "hat" && /cap/.test(i.name))) tags.push("cap");
+  if (wear.mask) tags.push("mask");
   const p = t.look.photography;
   tags.push(p.faceExposure === "full" ? "faceVisible" : "faceHidden");
   if (kind === "night") tags.push("night");
+  tags.push(...sceneTags(t.scene));
   return [...new Set(tags)];
 }
 
@@ -109,6 +152,34 @@ function storyBase(t: Target): Exclude<ShotKind, "story"> {
   return p.frontCamera >= 55 ? "selfie" : "daily";
 }
 
+const isNight = (t: Target) => /night|evening|after midnight/.test(t.situation.timeEn);
+
+/** 누가 폰을 들고 있는지에 따라 보일 수 있는 손 (품질 검사용). 친구가 찍거나 시점 사진이면 없음 */
+function handRuleFor(shot: ShotKind, opts: { variant?: "mirror" | "friend"; profileType?: ProfilePicType }): string | undefined {
+  const selfie = "Front-camera selfie: one of the character's hands holds the phone (out of frame or only the forearm at the edge; the phone itself is not visible), so at most ONE other hand may be visible.";
+  const mirror = "Mirror selfie: one hand holds the phone, which is visible in the reflection; at most ONE other free hand may be visible.";
+  if (shot === "selfie") return selfie;
+  if (shot === "mirror" || (shot === "ootd_full" && opts.variant === "mirror")) return mirror;
+  if (shot === "ootd_top")
+    return "Self-taken top-down outfit shot: one arm is raised above the head holding the phone (that arm, hand or the phone edge may show at a top corner), so at most ONE other hand of the character may be visible lower in the frame. The camera looks down at about 45–75 degrees from above the head (shoulders large at the top, shoes small at the bottom).";
+  if (shot === "profile") return opts.profileType === "natural_selfie" ? selfie : opts.profileType === "mirror_partial" ? mirror : undefined;
+  return undefined;
+}
+
+/** 누가 찍었어야 하는지 (품질 검사: 스스로 찍은 사진이 남이 찍은 것처럼 나오면 안 된다) */
+function cameraHolderFor(shot: ShotKind, opts: { variant?: "mirror" | "friend"; profileType?: ProfilePicType; selfieCard: boolean; withFriend: boolean }): string | undefined {
+  const front = "SELF-TAKEN by the character with the front camera at arm's length (not taken by anyone else).";
+  const mirror = "SELF-TAKEN by the character in a mirror: she holds the phone and it is visible in the reflection.";
+  if (shot === "selfie" || (shot === "daily" && opts.selfieCard)) return front;
+  if (shot === "night") return opts.withFriend ? undefined : front;
+  if (shot === "mirror" || (shot === "ootd_full" && opts.variant === "mirror")) return mirror;
+  if (shot === "ootd_top") return "SELF-TAKEN by the character: her own raised arm holds the phone high above her head, angled down at her outfit. It must NOT look like a third person, tripod or drone photographing her from above.";
+  if (shot === "friend" || (shot === "ootd_full" && opts.variant === "friend")) return "Taken by the FRIEND she is with, from about 2–3 m away (the character is not holding the phone).";
+  if (shot === "daily") return "First-person POV by the character: she holds the phone and is not in the picture (except maybe a hand or sleeve).";
+  if (shot === "profile") return opts.profileType === "natural_selfie" ? front : opts.profileType === "mirror_partial" ? mirror : undefined;
+  return undefined;
+}
+
 /* ───────── 핵심 ───────── */
 
 async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: Buffer; meta: Omit<PhotoMeta, "id" | "createdAt" | "url"> }> {
@@ -117,29 +188,45 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
   const base = kind === "story" ? (input.base ?? storyBase(t)) : undefined;
   const shot = base ?? kind;
   const p = t.look.photography;
-  // 전신 OOTD는 거울/친구 중 하나로 정하고, 구도 카드도 거기에 맞춘다
-  const variant = shot === "ootd_full" ? (input.variant ?? (p.mirrorSelfie >= p.fullBody && t.situation.indoor ? "mirror" : "friend")) : input.variant;
+  // 장면이 있으면 장면이 실내인지 다시 본다
+  if (input.scene) t = { ...t, scene: input.scene, situation: { ...t.situation, indoor: sceneIndoor(input.scene, t.situation.indoor) } };
+  // 친구가 찍어 주는 사진은 지금 친구와 같이 있을 때만. 전신 OOTD 기본은 스스로 찍는 전신 거울 셀카
+  const withFriend = isWithFriend(input.scene, t.situation);
+  const variant = shot === "ootd_full" ? (withFriend && input.variant !== "mirror" ? "friend" : "mirror") : input.variant;
   const opts = { base, profileType: input.profileType ?? (kind === "profile" ? p.profilePic : undefined), variant };
   // 항공샷·친구가 찍는 전신은 보통 가게·건물 바로 밖 길에서 찍는다 (밖이니 아우터를 입는다)
   if ((shot === "ootd_top" || shot === "friend" || (shot === "ootd_full" && variant === "friend")) && t.situation.indoor && t.situation.mode === "out" && !input.scene) {
     t = { ...t, situation: { ...t.situation, indoor: false, activityEn: `on the sidewalk right outside, on the way (${t.situation.activityEn})` } };
   }
-  const idRefs = await identityRefs(t, kind, opts);
-  const refs: { role: "identity" | "outfit"; label: string; url: string; bytes: Buffer }[] = [...idRefs];
-  // 오늘 같은 옷을 찍은 사진이 있으면 옷 참고 이미지로 (요청당 이미지 최대 3장)
-  const clothesVisible = !["daily", "profile"].includes(shot);
-  if (clothesVisible && t.situation.outfitKey && refs.length < 3) {
-    const row = await findOutfitRef(t.subject.id, t.situation.outfitKey);
-    const bytes = row ? await loadImage(row.url) : null;
-    if (row && bytes) refs.push({ role: "outfit", label: "earlier photo of today's same outfit", url: row.url, bytes });
-  }
   const seed = `${t.subject.id}:${kind}:${t.situation.date}:${t.situation.slot}:${Date.now()}`;
+  // 모자·마스크·선글라스는 사진마다 정한다 (실내에서는 벗고, 밖에서도 가끔만)
+  const wearFor = (x: Target) =>
+    decideWear({ kind, base, profileType: opts.profileType, look: x.look, items: x.situation.items, indoor: x.situation.indoor, night: isNight(x) || kind === "night", transit: x.situation.activityKey === "commute", seed });
+  let wear = wearFor(t);
   const allow = shot === "profile" ? CARD_ALLOW[opts.profileType ?? ""] : shot === "ootd_full" ? CARD_ALLOW[`ootd_full:${variant}`] : undefined;
-  const cards = chooseCards({ kind: shot, tags: tagsFor(t, shot), look: t.look, seed, allow });
+  const cards = chooseCards({ kind: shot, tags: tagsFor(t, shot, wear), look: t.look, seed, allow, affinity: input.affinity, gender: t.subject.gender, force: input.card });
+  // 일상 사진이라도 셀카형 구도(차 안·디저트 윙크)면 얼굴이 나오는 셀카로 찍는다
+  const selfieCard = shot === "daily" && !!cards.composition?.selfie;
   // 거울 셀카는 구도 카드가 정한 거울 앞에서 찍는다 (도서관 책상 + 엘리베이터 거울이 섞이지 않게)
   const mirrorShot = shot === "mirror" || (shot === "ootd_full" && variant === "mirror");
   if (mirrorShot && cards.composition?.place && !input.scene) {
     t = { ...t, situation: { ...t.situation, indoor: true, activityEn: `${cards.composition.place} — a quick mirror photo on a short break (otherwise: ${t.situation.activityEn}); only this mirror spot is visible` } };
+    wear = wearFor(t);
+  }
+  const { worn, off } = wornItems(t.situation.items, wear);
+  const handRule = handRuleFor(selfieCard ? "selfie" : shot, opts);
+  const cameraHolder = cameraHolderFor(shot, { ...opts, selfieCard, withFriend });
+  const faceShown = shot !== "daily" || selfieCard;
+
+  const idRefs = await identityRefs(t, selfieCard ? "selfie" : kind, opts);
+  const refs: { role: "identity" | "outfit"; label: string; url: string; bytes: Buffer }[] = [...idRefs];
+  // 오늘 같은 옷을 찍은 사진이 있으면 옷 참고 이미지로 (요청당 이미지 최대 3장)
+  const clothesVisible = !["daily", "profile"].includes(shot);
+  if (clothesVisible && t.situation.outfitKey && refs.length < 3) {
+    // 기준 이미지를 다시 만들었으면 그 전 사진(예전 머리)은 옷 참고로 쓰지 않는다
+    const row = await findOutfitRef(t.subject.id, t.situation.outfitKey, t.look.identity.generatedAt);
+    const bytes = row ? await loadImage(row.url) : null;
+    if (row && bytes) refs.push({ role: "outfit", label: "earlier photo of today's same outfit", url: row.url, bytes });
   }
   const promptRefs: PromptRef[] = refs.map((r) => ({ role: r.role, label: r.label }));
   const parts = refs.map((r) => inlineWebp(r.bytes));
@@ -149,7 +236,7 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
   let fix = "";
   const started = Date.now();
   for (let n = 0; n <= maxRetries(); n++) {
-    const prompt = buildPhotoPrompt({ kind, base, subject: t.subject, look: t.look, situation: t.situation, scene: input.scene, cards, refs: promptRefs, fix: fix || undefined, variant, profileType: opts.profileType });
+    const prompt = buildPhotoPrompt({ kind, base, subject: t.subject, look: t.look, situation: t.situation, scene: input.scene, cards, refs: promptRefs, fix: fix || undefined, variant, profileType: opts.profileType, wear, withFriend });
     const res = await generateImage([...parts, { text: prompt.text }], prompt.aspect);
     const bytes = await sharp(res.bytes).resize(prompt.size[0], prompt.size[1], { fit: "cover" }).webp({ quality: 82 }).toBuffer();
     const qa = qaOn()
@@ -157,16 +244,21 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
           bytes,
           idRefs.map((r) => r.bytes),
           {
-            kind: base ?? kind,
-            request: `${kind}${base ? ` (${base})` : ""}${shot === "daily" ? " (first-person POV: the character holds the phone and is not visible, except maybe a hand or sleeve)" : ""} — ${input.scene ?? t.situation.activityEn}; ${cards.composition?.text ?? ""}`.slice(0, 700),
+            kind: selfieCard ? "selfie" : (base ?? kind),
+            request: `${kind}${base ? ` (${base})` : ""}${variant ? ` [${variant === "mirror" ? "self-taken mirror" : "taken by the friend she is with"}]` : ""}${shot === "daily" && !selfieCard ? " (first-person POV: the character holds the phone and is not visible, except maybe a hand or sleeve)" : ""} — ${input.scene ?? t.situation.activityEn}; ${cards.composition?.text ?? ""}`.slice(0, 700),
             age: t.subject.age,
             renderStyle: t.look.renderStyle,
             artStyle: t.look.artStyle,
             face: t.look.face.description,
             body: t.look.body.description,
-            hair: t.look.hair.description,
-            outfit: t.situation.items.map((i) => i.name).join(", ") || undefined,
-            context: `${t.situation.activityEn}; ${t.situation.weatherEn}; ${t.situation.timeEn}`,
+            hair: hairCheckText(t.look),
+            outfit: t.situation.items.length
+              ? `${worn.map((i) => i.name).join(", ")}${off.length ? `. NOT worn in this photo (must be absent): ${off.map((i) => i.name).join(", ")}` : ""}. ${[!wear.hat && "No hat/cap", !wear.mask && "no face mask", !wear.sunglasses && "no sunglasses"].filter(Boolean).join(", ")}.`
+              : undefined,
+            context: `${input.scene ?? t.situation.activityEn}; ${t.situation.weatherEn}; ${t.situation.timeEn}`,
+            handRule,
+            cameraHolder,
+            appeal: faceShown ? appealText(t.look.face.appeal ?? DEFAULT_LOOKS, t.subject) : undefined,
           },
         )
       : null;
@@ -186,6 +278,7 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
       prompt: best!.prompt,
       refs: refs.map((r) => ({ role: r.role, label: r.label, url: r.url })),
       cards: { composition: cards.composition?.id, style: cards.style?.id },
+      wear,
       model: best!.model,
       ms: Date.now() - started,
       attempts,
@@ -222,8 +315,10 @@ async function targetFor(c: Character, input: Pick<TakePhotoInput, "date" | "slo
 }
 
 /** 캐릭터 사진 한 장 (DM·피드·스토리·미리보기) */
-export async function takePhoto(c: Character, input: TakePhotoInput): Promise<TakePhotoResult> {
-  const t = await targetFor(c, input);
+export async function takePhoto(c: Character, req: TakePhotoInput): Promise<TakePhotoResult> {
+  const t = await targetFor(c, req);
+  // '친구가 찍어 준 사진'은 지금 친구와 같이 있을 때만. 아니면 스스로 찍은 셀카로
+  const input: TakePhotoInput = req.kind === "friend" && !isWithFriend(req.scene, t.situation) ? { ...req, kind: "selfie" } : req;
   // 기준 이미지가 없으면 백그라운드로 만들기 시작한다 (이번 사진은 예전 프로필로 대신)
   // (기본 캐릭터는 public/에 써야 하므로 개발자 마이그레이션 때만 만든다)
   if (!t.look.identity.front && c.creatorId !== "system" && input.purpose !== "test") startIdentityJob(c);

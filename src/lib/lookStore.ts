@@ -2,7 +2,7 @@ import "server-only";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { statsOf, type Character } from "./characters";
-import { BUILTIN_ART_STYLE, generateLook, normalizeLook } from "./lookGen";
+import { BUILTIN_ART_STYLE, generateLook, normalizeLook, BUILTIN_LOOKS_FLOOR } from "./lookGen";
 import { lookSchema } from "./lookSchema";
 import type { Look, LookBasics } from "./lookTypes";
 
@@ -25,7 +25,8 @@ export function basicsOf(c: Pick<Character, "id" | "name" | "age" | "gender" | "
     description: c.description,
     personality: c.personality,
     imageStyle: c.imageStyle,
-    looks: st.looks,
+    // 기본 캐릭터(히로인)는 확실히 예쁜 쪽에서 시작한다. 플레이어 수준에 맞춘 캐릭터는 스탯 그대로
+    looks: (c as Character).creatorId === "system" ? Math.max(st.looks, BUILTIN_LOOKS_FLOOR) : st.looks,
     wealth: st.wealth,
   };
 }

@@ -1,7 +1,8 @@
 // 사진 한 장을 위한 프롬프트를 캐릭터·사진 종류·지금 상황으로 채운다.
 // 목표: 광고·화보·스톡 사진이 아니라, 한국 인스타에 평범한 사람이 폰으로 올린 사진.
 
-import { jobKindOf, signalsOf, type JobKind } from "./lookGen";
+import { rng } from "./compat";
+import { DEFAULT_LOOKS, appealTier, jobKindOf, signalsOf, type JobKind } from "./lookGen";
 import type { ArtStyle, IdentityShot, Look, LookBasics, ProfilePicType, ShotKind, WardrobeItem } from "./lookTypes";
 import type { RefCard } from "./references";
 
@@ -36,7 +37,52 @@ export type PromptInput = {
   /** ootd_full이 거울인지 친구가 찍은 건지 */
   variant?: "mirror" | "friend";
   profileType?: ProfilePicType;
+  /** 이번 사진에서 모자·마스크·선글라스를 쓰는지 (decideWear) */
+  wear?: Wear;
+  /** 지금 친구와 같이 있는지 (친구가 찍어 주는 사진은 이때만) */
+  withFriend?: boolean;
 };
+
+/** 얼굴을 가리는 소품: 사진마다 따로 정한다 */
+export type Wear = { hat: boolean; mask: boolean; sunglasses: boolean };
+const NO_WEAR: Wear = { hat: false, mask: false, sunglasses: false };
+
+const isMask = (i: WardrobeItem) => i.category === "accessory" && /\bmask\b/i.test(i.name);
+const isSunglasses = (i: WardrobeItem) => i.category === "accessory" && /sunglasses/i.test(i.name);
+
+/**
+ * 모자·마스크·선글라스를 이번 사진에서 쓸지 정한다.
+ * - 실내(도서관·카페·집·강의실·PC방 등)에서는 벗는다
+ * - 밖에서도 3장 중 1장 정도만 (얼굴을 늘 가리는 사람은 조금 더 자주)
+ * - 프로필·얼굴 셀카에는 촬영 습관이 그럴 때만 (프로필 유형이 '모자', 얼굴을 늘 가림)
+ */
+export function decideWear(o: {
+  kind: ShotKind;
+  base?: ShotKind;
+  profileType?: ProfilePicType;
+  look: Look;
+  items: WardrobeItem[];
+  indoor: boolean;
+  night: boolean;
+  transit?: boolean;
+  seed: string;
+}): Wear {
+  const k = o.kind === "story" ? (o.base ?? "selfie") : o.kind;
+  if (k === "daily") return NO_WEAR;
+  const p = o.look.photography;
+  const r = rng(`wear:${o.seed}`);
+  const faceShot = k === "profile" || k === "selfie";
+  const hidden = p.faceExposure === "hidden";
+  const outside = !o.indoor;
+  let hat = false;
+  if (k === "profile" && (o.profileType ?? p.profilePic) === "cap") hat = true;
+  else if (outside && o.items.some((i) => i.category === "hat")) hat = faceShot ? hidden && r() < 0.5 : r() < (hidden ? 0.5 : 1 / 3);
+  let mask = false;
+  if ((outside || o.transit) && (o.night || o.transit) && (!faceShot || hidden) && (o.items.some(isMask) || hidden)) mask = r() < (hidden ? 0.35 : p.faceExposure === "partial" ? 0.12 : 0);
+  let sunglasses = false;
+  if (outside && !o.night && (!faceShot || hidden) && o.items.some(isSunglasses)) sunglasses = r() < 0.25;
+  return { hat, mask, sunglasses };
+}
 
 export const SHOT_SPEC: Record<ShotKind, { aspect: string; size: [number, number] }> = {
   profile: { aspect: "1:1", size: [640, 640] },
@@ -120,7 +166,56 @@ export function ageStylingBlock(s: PromptSubject, look: Look): string {
 }
 
 function identityBlock(s: PromptSubject, look: Look): string {
-  return `Fictional ${s.age}-year-old Korean ${genderEn(s.gender)} named ${s.name}. FACE: ${look.face.description} HAIR (base): ${look.hair.description}`;
+  return `Fictional ${s.age}-year-old Korean ${genderEn(s.gender)} named ${s.name}. FACE: ${look.face.description}`;
+}
+
+/** 머리색: 모델이 한 톤 밝게/붉게 바꾸지 않도록 구체적으로 */
+const HAIR_COLOR_EN: Record<Look["hair"]["color"], string> = {
+  "natural black": "natural black (deep black, no brown or blue tint, no highlights)",
+  "soft black": "soft black (very dark brown-black, reads as black indoors)",
+  "dark brown": "dark brown (deep, close to black indoors, no red or orange)",
+  "ash brown": "ash brown (cool grayish medium brown, no red or orange)",
+  "milk brown": "milk brown (soft light-medium beige brown like milk tea, neutral-cool; NOT reddish, NOT orange or copper, NOT dark brown, NOT blonde)",
+  "chocolate brown": "chocolate brown (warm medium-dark brown, not red, not orange)",
+  "ash gray": "ash gray (dyed grayish ash tone, not silver-white, not brown)",
+  "dark blonde": "dark blonde (dyed light golden-beige brown, not platinum, not orange)",
+};
+const BANGS_EN: Record<Look["hair"]["bangs"], string> = {
+  none: "NO bangs at all — the forehead is visible and the front hair is parted away to the sides; never add bangs or a fringe",
+  "see-through": "see-through bangs (Korean 'see-through bang') — a clearly visible thin, airy fringe of separated strands falling from the hairline over the forehead to just above the brows, with forehead skin showing between the strands; clearly a fringe, not center-parted hair pulled to the sides — always present",
+  full: "full blunt bangs covering the forehead down to the brows — always present",
+  "side-swept": "side-swept bangs falling across one side of the forehead — always present",
+  curtain: "curtain bangs — a clearly visible shorter fringe that starts at the hairline, parted in the middle and sweeping to both sides to end around the cheekbones; clearly shorter than the rest of the hair and recognizable as bangs, not just long face-framing layers (not a full blunt fringe either) — always present",
+  comma: "comma bangs (Korean 'comma hair') curving inward at the brow — always present",
+};
+const PARTING_EN: Record<Look["hair"]["parting"], string> = { center: "center part", side: "side part", none: "no visible part", "6:4": "slightly off-center (6:4) part" };
+
+/** 이마를 덮는 앞머리가 있으면 가르마는 앞머리 뒤에서 시작한다고 적는다 (가르마 때문에 앞머리가 사라지지 않게) */
+function partingText(h: Look["hair"]): string {
+  const p = PARTING_EN[h.parting];
+  if (h.parting === "none" || !["see-through", "full", "comma"].includes(h.bangs)) return p;
+  return `${p} behind the bangs (the part starts behind the fringe; the bangs stay down over the forehead and are not split to the sides)`;
+}
+
+/** 사진마다 반드시 지킬 머리 조건 (기준 이미지와 같은 머리) */
+export function hairSpec(look: Look, mode: PromptSituation["mode"] = "out", hatOn = false): string {
+  const h = look.hair;
+  const styling = currentHair(look, mode);
+  return [
+    "HARD CONSTRAINT — identical in every photo and matching the identity reference.",
+    `Color: ${HAIR_COLOR_EN[h.color]}${h.dyed ? ", dyed with slightly darker regrowth at the roots" : ""}.`,
+    `Length: ${h.length} length. Natural texture: ${h.texture}${/curl|wave|perm/i.test(styling) ? " (only today's styling changes the ends)" : ""}.`,
+    `Parting: ${partingText(h)}. Bangs: ${BANGS_EN[h.bangs]}.`,
+    `Thickness ${h.thickness}, volume ${h.volume}.`,
+    `Today's styling: ${styling}${hatOn ? " (under the cap, with the same color, length and bangs visible below the brim)" : ""}.`,
+    "Do not lighten, darken, redden or change the hair color shade, do not add or remove bangs, and do not change the parting or texture.",
+  ].join(" ");
+}
+
+/** 품질 검사용 머리 설명 */
+export function hairCheckText(look: Look): string {
+  const h = look.hair;
+  return `${HAIR_COLOR_EN[h.color]}; ${h.length} length; ${h.texture}; ${partingText(h)}; bangs: ${h.bangs === "none" ? "NONE (any bangs/fringe is a mismatch)" : `${h.bangs} (missing bangs is a mismatch)`}.`;
 }
 
 function bodyBlock(look: Look): string {
@@ -138,13 +233,20 @@ function currentHair(look: Look, mode: PromptSituation["mode"]): string {
 
 function currentMakeup(look: Look, mode: PromptSituation["mode"], s: PromptSubject): string {
   if (s.gender === "남성") return "no makeup";
-  if (mode === "home") return "no makeup, bare skin";
+  if (mode === "home") return appealTier(look.face.appeal ?? DEFAULT_LOOKS) === "plain" ? "no makeup, bare skin" : "bare skin or just a lip tint, skin still clear";
   if (mode === "workout") return "no makeup or just sunscreen";
   return look.fashion.makeup;
 }
 
-function outfitText(items: WardrobeItem[], indoor: boolean, kind: ShotKind): string {
-  if (!items.length) return "simple everyday clothes";
+/** 이번 사진에 실제로 걸치는 것과 빼는 것 */
+export function wornItems(items: WardrobeItem[], wear: Wear): { worn: WardrobeItem[]; off: WardrobeItem[] } {
+  const keep = (i: WardrobeItem) => (i.category === "hat" ? wear.hat : isMask(i) ? wear.mask : isSunglasses(i) ? wear.sunglasses : true);
+  return { worn: items.filter(keep), off: items.filter((i) => !keep(i)) };
+}
+
+function outfitText(all: WardrobeItem[], indoor: boolean, kind: ShotKind, wear: Wear): string {
+  if (!all.length) return "simple everyday clothes. No hat, cap, face mask or sunglasses.";
+  const { worn: items, off } = wornItems(all, wear);
   const by = (cat: string) => items.filter((i) => i.category === cat).map((i) => i.name);
   const outer = by("outer");
   const parts = [
@@ -157,7 +259,17 @@ function outfitText(items: WardrobeItem[], indoor: boolean, kind: ShotKind): str
     by("accessory").length ? `accessories: ${by("accessory").join(", ")}` : "",
   ].filter(Boolean);
   const note = kind === "ootd_top" || kind === "ootd_full" || kind === "mirror" || kind === "friend" ? " Show this exact outfit clearly; it is today's outfit and must match other photos from today." : " Only what fits in the frame is visible.";
-  return parts.join("; ") + "." + note;
+  const none = [!wear.hat && "hat, cap or beanie", !wear.mask && "face mask", !wear.sunglasses && "sunglasses"].filter(Boolean).join(", ");
+  const offText = off.length ? ` NOT worn in this photo: ${off.map((i) => i.name).join(", ")} (taken off or in the bag).` : "";
+  const noneText = none ? ` No ${none} on the character in this photo; hood down.` : "";
+  return `${parts.join("; ")}.${note}${offText}${noneText} Clean garments: no stray cords, strings, loose drawstrings or dangling straps unless listed.`;
+}
+
+/** 외모 수준에 맞는 사진 표현 (평범한 얼굴은 꾸미지 않고, 예쁜 얼굴은 폰 사진 안에서 예쁘게) */
+export function presentationText(look: Look): string {
+  const tier = appealTier(look.face.appeal ?? DEFAULT_LOOKS);
+  if (tier === "plain") return "An everyday, unpolished but clean and neat look in an ordinary phone photo; do not beautify the face beyond the APPEARANCE LEVEL in FACE.";
+  return `Match the APPEARANCE LEVEL in FACE${tier === "veryPretty" ? " (a striking, memorable face)" : ""}. Flattering soft light where the scene allows, good phone-camera quality (sharp focus on the face, clean exposure), glossy well-kept hair. Youthful Korean Instagram selfie feel with phone-camera realism (slight grain, soft-focus edges, sometimes a mild warm or pastel filter). Not a studio, stage, ad or idol photoshoot.`;
 }
 
 /* ───────── 사진 종류별 카메라·구도 ───────── */
@@ -170,7 +282,9 @@ function shotCamera(input: PromptInput): Cam {
   const kind = input.kind === "story" ? (input.base ?? "selfie") : input.kind;
   const expr = p.expressions.join(" / ");
   const angles = p.angles.join("; ");
-  const hide = p.faceExposure === "hidden" ? "Face mostly hidden (phone, mask, sleeve, hair or cap) as this person usually does." : p.faceExposure === "partial" ? "Face may be partly covered by the phone, a hand, hair or a sleeve, as this person often does — but enough of the face is visible to recognize them." : "Face visible.";
+  const wear = input.wear ?? NO_WEAR;
+  const covers = ["the phone", "a sleeve", "hair", wear.hat && "the cap brim", wear.mask && "the face mask", wear.sunglasses && "sunglasses"].filter(Boolean).join(", ");
+  const hide = p.faceExposure === "hidden" ? `Face mostly hidden (${covers}) as this person usually does.` : p.faceExposure === "partial" ? "Face may be partly covered by the phone, a hand, hair or a sleeve, as this person often does — but enough of the face is visible to recognize them." : "Face visible.";
   switch (kind) {
     case "profile":
       return profileCam(input.profileType ?? p.profilePic, input);
@@ -178,42 +292,48 @@ function shotCamera(input: PromptInput): Cam {
       return {
         type: "Front-camera selfie the character took themselves.",
         camera: `Front camera at arm's length (about 40–50 cm), slightly above eye level, frame tilted a few degrees, off-center head-and-shoulders crop; smartphone front-camera wide lens (~24 mm equivalent), mild noise, real ambient light only. Preferred angles: ${angles}.`,
-        pose: `Natural, unposed expression (${expr}), natural facial asymmetry kept, one shoulder slightly forward, maybe a hand near the face or holding a drink. ${hide} No skin smoothing, no studio light.`,
+        pose: `Natural, unposed expression (${expr}), natural facial asymmetry kept, one shoulder slightly forward. One hand holds the phone (out of frame or only the forearm at the edge, the phone itself is not visible); at most the other hand may appear near the face or holding a drink. ${hide} No skin smoothing, no studio light.`,
       };
     case "mirror":
       return {
         type: "Mirror selfie.",
         camera: `The phone is held at chest or face height and the photo is the reflection in a mirror (${sit.mode === "workout" || sit.mode === "work" ? "gym mirror" : sit.indoor ? "studio-apartment entrance mirror, elevator, cafe restroom or fitting room — whichever fits the current place" : "a shop window or building mirror"}). The phone and the hand holding it are visible in the reflection with correct mirrored orientation (camera lenses facing the mirror, phone not floating). Framing from head to knees or full body, slightly off-center.`,
-        pose: `Relaxed stance, weight on one leg, free hand in a pocket or touching the hair or bag strap; ${hide} Expression: ${expr}.`,
+        pose: `Relaxed stance, weight on one leg; one hand holds the phone (visible in the reflection), the single free hand in a pocket or touching the hair or bag strap; ${hide} Expression: ${expr}.`,
       };
     case "ootd_top":
       return {
         type: "Self-taken top-down OOTD photo (항공샷).",
         camera:
-          "The character is holding the smartphone above the head with one arm extended, pointing the camera diagonally downward toward their own outfit and shoes. Authentic handheld high-angle smartphone perspective, approximately 45 to 75 degrees downward. The top, bottom and shoes are all visible; the shoes are small at the bottom of the frame, the shoulders and chest are large at the top. The face may be partially visible at the top edge, hidden by a baseball cap, or cropped out depending on the character's photography preferences. Natural wide-angle distortion from the phone's main or ultra-wide lens. The phone itself is the camera, so it never appears in the photo; at most the sleeve of the raised arm enters at the top edge, and only the other hand can appear lower in the frame (holding a bag strap, a drink or in a pocket). The ground (asphalt, paving blocks, crosswalk stripes or an indoor floor) fills the background. This is an ordinary Korean Instagram OOTD selfie. Avoid drone photography, third-person overhead photography, studio lighting, fashion catalog framing, or a straight-on camera angle.",
-        pose: `Standing casually, feet slightly apart or one foot forward, the free hand holding a bag strap, a drink or tucked in a pocket. ${p.faceExposure === "full" ? "The lower half of the face (lips, chin) may peek in at the top edge." : "Face cropped out above the frame or hidden under a cap brim."}`,
+          `SELF-TAKEN: the character holds the smartphone high above her head with one arm extended and points it diagonally down at her own outfit and shoes.. Authentic handheld high-angle smartphone perspective, approximately 45 to 75 degrees downward. The top, bottom and shoes are all visible; the shoes are small at the bottom of the frame, the shoulders and chest are large at the top. The face is mostly above the frame: at most the chin, lips or hair strands at the top edge${wear.hat ? " (the cap brim may show at the top edge, but it never hides the whole face)" : ""}. Natural wide-angle distortion from the phone's main or ultra-wide lens. Her raised arm, the hand holding the phone or the edge of the phone may enter from a top corner, which makes it read as self-taken; only the other hand can appear lower in the frame (holding a bag strap, a drink or in a pocket). The ground (asphalt, paving blocks, crosswalk stripes or an indoor floor) fills the background. This is an ordinary Korean Instagram OOTD selfie. Never a third-person overhead shot, a drone shot or someone else photographing her from above; no studio lighting, fashion-catalog framing or straight-on camera angle. Apart from the phone hand, at most one hand of the character is visible.`,
+        pose: `Standing casually, feet slightly apart or one foot forward, the single free hand holding a bag strap, a drink or tucked in a pocket. ${p.faceExposure === "full" ? "The lower half of the face (lips, chin) may peek in at the top edge." : "Face mostly cropped out above the frame (only hair strands or the chin at the top edge)."}`,
       };
     case "ootd_full": {
       const variant = input.variant ?? (p.mirrorSelfie >= p.fullBody && sit.indoor ? "mirror" : "friend");
       return variant === "mirror"
         ? {
-            type: "Full-body outfit photo in a full-length mirror.",
-            camera: "Full-length mirror (entrance, elevator, fitting room or hallway mirror); phone held at chest or face height, visible in the reflection with correct mirrored orientation; head to shoes fully in frame, a little floor showing below the shoes; slight phone wide-angle perspective; not centered perfectly.",
+            type: "SELF-TAKEN full-body outfit photo in a full-length mirror.",
+            camera: "She takes it herself in a full-length mirror (entrance, elevator, fitting room or hallway mirror); phone held at chest or face height, visible in the reflection with correct mirrored orientation; head to shoes fully in frame, a little floor showing below the shoes; slight phone wide-angle perspective; not centered perfectly.",
             pose: `Relaxed: weight on one leg, one hand in a pocket or holding the bag, phone covering part of the face if they like (${p.faceExposure}). Never a stiff front-facing mannequin pose with arms straight down.`,
           }
         : {
-            type: "Full-body outfit photo taken by a friend.",
-            camera: "A friend holds the phone at chest-to-waist height about 2.5–3.5 m away (or the phone is propped up); head to shoes in frame with a bit of ground; normal phone main lens, no fisheye; slightly tilted or off-center framing.",
+            type: "Full-body outfit photo taken by the friend she is with right now.",
+            camera: "The friend she is out with holds the phone at chest-to-waist height about 2.5–3.5 m away (or the phone is propped up); head to shoes in frame with a bit of ground; normal phone main lens, no fisheye; slightly tilted or off-center framing.",
             pose: "Candid: mid-step walking, hands in pockets with weight on one leg, glancing away, adjusting the bag strap or laughing. Never a stiff front-facing mannequin pose with arms straight down. Keep the body proportions from BODY PROFILE (legs not elongated).",
           };
     }
     case "night":
       return {
         type: "Night photo.",
-        camera: `Night in ${sit.indoor ? "a dim indoor place matching the current activity" : "an alley, cafe street or parking lot"}; ${p.flash === "never" ? "available light only (streetlights, signs, screens) — noisy and slightly soft" : "direct phone flash or harsh streetlight, dark falloff behind"}; arm's-length selfie or a friend's quick shot; visible grain, imperfect focus.`,
-        pose: `Casual night look; hood, cap or mask allowed if it fits the outfit and habits. ${hide} Expression: ${expr}.`,
+        camera: `Night in ${sit.indoor ? "a dim indoor place matching the current activity" : "an alley, cafe street or parking lot"}; ${p.flash === "never" ? "available light only (streetlights, signs, screens) — noisy and slightly soft" : "direct phone flash or harsh streetlight, dark falloff behind"}; ${input.withFriend ? "arm's-length selfie or a quick shot by the friend she is with" : "arm's-length selfie she takes herself"}; visible grain, imperfect focus.`,
+        pose: `Casual night look${wear.hat || wear.mask ? ` (${[wear.hat && "cap on", wear.mask && "face mask on"].filter(Boolean).join(", ")})` : ""}. ${hide} Expression: ${expr}.`,
       };
     case "daily":
+      if (input.cards.composition?.selfie)
+        return {
+          type: "Everyday selfie showing what the character is doing right now.",
+          camera: `Front-camera selfie at arm's length that shows the current situation (${input.scene ?? sit.activityEn}); quick and casual, off-center, real ambient light.`,
+          pose: `Natural, unposed expression (${expr}). One hand holds the phone (out of frame); at most the other hand is visible. ${hide}`,
+        };
       return {
         type: "Everyday phone photo of what the character is doing or seeing right now.",
         camera: `First-person point-of-view photo: the character is holding the phone and shooting with the rear camera, so their face and body are NOT in the frame — at most one hand, a sleeve of today's outfit or their shoes appear at the edge. Quick and casual, slightly tilted, imperfect framing. It must match the current activity: ${sit.activityEn}.`,
@@ -221,8 +341,8 @@ function shotCamera(input: PromptInput): Cam {
       };
     case "friend":
       return {
-        type: "Candid photo taken by a friend.",
-        camera: "A friend's phone at chest height from 2–3 m, three-quarter or full body, slightly off-center, not perfectly sharp; normal main lens.",
+        type: "Candid photo taken by the friend she is with right now.",
+        camera: "The friend's phone at chest height from 2–3 m, three-quarter or full body, slightly off-center, not perfectly sharp; normal main lens.",
         pose: `Unaware or mid-laugh, looking aside or mid-sentence; natural hands. ${hide}`,
       };
     default:
@@ -254,7 +374,7 @@ function profileCam(t: ProfilePicType, input: PromptInput): Cam {
 /* ───────── 피해야 할 것 ───────── */
 
 export const AVOID_LIST =
-  "commercial stock photography, corporate lifestyle photography, professional fashion campaign, luxury advertisement, professional model posing, unintentionally mature appearance, age-inappropriate styling, generic AI-generated face, identity drift, plastic skin, wax-like skin, excessive beauty retouching, overly symmetrical facial features, artificial doll-like appearance, unrealistic body proportions, unrealistic head-to-body ratio, inconsistent body shape, excessively elongated legs, anatomical errors, unnatural hands, extra fingers, distorted limbs, incorrect mirror reflections, floating smartphone, unrealistic clothing folds, unnecessary cinematic lighting, excessive background blur, artificial studio lighting, perfectly centered composition, stiff mannequin pose, unrequested formal clothing, unrequested luxury styling, unwanted watermark, unwanted text, unwanted logo, multiple people when not requested";
+  "commercial stock photography, corporate lifestyle photography, professional fashion campaign, luxury advertisement, professional model posing, unintentionally mature appearance, age-inappropriate styling, generic AI-generated face, identity drift, plastic skin, wax-like skin, excessive beauty retouching, overly symmetrical facial features, artificial doll-like appearance, unrealistic body proportions, unrealistic head-to-body ratio, inconsistent body shape, excessively elongated legs, anatomical errors, unnatural hands, extra fingers, distorted limbs, incorrect mirror reflections, floating smartphone, unrealistic clothing folds, unnecessary cinematic lighting, excessive background blur, artificial studio lighting, perfectly centered composition, stiff mannequin pose, unrequested formal clothing, unrequested luxury styling, unwanted watermark, unwanted text, unwanted logo, multiple people when not requested, hair color or bangs different from the identity reference, a cap or hat indoors, stray cords or strings dangling from clothing, extra hands or both hands free while the character holds the camera, background strangers wearing the character's outfit items";
 
 const SAFETY = (age: number) =>
   `SAFETY: fully clothed, everyday and non-sexual. The character is a fictional adult (${age} years old) and must not look like a minor; no school uniforms. Do not resemble any real person or celebrity. No readable text, captions, app UI, brand logos or watermarks anywhere in the image.`;
@@ -275,8 +395,8 @@ function refInstructions(refs: PromptRef[], look: Look): string {
   return [
     list ? `Attached images: ${list}.` : "No images are attached; follow the text description of the character exactly.",
     "Use the character identity references only to preserve the fictional character's identity and physical characteristics (face geometry, eyes, nose, lips, jaw, skin tone, marks, body frame and proportions) — not their pose, clothes, background or lighting.",
-    refs.some((r) => r.role === "outfit") ? "Use the outfit reference only to match today's garments, colors and accessories; ignore its pose, framing and background." : "",
-    hairChanged ? "The hairstyle changed after the identity references were made: follow CURRENT HAIRSTYLE, not the references' hair." : "",
+    refs.some((r) => r.role === "outfit") ? "Use the outfit reference only to match today's garments and colors; ignore its pose, framing, background and hair, and leave out any hat, cap, mask or sunglasses that CURRENT OUTFIT says is not worn." : "",
+    hairChanged ? "The hairstyle changed after the identity references were made: follow HAIR, not the references' hair." : "Hair must look exactly like the identity references and HAIR (same color shade, parting and bangs).",
     "Use composition references only for camera angle, framing, pose, and photographic composition. Use style references only for visual atmosphere, fashion styling, color treatment, and lighting. Do not copy the identity of real people appearing in composition or style references.",
   ]
     .filter(Boolean)
@@ -294,7 +414,7 @@ export function buildPhotoPrompt(input: PromptInput): { text: string; aspect: st
   const hobbies = s.hobbies?.length ? ` Hobbies (Korean): ${s.hobbies.join(", ")}.` : "";
   const storyNote = kind === "story" ? " Posted as a vertical 9:16 Instagram story: casual, quick, slightly messy framing, extra headroom or floor visible." : "";
   // 일상(시점) 사진은 캐릭터가 찍는 사람이라 화면에 나오지 않는다: 얼굴·몸 설명을 빼야 모델이 인물을 그려 넣지 않는다
-  const pov = (input.base ?? kind) === "daily";
+  const pov = (input.base ?? kind) === "daily" && !input.cards.composition?.selfie;
   const lines = [
     "Generate an authentic, candid smartphone photograph of the specified fictional adult character.",
     "The result should resemble an ordinary personal photograph uploaded to a Korean Instagram account, rather than a professional fashion editorial, commercial stock photograph, studio portrait, or advertisement.",
@@ -306,10 +426,11 @@ export function buildPhotoPrompt(input: PromptInput): { text: string; aspect: st
     pov ? "" : "The person must visually match the supplied fictional character identity reference. Do not replace the character with a generic attractive model.",
     `AGE-APPROPRIATE STYLING: ${ageStylingBlock(s, look)}`,
     pov ? "" : `BODY PROFILE: ${bodyBlock(look)}`,
-    `CURRENT OUTFIT: ${outfitText(sit.items, sit.indoor, input.base ?? kind)}${pov ? " (only a sleeve, hand or shoes may show)" : ""}`,
-    pov ? "" : `CURRENT HAIRSTYLE: ${currentHair(look, sit.mode)} (${look.hair.color}, ${look.hair.length} length${look.hair.bangs !== "none" ? `, ${look.hair.bangs} bangs` : ""}).`,
+    `CURRENT OUTFIT: ${outfitText(sit.items, sit.indoor, input.base ?? kind, input.wear ?? NO_WEAR)}${pov ? " (only a sleeve, hand or shoes may show)" : ""}`,
+    pov ? "" : `HAIR: ${hairSpec(look, sit.mode, input.wear?.hat)}`,
     pov ? "" : `CURRENT MAKEUP: ${currentMakeup(look, sit.mode, s)}.`,
-    `LOCATION AND CONTEXT: ${sit.activityEn}. ${input.scene ? `Scene: ${input.scene}. ` : ""}Weather: ${sit.weatherEn}. Time: ${sit.timeEn}. ${sit.indoor ? "Indoors." : "Outdoors in the cold."}`,
+    pov ? "" : `PRESENTATION: ${presentationText(look)}`,
+    `LOCATION AND CONTEXT: ${input.scene ? `${input.scene} (this is where she is now)` : sit.activityEn}. Weather: ${sit.weatherEn}. Time: ${sit.timeEn}. ${sit.indoor ? "Indoors." : "Outdoors in the cold."} Background people, if any, wear their own different ordinary clothes — never the character's cap, jacket, bag or other outfit items.`,
     `PHOTO TYPE: ${cam.type}${storyNote}`,
     `CAMERA AND COMPOSITION: ${cam.camera} ${cam.pose} Photography habits: ${look.photography.phone}; ${look.photography.tidiness === "messy" ? "background a little messy" : look.photography.tidiness === "tidy" ? "background fairly tidy" : "ordinary lived-in background"}.`,
     input.cards.composition ? `COMPOSITION REFERENCE (text only): ${input.cards.composition.text}` : "",
@@ -328,7 +449,7 @@ export function buildPhotoPrompt(input: PromptInput): { text: string; aspect: st
 
 const IDENTITY_SHOT_TEXT: Record<IdentityShot, string> = {
   front:
-    "Front-facing head-and-shoulders reference: looking straight into the camera, relaxed neutral expression with the mouth closed, hair in its usual style, wearing a plain heather-gray crew-neck t-shirt. Plain light wall behind, soft even daylight from a window, phone rear camera at eye level about 1 m away.",
+    "Front-facing head-and-shoulders reference: looking straight into the camera, relaxed neutral expression with the mouth closed, hair exactly as in HAIR (same color shade, parting and bangs), wearing a plain heather-gray crew-neck t-shirt. Plain light wall behind, soft even daylight from a window, phone rear camera at eye level about 1 m away.",
   threeQuarter: "Three-quarter (45-degree) view of the same head and shoulders: head turned about 45 degrees to the side, eyes toward the camera, same plain t-shirt, same wall and daylight.",
   side: "Full side profile (90 degrees) of the same head and shoulders, showing the forehead, nose bridge, lips, chin and jaw contour, ear and hairline; same plain t-shirt, wall and daylight.",
   upper:
@@ -342,13 +463,15 @@ export function buildIdentityPrompt(shot: IdentityShot, s: PromptSubject, look: 
   const lines = [
     anime
       ? `Create a character reference illustration of a fictional adult character for consistency (not for posting), in this FIXED 2D ART STYLE: ${ART_STYLE_EN[look.artStyle!]}. Simple flat light background.`
-      : "Create a plain identity reference photo of a fictional adult character, used only to keep the character consistent across later photos (not for posting). Realistic smartphone photo of an ordinary person, natural skin texture with visible pores, no beauty filter. Not a glamour portrait, not a model headshot, not an ID photo with harsh flash.",
+      : "Create a plain identity reference photo of a fictional adult character, used only to keep the character consistent across later photos (not for posting). Realistic smartphone photo of a real person, natural skin texture, no heavy beauty filter. Not a glamour portrait, not a studio model headshot, not an ID photo with harsh flash.",
     hasFrontRef && shot !== "front" ? "This must be the SAME PERSON as the attached front reference image: identical face geometry, eye shape and eyelids, nose, lips, jaw, skin tone, marks, hair color and hairline, and the same art/photo style. Only the camera angle and framing change." : "",
     `SHOT: ${IDENTITY_SHOT_TEXT[shot]}`,
     `CHARACTER IDENTITY: ${identityBlock(s, look)}`,
+    `HAIR: ${hairSpec(look, "out", false)} No hat or hair accessories.`,
     `CHARACTER AGE: ${s.age} years old ${s.gender === "남성" ? "man" : "woman"}; ${s.age <= 24 ? "fresh early-twenties adult look, no aging, but clearly an adult" : s.age <= 29 ? "late-twenties adult look" : "natural look for their age, not aged-up"}.`,
     `BODY PROFILE: ${bodyBlock(look)}`,
-    `MAKEUP: ${s.gender === "남성" ? "none" : "very light everyday makeup or none"}.`,
+    `MAKEUP: ${s.gender === "남성" ? "none" : look.fashion.makeup}.`,
+    anime ? "" : `PRESENTATION: ${presentationText(look)}`,
     `AVOID: ${AVOID_LIST}${anime ? ", photorealistic rendering, 3D CGI look, art-style drift" : ""}.`,
     SAFETY(s.age),
   ];
