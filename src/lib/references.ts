@@ -32,6 +32,8 @@ export type RefCard = {
   fits?: string;
   /** 고르는 비중 (기본 1). 눈에 띄는 구도는 낮춰서 가끔만 나오게 */
   weight?: number;
+  /** 이 카드의 거리·자르기가 셀카 기본 구도(팔 길이, 머리~어깨)보다 우선한다 */
+  framing?: boolean;
 };
 
 export const COMPOSITION_CARDS: RefCard[] = [
@@ -427,6 +429,7 @@ export const COMPOSITION_CARDS: RefCard[] = [
     selfie: true,
     gender: "여성",
     weight: 0.55,
+    framing: true,
     fits: "집이나 실내에서 장난스럽게, 낮, 편한 사이",
   },
 ];
