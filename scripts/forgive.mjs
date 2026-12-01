@@ -2,14 +2,18 @@
 // 테스트용: 바람 소문을 없애고, 헤어진 상대가 바람을 잊고 다시 연인이 되게 한다.
 //   node scripts/forgive.mjs <내 닉네임> <상대 이름>
 //   예) node scripts/forgive.mjs 김계정 박나영
+//   --max-all 을 붙이면 만난 적 있는 모든 사람의 호감도를 100으로 채운다
+//   예) node scripts/forgive.mjs 김계정 박나영 --max-all
 // 서버(npm run dev / npm start)가 켜져 있어도 된다. 실행 뒤 브라우저를 새로 고치면 반영된다.
 // DM 기록은 브라우저에 있으므로, 마지막에 출력되는 한 줄을 브라우저 콘솔에 붙여 넣어 지운다.
 import { readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const [nickname, partnerName] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const maxAll = args.includes("--max-all");
+const [nickname, partnerName] = args.filter((a) => !a.startsWith("--"));
 if (!nickname || !partnerName) {
-  console.error("사용법: node scripts/forgive.mjs <내 닉네임> <상대 이름>");
+  console.error("사용법: node scripts/forgive.mjs <내 닉네임> <상대 이름> [--max-all]");
   process.exit(1);
 }
 
@@ -59,12 +63,20 @@ for (const { file, s } of hits) {
   s.partners = [...new Set([...(s.partners ?? []), charId])];
   s.follows = { ...(s.follows ?? {}), [charId]: { status: "mutual", since: s.follows?.[charId]?.since ?? Date.now() } };
   s.affinity = { ...(s.affinity ?? {}), [charId]: Math.max(s.affinity?.[charId] ?? 0, 80) };
+  if (s.breakups) delete s.breakups[charId];
   if (s.inbox?.[charId]) {
     s.inbox[charId] = s.inbox[charId].filter((m) => !isAboutCheating(m.text));
     if (!s.inbox[charId].length) delete s.inbox[charId];
   }
   if (s.pending) s.pending = s.pending.filter((p) => !(p.charId === charId && isAboutCheating(p.text)));
   if (s.memories?.[charId] && isAboutCheating(s.memories[charId])) delete s.memories[charId];
+
+  // 3) (선택) 모든 사람 호감도 100
+  if (maxAll) {
+    const ids = new Set([...Object.keys(s.follows ?? {}), ...Object.keys(s.affinity ?? {})]);
+    for (const id of ids) s.affinity[id] = 100;
+    console.log(`  호감도 100으로 채움: ${ids.size}명`);
+  }
 
   const tmp = `${file}.forgive.tmp`;
   await writeFile(tmp, JSON.stringify(s));
@@ -74,7 +86,7 @@ for (const { file, s } of hits) {
   console.log(`  ${partnerName} 호감도 ${before.affinity ?? "-"} → ${s.affinity[charId]}, 연인 ${before.partner ? "그대로" : "복구"}`);
 }
 
-// 3) 브라우저의 DM 기록에서 바람·이별 이야기 이후를 지운다
+// 4) 브라우저의 DM 기록에서 바람·이별 이야기 이후를 지운다
 const key = `darak:dm:${charId}`;
 console.log(`
 브라우저에서 게임 탭을 열고 개발자 도구 콘솔(F12 → Console)에 아래 한 줄을 붙여 넣은 뒤 새로 고침하세요.

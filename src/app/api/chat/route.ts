@@ -73,13 +73,24 @@ export async function POST(req: Request) {
   const affinity = player.affinity[characterId] ?? (stranger ? 10 : 20);
   const last = messages[messages.length - 1];
   // 샘플 단계: 사용자별 메시지 한도 없음. 한 번에 보내는 글자 수만 제한.
-  if (nudge ? affinity < 20 : last.role !== "user" || !last.content.trim() || last.content.length > 2000) {
+  const encoder0 = new TextEncoder();
+  const quiet = () =>
+    new Response(encoder0.encode(JSON.stringify({ done: true, text: "", affinityDelta: 0, affinity, photo: null, story: false }) + "\n"), {
+      headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  const breakup = player.breakups?.[characterId];
+  const brokeUp = Boolean(breakup) && !player.partners.includes(characterId);
+  if (nudge) {
+    // 먼저 말 걸기는 내 말에 대한 답 뒤에서 한 번만. 헤어진 사이거나 상대가 연달아 보낸 뒤에는 조용히 넘어간다
+    const li = messages.findLastIndex((m) => m.role === "user");
+    const tail = li < 0 ? messages.length : messages.length - 1 - li;
+    if (affinity < 20 || brokeUp || li < 0 || tail === 0 || tail > 4) return quiet();
+  } else if (last.role !== "user" || !last.content.trim() || last.content.length > 2000) {
     return Response.json({ error: "메시지는 2,000자까지 보낼 수 있습니다." }, { status: 400 });
   }
 
   const compat = compatFor(character, player);
   const isPartner = player.partners.includes(characterId);
-  const encoder0 = new TextEncoder();
   if (status === "request_in") {
     await updatePlayer(playerId, (st) => {
       st.follows[characterId] = { status: "mutual", since: Date.now() };
@@ -120,6 +131,11 @@ export async function POST(req: Request) {
     attitudeFor(compat),
     stranger ? "[메시지 요청] 사용자는 아직 서로 팔로우하지 않은 사람입니다. 모르는 사람에게서 온 DM처럼 반응하세요 (경계하거나, 궁금해하거나, 성격대로). 마음에 들면 대화를 이어 갑니다." : "",
     isPartner ? "[연인] 사용자는 당신의 연인입니다. 연인답게 다정하고 질투도 합니다." : "",
+    brokeUp
+      ? breakup!.cheated
+        ? "[이별] 당신은 사용자가 바람피운 걸 알고 직접 헤어지자고 했습니다(대화 기록의 이별 메시지는 당신이 보낸 것). 아직 상처받고 화가 나 있어 냉담합니다. 사용자가 진심으로 사과하고 노력하면 조금씩 풀릴 수 있습니다."
+        : "[이별] 당신과 사용자는 최근 헤어졌습니다. 어색하고 거리를 둡니다."
+      : "",
     isBirthday(player) ? "[생일] 오늘은 사용자의 생일입니다. 친한 사이라면 대화 중에 자연스럽게 축하하세요. 호감도가 낮으면 모를 수도 있습니다." : "",
     player.reputation < 50 ? "[소문] 사용자에게 바람을 피웠다는 소문이 돌고 있습니다. 경계하고 쉽게 마음을 주지 않습니다." : "",
     toneRule({ charGender: genderOf(character), playerGender: player.profile?.gender, romance: compat.romance, affinity }),
@@ -207,6 +223,7 @@ export async function POST(req: Request) {
           }
           if (meta.couple && compat.romance && affinity >= 70 && !st.partners.includes(characterId)) {
             st.partners.push(characterId);
+            if (st.breakups) delete st.breakups[characterId];
             coupled = true;
             if (others.length) st.flirts[characterId] = (st.flirts[characterId] ?? 0) + 3;
             notify(st, { kind: "info", text: `${character.name}님과 사귀기 시작했어요.${others.length ? " 그런데 이미 연인이 있죠… 들키지 않게 조심하세요." : ""}`, charId: characterId });

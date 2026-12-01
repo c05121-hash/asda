@@ -129,6 +129,8 @@ export type PlayerState = {
   actions?: Record<string, { kind: "gift" | "date"; text: string; at: number }>;
   /** 데이트 약속 */
   dates?: DatePlan[];
+  /** 헤어진 상대: 캐릭터ID → 언제, 바람 때문인지. 대화 프롬프트에 들어간다 */
+  breakups?: Record<string, { at: number; cheated: boolean }>;
 };
 
 export type Pending = {

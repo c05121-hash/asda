@@ -1,7 +1,9 @@
 // 로그인 전까지 DM 기록은 브라우저(localStorage)에 저장한다.
 export type DmMessage = { role: "user" | "model"; content: string; image?: string; at: number;
   /** 읽고 답하지 않음 (읽씹) */
-  noReply?: boolean };
+  noReply?: boolean;
+  /** 사용자 말에 대한 답이 아니라 상대가 먼저 보낸 메시지 (선디엠·이별 통보·먼저 말 걸기) */
+  auto?: boolean };
 
 export const dmKey = (id: string) => `darak:dm:${id}`;
 

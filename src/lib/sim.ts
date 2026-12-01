@@ -133,7 +133,7 @@ function checkCheating(s: PlayerState, byId: Map<string, Character>) {
   const name = c?.name ?? "연인";
   const rivals = s.partners.filter((p) => p !== victim).concat(Object.keys(s.flirts).filter((id) => id !== victim && s.flirts[id] > 0));
   const rivalName = byId.get(rivals[0])?.name;
-  breakUp(s, victim, `${name}님이 바람을 알아챘어요${rivalName ? ` (${rivalName}님과의 DM)` : ""}. 헤어졌고 소문이 퍼졌어요.`);
+  breakUp(s, victim, `${name}님이 바람을 알아챘어요${rivalName ? ` (${rivalName}님과의 DM)` : ""}. 헤어졌고 소문이 퍼졌어요.`, true);
   pushInbox(s, victim, rivalName ? `${rivalName}이랑 연락하는 거 다 봤어.\n\n우리 그만하자. 연락하지 마.` : "다 알았어.\n\n우리 그만하자. 연락하지 마.");
   s.reputation = Math.max(0, s.reputation - 25);
   s.crowdFollowers = Math.round(s.crowdFollowers * 0.7);
@@ -149,7 +149,8 @@ function checkCheating(s: PlayerState, byId: Map<string, Character>) {
   s.flirts = {};
 }
 
-export function breakUp(s: PlayerState, id: string, text: string) {
+export function breakUp(s: PlayerState, id: string, text: string, cheated = false) {
+  (s.breakups ??= {})[id] = { at: Date.now(), cheated };
   s.partners = s.partners.filter((p) => p !== id);
   s.affinity[id] = 0;
   s.follows[id] = { status: "met", since: Date.now() };

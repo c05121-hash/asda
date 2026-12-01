@@ -49,7 +49,7 @@ export default function DmView({ character, stories }: Props) {
       .then((d: { messages?: { text: string; at: number }[] }) => {
         if (!d.messages?.length) return;
         const incoming: DmMessage[] = d.messages.flatMap((m) =>
-          m.text.split(/\n\s*\n/).map((t, i) => ({ role: "model" as const, content: t.trim(), at: m.at + i })),
+          m.text.split(/\n\s*\n/).map((t, i) => ({ role: "model" as const, content: t.trim(), at: m.at + i, auto: true })),
         );
         setMessages((prev) => [...prev, ...incoming]);
         refresh();
@@ -58,12 +58,12 @@ export default function DmView({ character, stories }: Props) {
   }, [character.id, refresh]);
 
   // 대화가 끊기면 캐릭터가 먼저 말을 걸거나 지금 하는 일을 사진으로 보낸다 (호감도가 높을수록 빨리)
+  // 내 말에 대한 답 뒤에서만 한 번. 상대가 먼저 보낸 메시지(이별 통보·선디엠·이미 먼저 건 말) 뒤에는 다시 걸지 않는다.
+  // nudged는 화면을 다시 열면 초기화되므로, 저장된 기록(auto 표시)으로도 막는다.
   const nudged = useRef(false);
   const typedRef = useRef(0);
   useEffect(() => {
-    if (!loaded || busy || input || affinity < 30 || nudged.current) return;
-    const last = messages[messages.length - 1];
-    if (!last || last.role !== "model") return;
+    if (!loaded || busy || input || affinity < 30 || nudged.current || !canNudge(messages)) return;
     const wait = affinity >= 60 ? 45_000 : 90_000;
     const t = setTimeout(() => {
       nudged.current = true;
@@ -76,7 +76,7 @@ export default function DmView({ character, stories }: Props) {
   // 한참 입력하다 지우면 상대가 눈치챈다 ("뭐야 쓰다 말았어? 자?")
   useEffect(() => {
     if (input.length >= 4) typedRef.current = input.length;
-    if (input || typedRef.current < 4 || busy || affinity < 20 || nudged.current) return;
+    if (input || typedRef.current < 4 || busy || affinity < 20 || nudged.current || !canNudge(messages)) return;
     const t = setTimeout(() => {
       typedRef.current = 0;
       nudged.current = true;
@@ -174,7 +174,7 @@ export default function DmView({ character, stories }: Props) {
         throw new Error("답장이 오지 않았어요. 다시 보내 볼까요?");
       }
       const now = Date.now();
-      setMessages([...history, ...bubbles.map((b, i) => ({ role: "model" as const, content: b, at: now + i }))]);
+      setMessages([...history, ...bubbles.map((b, i) => ({ role: "model" as const, content: b, at: now + i, ...(nudge ? { auto: true } : {}) }))]);
       setDraft([]);
       if (done?.coupled) setToast(`${character.name}님과 연인이 됐어요`);
       else if (done?.affinityDelta) setToast(`호감도 ${done.affinityDelta > 0 ? "+" : ""}${done.affinityDelta}`);
@@ -394,6 +394,15 @@ export default function DmView({ character, stories }: Props) {
       </form>
     </div>
   );
+}
+
+/** 먼저 말을 걸어도 되는지: 마지막 내 메시지 뒤의 상대 메시지가 내 말에 대한 답일 때만 */
+function canNudge(list: DmMessage[]) {
+  const li = list.findLastIndex((m) => m.role === "user");
+  if (li < 0) return false;
+  const tail = list.slice(li + 1);
+  // 예전 기록에는 auto 표시가 없어서, 답이 길게 이어져 있으면 이미 먼저 말을 건 것으로 본다
+  return tail.length > 0 && tail.length <= 4 && !tail.some((m) => m.auto);
 }
 
 function TypingDots() {
