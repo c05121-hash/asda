@@ -217,9 +217,10 @@ export function hairSpec(look: Look, mode: PromptSituation["mode"] = "out", hatO
 }
 
 /** 품질 검사용 머리 설명 */
-export function hairCheckText(look: Look): string {
+export function hairCheckText(look: Look, mode?: PromptSituation["mode"]): string {
   const h = look.hair;
-  return `${HAIR_COLOR_EN[h.color]}; ${h.length} length; ${h.texture}; ${partingText(h)}; bangs: ${h.bangs === "none" ? "NONE (any bangs/fringe is a mismatch)" : `${h.bangs} (missing bangs is a mismatch)`}.`;
+  const styling = mode ? ` Today's styling: ${currentHair(look, mode)} (tied up, clipped or messy is fine when the styling says so; judge color, bangs and length).` : "";
+  return `${HAIR_COLOR_EN[h.color]}; ${h.length} length; ${h.texture}; ${partingText(h)}; bangs: ${h.bangs === "none" ? "NONE (any bangs/fringe is a mismatch)" : `${h.bangs} (missing bangs is a mismatch)`}.${styling}`;
 }
 
 function bodyBlock(look: Look): string {
@@ -418,6 +419,7 @@ function shotCamera(input: PromptInput): Cam {
     case "profile":
       return profileCam(input.profileType ?? p.profilePic, input);
     case "selfie":
+      if (input.cards.composition?.framing) return closeFramingCam(input, expr, hide);
       return {
         type: "Front-camera selfie the character took themselves.",
         camera: `Front camera at arm's length (about 40–50 cm), slightly above eye level, frame tilted a few degrees, off-center head-and-shoulders crop; smartphone front-camera wide lens (~24 mm equivalent), mild noise, real ambient light only. Preferred angles: ${angles}.`,
@@ -457,6 +459,7 @@ function shotCamera(input: PromptInput): Cam {
         pose: `Casual night look${wear.hat || wear.mask ? ` (${[wear.hat && "cap on", wear.mask && "face mask on"].filter(Boolean).join(", ")})` : ""}. ${hide} Expression: ${expr}.`,
       };
     case "daily":
+      if (input.cards.composition?.framing) return closeFramingCam(input, expr, hide);
       if (input.cards.composition?.selfie)
         return {
           type: "Everyday selfie showing what the character is doing right now.",
@@ -477,6 +480,15 @@ function shotCamera(input: PromptInput): Cam {
     default:
       return { type: "Casual smartphone photo.", camera: "Handheld phone, casual framing.", pose: "Natural." };
   }
+}
+
+/** 구도 카드가 거리·자르기를 정하는 셀카 (예: 폰을 얼굴 바로 위에 댄 초근접 셀카) */
+function closeFramingCam(input: PromptInput, expr: string, hide: string): Cam {
+  return {
+    type: "Front-camera selfie the character took themselves, framed exactly as the COMPOSITION REFERENCE says.",
+    camera: `The COMPOSITION REFERENCE decides the distance and the crop and overrides a normal arm's-length head-and-shoulders selfie: the phone is held very close (about 15–25 cm), the frame cuts through the face where the reference says (parts of the face may be cut off by the frame edges), tilted and off-axis; smartphone front-camera wide lens with slight close-range distortion, real ambient light. ${input.scene ? `Place: ${input.scene}.` : ""}`,
+    pose: `Playful, candid expression (${expr}). One hand holds the phone (not visible); no other hands needed. ${hide}`,
+  };
 }
 
 function profileCam(t: ProfilePicType, input: PromptInput): Cam {

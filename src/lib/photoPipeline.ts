@@ -133,7 +133,8 @@ function sceneIndoor(scene: string | undefined, fallback: boolean): boolean {
 function tagsFor(t: Target, kind: ShotKind, wear: Wear): RefTag[] {
   const s = t.situation;
   const tags: RefTag[] = [s.indoor ? "indoor" : "outdoor", /night|evening|after midnight/.test(s.timeEn) ? "night" : "day", "winter"];
-  const k = s.activityKey;
+  // 장면이 있으면 장소 태그는 장면에서만 (일정상 집인데 장면이 바면 침대 구도가 나오지 않게)
+  const k = t.scene ? "" : s.activityKey;
   if (["home", "sleep", "drawing", "lpHome", "football", "catsHome", "mealPrep", "cooking", "homeDesk"].includes(k)) tags.push("home");
   if (["commute"].includes(k)) tags.push("transit");
   if (["lecture", "library", "studio"].includes(k)) tags.push("campus", "desk");
@@ -285,7 +286,7 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
             artStyle: t.look.artStyle,
             face: t.look.face.description,
             body: t.look.body.description,
-            hair: hairCheckText(t.look),
+            hair: hairCheckText(t.look, t.situation.mode),
             outfit: t.situation.items.length
               ? `${worn.map((i) => i.name).join(", ")}${off.length ? `. NOT worn in this photo (must be absent): ${off.map((i) => i.name).join(", ")}` : ""}. ${[!wear.hat && "No hat/cap", !wear.mask && "no face mask", !wear.sunglasses && "no sunglasses"].filter(Boolean).join(", ")}.`
               : undefined,
@@ -371,8 +372,18 @@ async function targetFor(c: Character, input: Pick<TakePhotoInput, "date" | "slo
 }
 
 /** 캐릭터 사진 한 장 (DM·피드·스토리·미리보기) */
+/** 장면이 일정과 다른 곳이면 (일정은 집인데 장면은 바 등) 옷·머리를 장면에 맞는 모드로 */
+function modeForScene(scene: string, scheduled: Mode): Mode | undefined {
+  const home = sceneTags(scene).includes("home");
+  if (home && scheduled !== "home") return "home";
+  if (!home && scheduled === "home") return /\b(gym|workout|running|training)\b/i.test(scene) ? "workout" : "out";
+  return undefined;
+}
+
 export async function takePhoto(c: Character, req: TakePhotoInput): Promise<TakePhotoResult> {
-  const t = await targetFor(c, req);
+  let t = await targetFor(c, req);
+  const sceneMode = req.scene && !req.mode ? modeForScene(req.scene, t.situation.mode) : undefined;
+  if (sceneMode) t = await targetFor(c, { ...req, mode: sceneMode });
   // '친구가 찍어 준 사진'은 지금 친구와 같이 있을 때만. 아니면 스스로 찍은 셀카로
   const input: TakePhotoInput = req.kind === "friend" && !isWithFriend(req.scene, t.situation) ? { ...req, kind: "selfie" } : req;
   // 기준 이미지가 없으면 백그라운드로 만들기 시작한다 (이번 사진은 예전 프로필로 대신)
