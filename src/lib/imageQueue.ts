@@ -74,8 +74,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const retryable = (err: unknown) => {
   const s = (err as { status?: number }).status;
   const msg = String((err as Error)?.message ?? "");
-  return s === 429 || s === 500 || s === 503 || /RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded/i.test(msg);
+  return s === 429 || s === 500 || s === 503 || isTimeout(err) || /RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded/i.test(msg);
 };
+const isTimeout = (err: unknown) => /TimeoutError|AbortError/.test(String((err as Error)?.name)) || /aborted|timed? ?out/i.test(String((err as Error)?.message ?? ""));
+/** 이미지 API 한 번의 제한 시간. 응답이 끝내 안 오면 큐 자리를 영영 붙잡고 있어서 뒤의 모든 사진이 멈춘다 */
+const callTimeout = () => Math.max(20_000, Number(process.env.IMAGE_TIMEOUT_MS) || 120_000);
 
 export type ImageResult = { bytes: Buffer; model: string; tries: number; ms: number };
 
@@ -99,6 +102,7 @@ export async function generateImage(parts: (InlinePart | TextPart)[], aspectRati
     const imageConfig = { aspectRatio, ...(opts.hiRes && supportsImageSize(model) ? { imageSize: "4K" } : {}) };
     const start = Date.now();
     const maxTries = Math.max(1, Number(process.env.IMAGE_RATE_RETRIES) || 8);
+    let timeouts = 0;
     let empty = 0;
     for (let tries = 1; tries <= maxTries; tries++) {
       try {
@@ -106,7 +110,7 @@ export async function generateImage(parts: (InlinePart | TextPart)[], aspectRati
         const res = await getGemini().models.generateContent({
           model,
           contents: [{ role: "user", parts }],
-          config: { responseModalities: ["IMAGE"], imageConfig },
+          config: { responseModalities: ["IMAGE"], imageConfig, abortSignal: AbortSignal.timeout(callTimeout()) },
         });
         const data = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;
         if (data) return { bytes: Buffer.from(data, "base64"), model, tries, ms: Date.now() - start };
@@ -116,6 +120,8 @@ export async function generateImage(parts: (InlinePart | TextPart)[], aspectRati
         if (SAFETY_REASONS.test(reason)) throw new ImageSafetyRefusal(reason);
         if (++empty >= 3) break;
       } catch (err) {
+        // 시간 초과는 두 번까지만 다시 해 본다 (계속 안 되면 기다리게 하지 말고 실패를 알린다)
+        if (isTimeout(err) && ++timeouts > 2) throw err;
         if (isSafetyRefusal(err) || !retryable(err) || tries === maxTries) throw err;
         // 5초, 10초, 20초, 40초… (최대 90초) + 흔들기. 한도 초과면 다른 요청도 같이 쉰다
         const wait = Math.min(90_000, 5000 * 2 ** (tries - 1)) * (0.8 + Math.random() * 0.4);

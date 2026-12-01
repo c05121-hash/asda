@@ -274,13 +274,13 @@ async function render(target: Target, input: TakePhotoInput): Promise<Rendered> 
   const generate = async (fix: string) => {
     let prompt = build(fix);
     try {
-      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, urgent: input.purpose === "dm" }) };
+      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, urgent: input.purpose === "dm" || input.purpose === "profile" }) };
     } catch (err) {
       if (!isSafetyRefusal(err) || exposure.refusedFrom || (exposure.used !== "fitted" && exposure.used !== "revealing")) throw err;
       console.warn("이미지 모델 거절 → 얌전한 옷차림으로 다시", t.subject.id, exposure.used, err.reason);
       exposure = tamerExposure(exposure);
       prompt = build(fix);
-      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, urgent: input.purpose === "dm" }) };
+      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, urgent: input.purpose === "dm" || input.purpose === "profile" }) };
     }
   };
   const attempt = async (n: number, fix: string): Promise<Shot> => {
@@ -454,7 +454,8 @@ export async function generateDraftProfile(basics: LookBasics, draft?: Look | nu
   const subject: IdentitySubject = { id: "draft", creatorId: "draft", name: basics.name || "이름 없음", age: basics.age, gender: basics.gender, job: basics.job, hobbies: basics.hobbies, description: basics.description, personality: basics.personality };
   // 1) 기준 정면 이미지 (초안에 이미 있으면 그대로)
   if (!look.identity.front || !(await loadImage(look.identity.front))) {
-    const front = await generateIdentityShot("front", subject, look, {});
+    // 사용자가 화면에서 기다리는 그림이라 백그라운드 사진(피드·스토리·기준 이미지)보다 먼저 그린다
+    const front = await generateIdentityShot("front", subject, look, {}, { urgent: true });
     const url = await saveAvatar(front.bytes);
     look = { ...look, identity: { front: url, generatedAt: new Date().toISOString(), model: front.model } };
     await saveMeta({ url, characterId: "draft", characterName: subject.name, kind: "identity:front", purpose: "identity", prompt: front.prompt, refs: [], cards: {}, model: front.model, ms: front.ms, attempts: [{ n: 0, overall: front.qa?.overall ?? 0, pass: front.qa?.pass ?? true }], qa: front.qa }).catch(() => {});

@@ -3,6 +3,7 @@ import { Type } from "@google/genai";
 import { builtinCharacters, type Character } from "./characters";
 import { ACTIVITIES } from "./events";
 import { getGemini, getModel } from "./gemini";
+import { BANGS, BODY_DIMS, BODY_LEVELS, CUPS, HAIR_COLORS, HAIR_LENGTHS, HAIR_TEXTURES, UNDERBUSTS, type BodyDim, type BodyLevel, type Cup, type Hair } from "./lookTypes";
 import { describeProfile, type Encounter, type PlayerState } from "./player";
 
 const choiceSchema = {
@@ -96,9 +97,45 @@ ${
   };
 }
 
+const LV = { type: Type.STRING, enum: ["low", "mid", "high"] };
+const appearanceSchema = {
+  type: Type.OBJECT,
+  description: "외모. 서술에 나온 외모(키, 몸무게, 몸매, 가슴 크기, 머리 등)는 반드시 그대로 따르고, 없는 부분만 인물에 어울리게 정한다",
+  properties: {
+    heightCm: { type: Type.INTEGER, description: "키 cm" },
+    weightKg: { type: Type.NUMBER, description: "몸무게 kg (키와 체형에 현실적으로 맞게)" },
+    figure: { type: Type.INTEGER, description: "몸매 0(나쁨)~100(좋음). 비율·굴곡이 좋을수록 높게" },
+    shoulder: { ...LV, description: "어깨: low 좁음, mid 중간, high 넓음" },
+    chest: { ...LV, description: "남성만: 가슴 low 좁음, mid 중간, high 넓음" },
+    waist: { ...LV, description: "허리: low 가늚, mid 중간, high 굵음" },
+    hip: { ...LV, description: "골반·엉덩이: low 좁음, mid 중간, high 넓음" },
+    thigh: { ...LV, description: "허벅지: low 얇음, mid 중간, high 굵음" },
+    calf: { ...LV, description: "종아리: low 얇음, mid 중간, high 굵음" },
+    leg: { ...LV, description: "다리 길이: low 짧음, mid 중간, high 긺" },
+    underbust: { type: Type.STRING, enum: UNDERBUSTS.map(String), description: "여성만: 밑가슴둘레 (속옷 사이즈 숫자, 75B의 75)" },
+    cup: { type: Type.STRING, enum: [...CUPS], description: "여성만: 컵 (75B의 B)" },
+    hairLength: { type: Type.STRING, enum: [...HAIR_LENGTHS] },
+    hairColor: { type: Type.STRING, enum: [...HAIR_COLORS] },
+    bangs: { type: Type.STRING, enum: [...BANGS] },
+    hairTexture: { type: Type.STRING, enum: [...HAIR_TEXTURES] },
+  },
+  required: ["heightCm", "weightKg", "figure", "shoulder", "waist", "hip", "thigh", "calf", "leg", "hairLength", "hairColor", "bangs", "hairTexture"],
+};
+
+export type SetupAppearance = {
+  heightCm: number;
+  weightKg: number;
+  figure: number;
+  levels: Partial<Record<BodyDim, BodyLevel>>;
+  underbustCm?: number;
+  cup?: Cup;
+  hair: Partial<Pick<Hair, "length" | "color" | "bangs" | "texture">>;
+};
+
 const setupSchema = {
   type: Type.OBJECT,
   properties: {
+    gender: { type: Type.STRING, enum: ["남성", "여성"] },
     name: { type: Type.STRING, description: "한국 이름" },
     age: { type: Type.INTEGER, description: "19 이상" },
     job: { type: Type.STRING },
@@ -111,22 +148,45 @@ const setupSchema = {
     greeting: { type: Type.STRING, description: "처음 DM으로 보내는 메시지 (문자처럼 짧게, 지문 없이)" },
     exampleDialogues: { type: Type.STRING, description: "사용자: … / 이름: … 형식 2번 주고받기" },
     tags: { type: Type.ARRAY, items: { type: Type.STRING }, maxItems: "3" },
+    appearance: appearanceSchema,
   },
-  required: ["name", "age", "job", "tagline", "description", "personality", "speechStyle", "scenario", "greeting"],
+  required: ["gender", "name", "age", "job", "tagline", "description", "personality", "speechStyle", "scenario", "greeting", "appearance"],
 };
 
-/** AI 세팅: 이벤트 맥락(또는 짧은 콘셉트)으로 히로인 설정 초안을 만든다 */
-export async function generateHeroineSetup(input: { hint?: string; scene?: string; concept?: string; gender?: "남성" | "여성" }, profile: string) {
+/** AI 세팅: 사용자가 서술한 캐릭터(또는 이벤트 맥락)대로 설정 전체와 외모 수치를 채운다 */
+export async function generateHeroineSetup(input: { hint?: string; scene?: string; concept?: string; gender?: "남성" | "여성"; /** concept가 사용자가 직접 쓴 서술이면 true: 그대로 지키게 한다 */ strict?: boolean }, profile: string) {
+  const strict = Boolean(input.strict && input.concept);
   const prompt = `연애·인간관계 시뮬레이션 게임에 나올 새 인물(히로인)의 설정을 만드세요.
-${input.scene ? `[만난 상황]\n${input.scene}\n` : ""}${input.hint ? `[인물 단서]\n${input.hint}\n` : ""}${input.concept ? `[원하는 콘셉트]\n${input.concept}\n` : ""}${input.gender ? `[성별]\n${input.gender}\n` : ""}${profile ? `[플레이어]\n${profile}\n` : ""}
-규칙: 반드시 만 19세 이상 성인. 현실에 있을 법한 직업과 취미, 뚜렷한 성격과 말투. 실존 인물이나 기존 작품 캐릭터를 따라 하지 마세요. 모두 한국어로.`;
+${input.concept ? `[${strict ? "사용자가 서술한 캐릭터: 가장 중요" : "원하는 콘셉트"}]\n${input.concept}\n` : ""}${input.scene ? `[만난 상황]\n${input.scene}\n` : ""}${input.hint ? `[인물 단서]\n${input.hint}\n` : ""}${input.gender ? `[성별 (서술에 성별이 따로 나오면 서술을 따름)]\n${input.gender}\n` : ""}${profile ? `[플레이어]\n${profile}\n` : ""}
+규칙:
+${
+  strict
+    ? `- 사용자가 서술한 내용은 하나도 빠뜨리거나 바꾸지 말고 그대로 반영하세요. 이름·나이·직업·성격·말투·관계·외모(키, 몸무게, 몸매, 가슴 사이즈, 머리 등)가 서술에 있으면 그 값을 그대로 쓰세요.
+- 서술과 어긋나는 설정을 새로 만들지 마세요. 서술에 없는 부분만, 서술한 인물상에 자연스럽게 어울리도록 채우세요.
+- 서술이 짧으면 그 분위기를 살려 구체적으로 채우세요.\n`
+    : ""
+}- 반드시 만 19세 이상 성인. 서술에 더 어린 나이가 있어도 19세 이상으로 정하세요.
+- 현실에 있을 법한 직업과 취미, 뚜렷한 성격과 말투. 실존 인물이나 기존 작품 캐릭터를 따라 하지 마세요.
+- appearance의 수치는 서로 모순되지 않게 (예: 마른 체형이면 키 대비 몸무게가 가볍게). 가슴 사이즈(underbust, cup)는 여성만, chest는 남성만 넣으세요.
+- 글은 모두 한국어로.${
+    strict
+      ? `
+
+마지막으로 다시 확인: 아래 서술에 나온 이름·나이·성별·직업·외모 수치는 한 글자도 바꾸지 말고 그대로 쓰세요 (예: 서술의 직업이 "라디오 DJ"면 job도 "라디오 DJ"를 포함).
+${input.concept}`
+      : ""
+  }`;
   const res = await getGemini().models.generateContent({
     model: getModel(),
     contents: prompt,
-    config: { responseMimeType: "application/json", responseSchema: setupSchema, temperature: 1 },
+    // 서술이 있으면 창작보다 서술을 지키는 쪽으로 (온도를 낮춘다)
+    config: { responseMimeType: "application/json", responseSchema: setupSchema, temperature: strict ? 0.5 : 1 },
   });
   const d = JSON.parse(res.text ?? "{}");
+  const gender: "남성" | "여성" = d.gender === "남성" || d.gender === "여성" ? d.gender : (input.gender ?? "여성");
   return {
+    gender,
+    appearance: parseAppearance(d.appearance, gender),
     name: String(d.name ?? "").slice(0, 30),
     age: Math.max(19, Number(d.age) || 22),
     job: String(d.job ?? "").slice(0, 40),
@@ -139,5 +199,32 @@ ${input.scene ? `[만난 상황]\n${input.scene}\n` : ""}${input.hint ? `[인물
     greeting: String(d.greeting ?? "").slice(0, 1000),
     exampleDialogues: String(d.exampleDialogues ?? "").slice(0, 2000),
     tags: (d.tags ?? []).map(String).slice(0, 5),
+  };
+}
+
+const pickOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => (list.includes(v as T) ? (v as T) : undefined);
+
+function parseAppearance(a: Record<string, unknown> | undefined, gender: "남성" | "여성"): SetupAppearance | null {
+  if (!a || typeof a !== "object") return null;
+  const F = gender === "여성";
+  const n = (v: unknown, lo: number, hi: number) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : undefined);
+  const heightCm = n(a.heightCm, 145, 200);
+  const weightKg = n(a.weightKg, 38, 140);
+  if (!heightCm || !weightKg) return null;
+  const levels = Object.fromEntries(BODY_DIMS.filter((k) => !(F && k === "chest")).flatMap((k) => (pickOf(BODY_LEVELS, a[k]) ? [[k, a[k]]] : []))) as SetupAppearance["levels"];
+  const under = Number(a.underbust);
+  return {
+    heightCm: Math.round(heightCm),
+    weightKg: Math.round(weightKg * 2) / 2,
+    figure: Math.round(n(a.figure, 0, 100) ?? 60),
+    levels,
+    underbustCm: F && (UNDERBUSTS as readonly number[]).includes(under) ? under : undefined,
+    cup: F ? pickOf(CUPS, a.cup) : undefined,
+    hair: {
+      length: pickOf(HAIR_LENGTHS, a.hairLength),
+      color: pickOf(HAIR_COLORS, a.hairColor),
+      bangs: pickOf(BANGS, a.bangs),
+      texture: pickOf(HAIR_TEXTURES, a.hairTexture),
+    },
   };
 }

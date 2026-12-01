@@ -7,10 +7,12 @@ import { FACE_TYPES, rng, type FaceType } from "./compat";
 import {
   ART_STYLES,
   BODY_TYPES,
+  CUP_DIFF,
   FASHION_STYLES,
   type ArtStyle,
   type Body,
   type BodyType,
+  type Cup,
   type Exposure,
   type Face,
   type FashionProfile,
@@ -135,10 +137,10 @@ const athleticOf = (s: Signals) => clamp(s.strength * 0.6 + s.endurance * 0.5 + 
 
 /* ───────── 신체 ───────── */
 
-type GKey = "F" | "M";
-const gk = (b: Pick<LookBasics, "gender">): GKey => (b.gender === "남성" ? "M" : "F");
+export type GKey = "F" | "M";
+export const gk = (b: Pick<LookBasics, "gender">): GKey => (b.gender === "남성" ? "M" : "F");
 
-const BMI_RANGE: Record<BodyType, Record<GKey, [number, number]>> = {
+export const BMI_RANGE: Record<BodyType, Record<GKey, [number, number]>> = {
   마른: { F: [16.8, 18.3], M: [17.5, 19.3] },
   슬림: { F: [18.0, 19.9], M: [19.0, 21.2] },
   평균: { F: [19.5, 22.0], M: [21.0, 23.8] },
@@ -152,7 +154,7 @@ const BMI_RANGE: Record<BodyType, Record<GKey, [number, number]>> = {
   "상체 발달": { F: [20.0, 23.0], M: [22.5, 25.8] },
   복합: { F: [19.0, 23.0], M: [21.0, 25.0] },
 };
-const MUSCLE_RANGE: Record<BodyType, [number, number]> = {
+export const MUSCLE_RANGE: Record<BodyType, [number, number]> = {
   마른: [8, 25],
   슬림: [15, 32],
   평균: [20, 40],
@@ -167,7 +169,7 @@ const MUSCLE_RANGE: Record<BodyType, [number, number]> = {
   복합: [28, 55],
 };
 // 체형별 둘레 보정 (cm)
-const SHAPE_ADJ: Partial<Record<BodyType, Partial<Record<"shoulder" | "chest" | "waist" | "hip" | "thigh" | "calf", number>>>> = {
+export const SHAPE_ADJ: Partial<Record<BodyType, Partial<Record<"shoulder" | "chest" | "waist" | "hip" | "thigh" | "calf", number>>>> = {
   볼륨감: { chest: 5, hip: 4, waist: -1, thigh: 1 },
   "하체 발달": { hip: 4, thigh: 4, calf: 2, shoulder: -0.5 },
   "상체 발달": { shoulder: 2, chest: 4, waist: 1 },
@@ -327,6 +329,8 @@ export function validateBody(input: Body, b: Pick<LookBasics, "gender" | "age">)
     x.shoulderWidthCm = clamp(x.shoulderWidthCm, sLo, sHi);
     fixes.push("어깨 너비를 키에 맞는 범위로 고쳤어요.");
   }
+  // 여성은 속옷 사이즈(밑가슴 + 컵)를 정했으면 그 값으로 가슴둘레를 정한다
+  if (F && x.underbustCm && x.cup && CUP_DIFF[x.cup] != null) x.chestCm = x.underbustCm + CUP_DIFF[x.cup];
   x.chestCm = clamp(num(x.chestCm, 0.5 * h), 0.42 * h, 0.72 * h);
   x.hipCm = clamp(num(x.hipCm, 0.55 * h), 0.47 * h, 0.72 * h);
   x.waistCm = clamp(num(x.waistCm, 0.42 * h), 0.33 * h, 0.66 * h);
@@ -414,13 +418,27 @@ export function describeBody(x: Body, b: Pick<LookBasics, "gender" | "age">): st
             ? "clearly athletic and muscular, realistic gym-goer build"
             : "very muscular, heavily gym-trained (realistic, not bodybuilder-extreme)";
   const fat = { even: "soft tissue distributed evenly", lower: "softness concentrated in the hips and thighs", belly: "a little softness around the belly", upper: F ? "fuller bust and upper arms" : "weight carried in the chest and upper body" }[x.fatDistribution];
+  const bust = F && x.cup ? BUST_EN[x.cup] : "";
+  const figure = x.figure == null ? "" : x.figure >= 80 ? "very well-proportioned, attractive figure" : x.figure >= 60 ? "nicely balanced proportions" : x.figure >= 35 ? "ordinary proportions" : "plain, unflattering proportions";
   const thigh = x.thighCm / x.heightCm > 0.33 ? "solid thighs" : x.thighCm / x.heightCm < 0.29 ? "slender thighs" : "average thighs";
   return [
     `${x.heightCm} cm, about ${x.weightKg} kg (BMI ${r1(bmi)}): ${BODY_TYPE_EN[x.bodyType]} build on a ${x.frameType} frame, ${x.silhouette}-shaped silhouette.`,
-    `${cap(shoulders)} shoulders, ${waist}, ${hips}, ${thigh}; ${muscle}; ${fat}.`,
+    `${cap(shoulders)} shoulders, ${bust ? `${bust}, ` : ""}${waist}, ${hips}, ${thigh}; ${muscle}; ${fat}${figure ? `; ${figure}` : ""}.`,
     `Legs about ${Math.round(x.legRatio * 100)}% of height (realistic, NOT elongated), roughly ${x.headToBody}-heads-tall proportions of an ordinary Korean ${ageWord(b.age)} ${F ? "woman" : "man"}, ${x.neckLength} neck, ${x.handSize} hands.`,
   ].join(" ");
 }
+
+const BUST_EN: Record<Cup, string> = {
+  AA: "a very small, flat bust",
+  A: "a small bust",
+  B: "a modest bust",
+  C: "an average, natural bust",
+  D: "a full bust",
+  E: "a large, full bust",
+  F: "a very full bust",
+  G: "a very large bust",
+  H: "a very large, heavy bust",
+};
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -796,6 +814,28 @@ export function generateHair(b: LookBasics, seed: string, fashionInterest = 50):
     description: "",
   };
   return normalizeHair(hair);
+}
+
+/**
+ * 사용자가 정한 머리(길이·색·앞머리·결)를 덮어쓴다. 평소 스타일 문장이 덮어쓴 값과 어긋나지 않게
+ * 모두 맞는 템플릿이 있으면 그 문장을, 없으면 덮어쓴 값으로 만든 문장을 쓴다.
+ */
+export function overrideHair(h: Hair, patch: Partial<Pick<Hair, "length" | "color" | "bangs" | "texture">>, b: Pick<LookBasics, "gender">): Hair {
+  const p = Object.fromEntries(Object.entries(patch).filter(([, v]) => v)) as typeof patch;
+  const x: Hair = { ...h, ...p };
+  const shapeChanged = (["length", "bangs", "texture"] as const).some((k) => p[k] && p[k] !== h[k]);
+  if (shapeChanged) {
+    const tpl = (gk(b) === "F" ? HAIR_F : HAIR_M).find((t) => t.length === x.length && t.bangs === x.bangs && t.texture === x.texture);
+    if (tpl) {
+      x.usualStyle = tpl.usualStyle;
+      x.parting = tpl.parting;
+    } else {
+      if (x.bangs !== "none" && x.parting === "none") x.parting = "center";
+      x.usualStyle = `${x.length}-length ${x.texture} hair worn naturally, ${x.bangs === "none" ? "no bangs, forehead uncovered" : `${x.bangs} bangs`}`;
+    }
+  }
+  if (p.color) x.dyed = !["natural black", "soft black"].includes(p.color);
+  return normalizeHair(x);
 }
 
 export function normalizeHair(h: Hair): Hair {

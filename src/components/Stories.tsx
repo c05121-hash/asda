@@ -74,9 +74,10 @@ export default function Stories({ only, withMe }: { only?: string; withMe?: bool
           canReply: false,
         }))
     : [];
-  const list = only ? stories.filter((s) => s.characterId === only) : [...mine, ...stories];
-  // 사람별로 묶기
-  const people = [...new Map(list.map((s) => [s.characterId, s])).values()];
+  const raw = only ? stories.filter((s) => s.characterId === only) : [...mine, ...stories];
+  // 사람별로 묶는다: 동그라미 하나가 한 사람이고, 그 사람의 스토리를 올린 순서대로 다 본 뒤 다음 사람으로 넘어간다
+  const people = [...new Map(raw.map((s) => [s.characterId, s])).values()];
+  const list = people.flatMap((p) => raw.filter((s) => s.characterId === p.characterId).sort((a, b) => a.createdAt - b.createdAt));
 
   function markSeen(id: string) {
     setSeen((prev) => {
@@ -110,7 +111,7 @@ export default function Stories({ only, withMe }: { only?: string; withMe?: bool
           const unseen = all.some((s) => !seen.includes(s.id));
           return (
             <li key={p.characterId}>
-              <button type="button" onClick={() => setOpen(list.indexOf(all[0]))} className="flex w-[70px] flex-col items-center gap-1">
+              <button type="button" onClick={() => setOpen(list.indexOf(all.find((s) => !seen.includes(s.id)) ?? all[0]))} className="flex w-[70px] flex-col items-center gap-1">
                 <span className={`rounded-full p-[2.5px] ${unseen && p.characterId !== "me" ? "bg-lamp" : "bg-line"}`}>
                   <span className="block rounded-full border-[3px] border-ink">
                     <Avatar name={p.name} id={p.characterId} imageUrl={p.avatar} size={58} />
@@ -150,7 +151,7 @@ export function StoryAvatar({ id, name, imageUrl, sizes }: { id: string; name: s
     const res = await fetch("/api/stories", { cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
-    setStories((data.stories as Story[]).filter((s) => s.characterId === id));
+    setStories((data.stories as Story[]).filter((s) => s.characterId === id).sort((a, b) => a.createdAt - b.createdAt));
   }, [id]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -202,6 +203,9 @@ function StoryViewer({
   onChanged: () => void;
 }) {
   const s = stories[index];
+  // 위쪽 막대는 지금 보는 사람의 스토리만 (막대 하나 = 그 사람의 스토리 한 장)
+  const mineOnly = stories.filter((x) => x.characterId === s.characterId);
+  const pos = mineOnly.indexOf(s);
   const router = useRouter();
   const { refresh } = usePlayer();
   const [note, setNote] = useState<string | null>(null);
@@ -232,8 +236,8 @@ function StoryViewer({
     <div role="dialog" aria-modal="true" aria-label={`${s.name}님의 스토리`} className="fixed inset-0 z-50 flex items-center justify-center bg-black text-white">
       <div className="relative flex h-full w-full max-w-md flex-col">
         <div className="absolute inset-x-0 top-0 z-10 flex gap-1 px-3 pt-[calc(env(safe-area-inset-top)+10px)]">
-          {stories.map((x, i) => (
-            <span key={x.id} className={`h-0.5 flex-1 rounded-full ${i <= index ? "bg-white" : "bg-white/30"}`} />
+          {mineOnly.map((x, i) => (
+            <span key={x.id} className={`h-0.5 flex-1 rounded-full ${i <= pos ? "bg-white" : "bg-white/30"}`} />
           ))}
         </div>
         <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+22px)]">

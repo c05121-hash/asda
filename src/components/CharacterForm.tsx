@@ -67,11 +67,13 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
       .catch(() => {});
   }, [initialId]);
 
-  async function drawAvatar(src: CharacterInput = v) {
+  async function drawAvatar(src: CharacterInput = v, srcLook: Look | null = look) {
     setDrawing(true);
     setImageError(null);
+    // 연결이 끊기거나(휴대폰 화면 꺼짐 등) 서버가 오래 답하지 않으면 '그리는 중'에 멈추지 않고 다시 시도하게 한다
     const res = await fetch("/api/avatars", {
       method: "POST",
+      signal: AbortSignal.timeout(5 * 60_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         style: "realistic",
@@ -84,10 +86,14 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
         age: src.age,
         job: src.job || undefined,
         hobbies: (src === v ? hobbies.split(",") : src.hobbies ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 5),
-        look: look ?? undefined,
+        look: srcLook ?? undefined,
         matchMe: Boolean(fromEvent),
       }),
-    });
+    }).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
+    if (res instanceof Error) {
+      setDrawing(false);
+      return setImageError(res.name === "TimeoutError" ? "그리는 데 너무 오래 걸려요. 잠시 후 다시 만들어 주세요." : "연결이 끊겼어요. 다시 만들어 주세요.");
+    }
     const data = await res.json().catch(() => ({}));
     setDrawing(false);
     if (!res.ok) return setImageError(data.error ?? "이미지를 만들지 못했어요. 다시 시도해 주세요.");
@@ -107,12 +113,13 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     const data = await res.json().catch(() => ({}));
     setSettingUp(false);
     if (!res.ok) return setError(data.error ?? "AI 세팅에 실패했어요.");
-    const next: CharacterInput = { ...v, ...data, imageUrl: null };
+    const { look: nextLook, ...fields } = data as Partial<CharacterInput> & { look?: Look | null };
+    const next: CharacterInput = { ...v, ...fields, imageUrl: null };
     setV(next);
-    setLook(null);
-    setTags((data.tags ?? []).join(", "));
-    setHobbies((data.hobbies ?? []).join(", "));
-    drawAvatar(next);
+    setLook(nextLook ?? null);
+    setTags((fields.tags ?? []).join(", "));
+    setHobbies((fields.hobbies ?? []).join(", "));
+    drawAvatar(next, nextLook ?? null);
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -155,22 +162,25 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
       {!initial && (
         <div className="rounded-2xl border border-paper/50 p-4">
           <p className="font-medium">AI 세팅</p>
-          <p className="mt-1 text-sm text-mist">
-            {fromEvent ? "오늘 만난 상황을 바탕으로 AI가 이름, 성격, 말투, 프로필 사진까지 채워요. 채운 뒤 고칠 수 있어요." : "원하는 콘셉트를 적으면 AI가 나머지를 채워요. 비워 두면 알아서 만들어요."}
+          <p id="concept-hint" className="mt-1 text-sm text-mist">
+            {fromEvent
+              ? "오늘 만난 상황을 바탕으로 AI가 이름, 성격, 말투, 외모, 프로필 사진까지 채워요. 원하는 점을 적으면 그대로 반영해요."
+              : "어떤 캐릭터인지 자유롭게 서술하면, 적은 내용은 그대로 두고 나머지를 거기에 맞춰 채워요. 외모(키, 몸무게, 몸매, 가슴 사이즈, 머리)도 적은 대로 들어가요."}
           </p>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            {!fromEvent && (
-              <input
-                aria-label="콘셉트"
-                value={concept}
-                onChange={(e) => setConcept(e.target.value)}
-                maxLength={300}
-                placeholder="예: 밤마다 라디오를 진행하는 20대 후반 DJ"
-                className="min-h-11 flex-1 rounded-xl border border-line bg-ink-raised px-4 placeholder:text-mist/60 focus:border-paper focus:outline-none"
-              />
-            )}
+          <textarea
+            aria-label="캐릭터 서술"
+            aria-describedby="concept-hint"
+            value={concept}
+            onChange={(e) => setConcept(e.target.value)}
+            maxLength={2000}
+            rows={5}
+            placeholder={"예: 이름은 한서윤, 27살 여자. 밤마다 라디오를 진행하는 DJ. 겉으론 차갑고 무심한데 친해지면 장난이 많다. 반말을 섞어 쓰고 말끝을 흐린다.\n키 168, 몸무게 52, 몸매 좋음, 75C. 검은 긴 생머리에 앞머리 없음."}
+            className="mt-3 w-full rounded-xl border border-line bg-ink-raised px-4 py-3 leading-relaxed placeholder:text-mist/60 focus:border-paper focus:outline-none"
+          />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-xs text-mist">{concept.length}/2000</span>
             <button type="button" onClick={aiSetup} disabled={settingUp || drawing} className="h-11 rounded-xl bg-brand px-5 font-semibold text-white disabled:opacity-50">
-              {settingUp ? "AI가 설정 중…" : "AI 세팅"}
+              {settingUp ? "AI가 설정 중…" : concept.trim() ? "서술대로 완성" : "AI 세팅"}
             </button>
           </div>
         </div>

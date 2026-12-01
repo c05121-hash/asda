@@ -6,7 +6,6 @@ import {
   ART_STYLE_LABEL,
   ART_STYLES,
   BANGS,
-  BODY_TYPES,
   CATEGORY_LABEL,
   EXPOSURE_LABEL,
   EXPOSURE_LEVELS,
@@ -16,9 +15,6 @@ import {
   EYELIDS,
   FACE_SHAPES,
   FASHION_STYLES,
-  FAT_DISTRIBUTIONS,
-  FRAME_LABEL,
-  FRAME_TYPES,
   HAIR_COLORS,
   HAIR_LENGTHS,
   HAIR_TEXTURES,
@@ -38,6 +34,7 @@ import {
   type Look,
   type LookPart,
 } from "@/lib/lookTypes";
+import BodyEditor from "./BodyEditor";
 import { FIELD_LABEL, ko } from "./labels";
 
 export type AppearanceBasics = {
@@ -66,26 +63,12 @@ type GenPart = LookPart | "appearance" | "all" | "validate";
 
 const BUTTONS: { part: GenPart; label: string }[] = [
   { part: "appearance", label: "외형 자동 설정" },
-  { part: "body", label: "신체 수치 자동 생성" },
+  { part: "body", label: "신체 자동 생성" },
   { part: "face", label: "얼굴 특징 자동 생성" },
   { part: "fashion", label: "패션 스타일 자동 생성" },
   { part: "photography", label: "사진 촬영 성향 자동 생성" },
   { part: "all", label: "전체 AI 자동 설정" },
 ];
-
-const BODY_NUMBERS = [
-  ["heightCm", 140, 210, 1],
-  ["weightKg", 35, 160, 0.5],
-  ["shoulderWidthCm", 28, 60, 0.1],
-  ["chestCm", 60, 140, 0.1],
-  ["waistCm", 50, 130, 0.1],
-  ["hipCm", 70, 140, 0.1],
-  ["thighCm", 35, 85, 0.1],
-  ["calfCm", 25, 55, 0.1],
-  ["legRatio", 0.44, 0.5, 0.01],
-  ["headToBody", 6.5, 8, 0.1],
-  ["muscleLevel", 0, 100, 1],
-] as const;
 
 const field = "w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm text-paper focus:border-lamp focus:outline-none disabled:opacity-50";
 const btn = "min-h-10 rounded-lg border border-line px-3 text-sm text-paper hover:bg-ink-raised disabled:opacity-50";
@@ -205,31 +188,16 @@ export default function AppearanceEditor({ value, onChange, basics, characterId,
             "body",
             LOOK_PART_LABEL.body,
             <>
-              {select("body", "bodyType", BODY_TYPES, (v) => v)}
-              {select("body", "frameType", FRAME_TYPES, (v) => FRAME_LABEL[v as keyof typeof FRAME_LABEL])}
-              {select("body", "fatDistribution", FAT_DISTRIBUTIONS)}
-              {BODY_NUMBERS.map(([key, min, max, step]) => {
-                const id = `${uid}-body-${key}`;
-                return (
-                  <div key={key}>
-                    <label htmlFor={id} className="text-xs text-mist">
-                      {FIELD_LABEL[key]}
-                    </label>
-                    <input
-                      id={id}
-                      type="number"
-                      inputMode="decimal"
-                      min={min}
-                      max={max}
-                      step={step}
-                      value={value.body[key]}
-                      disabled={disabled || locked("body")}
-                      onChange={(e) => set("body", { [key]: Number(e.target.value) })}
-                      className={`mt-1 ${field}`}
-                    />
-                  </div>
-                );
-              })}
+              <BodyEditor
+                body={value.body}
+                gender={basics.gender}
+                age={basics.age}
+                disabled={disabled || locked("body")}
+                onChange={(body, fixes) => {
+                  onChange({ ...value, body });
+                  setMsg(fixes.length ? `자동으로 고친 점: ${fixes.join(" ")}` : null);
+                }}
+              />
               <p className="col-span-full text-xs text-mist">{value.body.description}</p>
             </>,
           )}

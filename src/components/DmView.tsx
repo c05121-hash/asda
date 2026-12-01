@@ -26,10 +26,11 @@ export default function DmView({ character, stories }: Props) {
   const replyTo = stories.find((s) => s.id === params.get("story")) ?? null;
 
   const [messages, setMessages] = useState<DmMessage[]>([]);
-  const [draft, setDraft] = useState<string[]>([]); // 스트리밍 중인 답장 (빈 줄마다 말풍선 하나)
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [waiting, setWaiting] = useState(false); // 첫 글자 오기 전 "입력 중"
+  // 답장 계획: 서버가 정한 '읽는 시각'과 '답하는 시각' (내 시계 기준으로 바꿔 둔다)
+  const [plan, setPlan] = useState<{ readAt: number; replyAt: number } | null>(null);
+  const [readUpTo, setReadUpTo] = useState(0); // 이 시각까지 보낸 내 메시지는 읽음
+  const [replying, setReplying] = useState(false); // 상대가 답장을 쓰는 중 (입력 중 표시)
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +38,17 @@ export default function DmView({ character, stories }: Props) {
   const [panel, setPanel] = useState<"gift" | "date" | null>(null);
   const [dateDays, setDateDays] = useState<number>(1);
   const endRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<DmMessage[]>([]);
+  const storyRef = useRef<string | undefined>(undefined); // 스토리 답장이면 다음 답장 때 같이 보낼 스토리 내용
+  const replyingRef = useRef(false);
   const affinity = player?.affinity[character.id] ?? 0;
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  /** 서버 시각 → 내 시계 시각 */
+  const toLocal = (serverNow: number, t: number) => t - serverNow + Date.now();
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- DM 기록은 브라우저(localStorage)에 있다
@@ -55,36 +66,71 @@ export default function DmView({ character, stories }: Props) {
         refresh();
       })
       .catch(() => {});
+    // 보내 두고 나간 메시지에 대한 답장 계획 (이미 시각이 지났으면 곧바로 받는다)
+    fetch(`/api/dm/${character.id}/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ peek: true }) })
+      .then((r) => r.json())
+      .then((d: { plan: { readAt: number; replyAt: number } | null; now: number }) => {
+        if (d.plan) setPlan({ readAt: toLocal(d.now, d.plan.readAt), replyAt: toLocal(d.now, d.plan.replyAt) });
+      })
+      .catch(() => {});
   }, [character.id, refresh]);
+
+  /** 답장 계획을 받는다 (이미 있으면 그대로: 여러 개 보내도 한 번에 읽고 답한다) */
+  async function requestPlan() {
+    try {
+      const res = await fetch(`/api/dm/${character.id}/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const d = await res.json();
+      if (res.ok && d.plan) setPlan({ readAt: toLocal(d.now, d.plan.readAt), replyAt: toLocal(d.now, d.plan.replyAt) });
+    } catch {
+      setError("연결이 끊겼어요. 메시지는 보냈어요. 잠시 후 다시 열어 주세요.");
+    }
+  }
+
+  // 계획한 시각이 되면 읽음 표시 → 답장
+  useEffect(() => {
+    if (!plan || replying) return;
+    const now = Date.now();
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (plan.readAt > now) timers.push(setTimeout(() => setReadUpTo(Date.now()), plan.readAt - now));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 이미 지난 읽음 시각은 바로 반영
+    else setReadUpTo((r) => Math.max(r, plan.readAt));
+    // 내가 없는 동안 답장 시각이 지났으면, 그 시각에 온 답장으로 받는다
+    const overdue = now - plan.replyAt > 60_000;
+    timers.push(setTimeout(() => deliver({ at: overdue ? plan.replyAt : undefined }), Math.max(0, plan.replyAt - now)));
+    return () => timers.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 계획이 바뀔 때만 타이머를 다시 건다
+  }, [plan]);
 
   // 대화가 끊기면 캐릭터가 먼저 말을 걸거나 지금 하는 일을 사진으로 보낸다 (호감도가 높을수록 빨리)
   const nudged = useRef(false);
   const typedRef = useRef(0);
   useEffect(() => {
-    if (!loaded || busy || input || affinity < 30 || nudged.current) return;
+    if (!loaded || replying || plan || input || affinity < 30 || nudged.current) return;
     const last = messages[messages.length - 1];
     if (!last || last.role !== "model") return;
     const wait = affinity >= 60 ? 45_000 : 90_000;
     const t = setTimeout(() => {
       nudged.current = true;
-      send(messages, undefined, "idle");
+      deliver({ nudge: "idle" });
     }, wait);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 메시지·입력이 바뀔 때마다 타이머를 다시 건다
-  }, [messages, busy, input, loaded, affinity]);
+  }, [messages, replying, plan, input, loaded, affinity]);
 
-  // 한참 입력하다 지우면 상대가 눈치챈다 ("뭐야 쓰다 말았어? 자?")
+  // 한참 입력하다 지우면 상대가 눈치챈다 ("뭐야 쓰다 말았어? 자?") — 상대가 대화방을 보고 있을 때만
   useEffect(() => {
     if (input.length >= 4) typedRef.current = input.length;
-    if (input || typedRef.current < 4 || busy || affinity < 20 || nudged.current) return;
+    if (input || typedRef.current < 4 || replying || plan || affinity < 20 || nudged.current) return;
+    const last = messagesRef.current[messagesRef.current.length - 1];
+    if (!last || last.role !== "model" || Date.now() - last.at > 5 * 60_000) return;
     const t = setTimeout(() => {
       typedRef.current = 0;
       nudged.current = true;
-      send(messages, undefined, "typing");
+      deliver({ nudge: "typing" });
     }, 7000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 입력이 비었을 때만 타이머
-  }, [input, busy]);
+  }, [input, replying, plan]);
 
   useEffect(() => {
     if (loaded) writeDm(character.id, messages);
@@ -92,7 +138,7 @@ export default function DmView({ character, stories }: Props) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, draft, waiting, pendingPhoto]);
+  }, [messages, replying, pendingPhoto]);
 
   useEffect(() => {
     if (!toast) return;
@@ -118,30 +164,45 @@ export default function DmView({ character, stories }: Props) {
     }
   }
 
-  async function send(history: DmMessage[], storyContext?: string, nudge?: "idle" | "typing") {
+  /**
+   * 상대의 답장을 받는다. 답장을 쓰는 동안에도 나는 계속 보낼 수 있고,
+   * 그때 보낸 메시지는 이번 답장이 끝난 뒤 다음 답장 계획으로 넘어간다.
+   * at: 내가 없을 때 이미 온 답장이면 그 시각으로 찍는다
+   */
+  async function deliver(opts: { nudge?: "idle" | "typing"; at?: number } = {}) {
+    if (replyingRef.current) return;
+    replyingRef.current = true;
     setError(null);
-    setBusy(true);
-    setWaiting(true);
-    setDraft([]);
-    let raw = "";
+    setReplying(true);
+    const snapshot = messagesRef.current;
+    const lastSent = snapshot.findLast((m) => m.role === "user")?.at ?? 0;
+    const storyContext = storyRef.current;
+    let later = false; // 이번 답장 뒤에 계획을 다시 세울지
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           characterId: character.id,
-          story: storyContext,
-          nudge,
-          messages: history.map(({ role, content, image }) => ({ role, content, image })),
+          story: opts.nudge ? undefined : storyContext,
+          nudge: opts.nudge,
+          messages: snapshot.map(({ role, content, image }) => ({ role, content, image })),
         }),
       });
+      if (res.status === 425) {
+        // 아직 답할 때가 아니다 (시계가 어긋남): 서버 계획을 다시 받는다
+        const d = await res.json().catch(() => ({}));
+        if (d.replyAt) later = true;
+        return;
+      }
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error ?? "메시지를 보내지 못했어요.");
+        throw new Error(data.error ?? "답장을 받지 못했어요.");
       }
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
+      let raw = "";
       let done: { text: string; affinityDelta: number; photo: Photo | null; story: boolean; ignored?: boolean; coupled?: boolean } | null = null;
       while (true) {
         const { value, done: end } = await reader.read();
@@ -152,78 +213,95 @@ export default function DmView({ character, stories }: Props) {
         for (const l of lines) {
           if (!l.trim()) continue;
           const ev = JSON.parse(l);
-          if (ev.d) {
-            raw += ev.d;
-            setWaiting(false);
-            setDraft(raw.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean));
-          } else if (ev.done) done = ev;
+          if (ev.d) raw += ev.d;
+          else if (ev.done) done = ev;
         }
       }
+      if (!opts.nudge) storyRef.current = undefined;
+      setPlan(null);
       if (done?.ignored) {
         // 읽씹: 읽음 표시만 남는다
-        const h = history.slice();
-        const li = h.findLastIndex((m) => m.role === "user");
-        if (li >= 0) h[li] = { ...h[li], noReply: true };
-        setMessages(h);
+        setReplying(false);
+        setReadUpTo(Date.now());
+        setMessages((prev) => {
+          const h = prev.slice();
+          const li = h.findLastIndex((m) => m.role === "user" && m.at <= lastSent);
+          if (li >= 0) h[li] = { ...h[li], noReply: true };
+          return h;
+        });
         return;
       }
       const text = done?.text ?? raw;
       const bubbles = text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
       if (bubbles.length === 0 && !done?.photo) {
-        if (nudge) return;
-        throw new Error("답장이 오지 않았어요. 다시 보내 볼까요?");
+        if (!opts.nudge) throw new Error("답장이 오지 않았어요.");
+        return;
       }
-      const now = Date.now();
-      setMessages([...history, ...bubbles.map((b, i) => ({ role: "model" as const, content: b, at: now + i }))]);
-      setDraft([]);
+      setReadUpTo(Date.now());
+      // 말풍선은 한 번에 오지 않고, 하나씩 쳐서 보낸다 (글이 길수록 조금 더 걸린다). 이미 지난 답장은 바로 보여 준다
+      for (let i = 0; i < bubbles.length; i++) {
+        if (!opts.at) await sleep(i === 0 ? 600 : Math.min(3200, 500 + bubbles[i].length * 45));
+        const at = opts.at ? opts.at + i : Date.now();
+        setMessages((prev) => [...prev, { role: "model", content: bubbles[i], at }]);
+      }
       if (done?.coupled) setToast(`${character.name}님과 연인이 됐어요`);
       else if (done?.affinityDelta) setToast(`호감도 ${done.affinityDelta > 0 ? "+" : ""}${done.affinityDelta}`);
       refresh();
+      setReplying(false);
       if (done?.photo) await sendPhoto(done.photo, done.story, bubbles[bubbles.length - 1] ?? "");
     } catch (e) {
       setError(e instanceof Error ? e.message : "연결이 끊겼어요.");
-      setDraft([]);
     } finally {
-      setBusy(false);
-      setWaiting(false);
+      replyingRef.current = false;
+      setReplying(false);
+      // 답장을 쓰는 동안 내가 더 보낸 메시지가 있으면 그것도 이어서 읽고 답한다
+      if (later || messagesRef.current.some((m) => m.role === "user" && m.at > lastSent)) requestPlan();
     }
+  }
+
+  /** 내 메시지를 바로 띄우고, 상대의 답장 계획을 받는다 */
+  function post(msg: DmMessage) {
+    nudged.current = false;
+    typedRef.current = 0;
+    setMessages((prev) => [...prev, msg]);
+    messagesRef.current = [...messagesRef.current, msg];
+    // 상대가 답장을 쓰는 중이면 그게 끝난 뒤에 계획한다
+    if (!replyingRef.current) requestPlan();
   }
 
   async function giveGift(id: string) {
     const g = GIFTS.find((x) => x.id === id);
-    if (!g || busy) return;
+    if (!g) return;
     setPanel(null);
     const res = await fetch("/api/gift", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ characterId: character.id, giftId: id }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return setError(data.error ?? "보내지 못했어요.");
     refresh();
-    send([...messages, { role: "user", content: `🎁 ${g.name}`, at: Date.now() }]);
+    post({ role: "user", content: `🎁 ${g.name}`, at: Date.now() });
   }
 
   async function askDate(place: string) {
-    if (busy) return;
     setPanel(null);
     const res = await fetch("/api/date", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ characterId: character.id, days: dateDays, place }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return setError(data.error ?? "보내지 못했어요.");
     const when = DATE_DAYS.find(([d]) => d === dateDays)?.[1] ?? "";
-    send([...messages, { role: "user", content: `${when} ${place} 갈래?`, at: Date.now() }]);
+    post({ role: "user", content: `${when} ${place} 갈래?`, at: Date.now() });
   }
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const text = input.trim();
-    if (!text || busy) return;
+    if (!text) return;
     setInput("");
-    typedRef.current = 0;
-    nudged.current = false;
+    setError(null);
     if (replyTo) {
-      // 스토리 답장: 스토리 사진을 인용하고, 스토리 내용을 함께 보낸다
-      const quoted: DmMessage = { role: "user", content: text, image: replyTo.image, at: Date.now() };
+      // 스토리 답장: 스토리 사진을 인용하고, 스토리 내용을 다음 답장 때 함께 보낸다
+      storyRef.current = `${replyTo.caption} — ${replyTo.situation}`;
       router.replace(`/dm/${character.id}`);
-      send([...messages, quoted], `${replyTo.caption} — ${replyTo.situation}`);
+      post({ role: "user", content: text, image: replyTo.image, at: Date.now() });
     } else {
-      send([...messages, { role: "user", content: text, at: Date.now() }]);
+      post({ role: "user", content: text, at: Date.now() });
     }
   }
 
@@ -252,7 +330,7 @@ export default function DmView({ character, stories }: Props) {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto" aria-live="polite" aria-busy={busy}>
+      <main className="flex-1 overflow-y-auto" aria-live="polite" aria-busy={replying}>
         <div className="mx-auto w-full max-w-2xl px-3 pt-6 pb-4">
           <div className="mb-8 flex flex-col items-center text-center">
             <Avatar name={character.name} id={character.id} imageUrl={character.imageUrl} size={88} />
@@ -282,16 +360,13 @@ export default function DmView({ character, stories }: Props) {
                   showAvatar={m.role === "model" && lastOfGroup}
                   character={character}
                   spaced={lastOfGroup}
-                  seen={m.role === "user" && i === lastUserIndex && (i < all.length - 1 || Boolean(m.noReply))}
+                  seen={m.role === "user" && i === lastUserIndex && (i < all.length - 1 || Boolean(m.noReply) || (readUpTo > 0 && m.at <= readUpTo))}
                   noReply={Boolean(m.noReply) && i === all.length - 1}
                 />
                 </Fragment>
               );
             })}
-            {draft.map((t, i) => (
-              <Bubble key={`d${i}`} m={{ role: "model", content: t, at: 0 }} showAvatar={i === draft.length - 1} character={character} spaced={false} />
-            ))}
-            {(waiting || pendingPhoto) && (
+            {(replying || pendingPhoto) && (
               <li className="flex items-end gap-2">
                 <Avatar name={character.name} id={character.id} imageUrl={character.imageUrl} size={28} />
                 <div className="rounded-3xl bg-ink-raised px-4 py-3 text-sm text-mist">
@@ -302,7 +377,12 @@ export default function DmView({ character, stories }: Props) {
           </ol>
           {error && (
             <p role="alert" className="mt-4 text-center text-sm text-lamp-ink">
-              {error}
+              {error}{" "}
+              {plan && !replying && (
+                <button type="button" onClick={() => deliver()} className="font-semibold underline">
+                  다시 받기
+                </button>
+              )}
             </p>
           )}
           <div ref={endRef} />
@@ -332,7 +412,7 @@ export default function DmView({ character, stories }: Props) {
               <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {GIFTS.map((g) => (
                   <li key={g.id}>
-                    <button type="button" onClick={() => giveGift(g.id)} disabled={busy || (player?.money ?? 0) < g.price} className="w-full rounded-xl border border-line px-3 py-2 text-left text-sm disabled:opacity-40">
+                    <button type="button" onClick={() => giveGift(g.id)} disabled={(player?.money ?? 0) < g.price} className="w-full rounded-xl border border-line px-3 py-2 text-left text-sm disabled:opacity-40">
                       <span className="block font-medium">{g.name}</span>
                       <span className="text-xs text-mist">{g.price.toLocaleString("ko-KR")}만 원</span>
                     </button>
@@ -350,7 +430,7 @@ export default function DmView({ character, stories }: Props) {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {DATE_PLACES.map((pl) => (
-                    <button key={pl} type="button" onClick={() => askDate(pl)} disabled={busy} className="rounded-xl border border-line px-3 py-2 text-sm disabled:opacity-40">
+                    <button key={pl} type="button" onClick={() => askDate(pl)} className="rounded-xl border border-line px-3 py-2 text-sm disabled:opacity-40">
                       {pl}
                     </button>
                   ))}
@@ -385,7 +465,7 @@ export default function DmView({ character, stories }: Props) {
               className="field-sizing-content max-h-36 min-h-11 flex-1 resize-none bg-transparent px-4 py-2.5 leading-relaxed placeholder:text-mist/70 focus:outline-none"
             />
             {input.trim() && (
-              <button type="submit" disabled={busy} className="mb-1 h-9 rounded-full px-3 font-semibold text-brand disabled:opacity-40">
+              <button type="submit" className="mb-1 h-9 rounded-full px-3 font-semibold text-brand disabled:opacity-40">
                 보내기
               </button>
             )}
@@ -395,6 +475,8 @@ export default function DmView({ character, stories }: Props) {
     </div>
   );
 }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function TypingDots() {
   return (

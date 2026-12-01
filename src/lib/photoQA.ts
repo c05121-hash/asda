@@ -151,7 +151,8 @@ List concrete issues (short English). Give one fix instruction for the image mod
     const res = await getGemini().models.generateContent({
       model: process.env.GEMINI_QA_MODEL || getModel(),
       contents: [{ role: "user", parts }],
-      config: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.2 },
+      // 응답이 끝내 안 오면 사진 전체가 멈추므로 시간 제한 (넘으면 검사 실패로 처리된다)
+      config: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.2, abortSignal: AbortSignal.timeout(60_000) },
     });
     const d = JSON.parse(res.text ?? "{}");
     const na = new Set<QaKey>(NA[expect.kind] ?? []);

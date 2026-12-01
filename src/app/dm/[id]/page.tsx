@@ -14,7 +14,9 @@ async function Dm({ params }: { params: Promise<{ id: string }> }) {
   if (!c) notFound();
   const player = await loadPlayer(playerId);
 
-  const stories = (await listStories(todayKST()))
+  // 스토리는 맞팔인 사람 것만 보인다 (모르는 사람 스토리에는 답장할 수 없다)
+  const canSee = player.follows[id]?.status === "mutual" || player.partners.includes(id);
+  const stories = (canSee ? await listStories(todayKST()) : [])
     .filter((s) => s.characterId === id)
     .map((s) => ({ id: s.id, image: s.image, caption: s.caption, situation: s.situation }));
   // 상대가 먼저 DM을 보낸 경우(선디엠)는 그 DM이 첫 메시지라 기본 인사를 쓰지 않는다

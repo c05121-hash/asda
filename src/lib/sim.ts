@@ -10,6 +10,8 @@ import type { Look } from "./lookTypes";
 import { generateDraftProfile } from "./photoPipeline";
 import { getGemini, getModel } from "./gemini";
 import { clampAffinity, describeProfile, loadPlayer, updatePlayer, type Notice, type Pending, type PlayerState } from "./player";
+import { loadImage } from "./avatar";
+import { classifyPostPhoto } from "./face";
 import { createCharacter, listCharactersBy, listPublicCharacters } from "./store";
 
 /* ───────── 내 수준 · 궁합 ───────── */
@@ -176,12 +178,47 @@ async function opener(c: Character, s: PlayerState, situation: string): Promise<
 export type WaveKind = "post" | "story" | "avatar";
 
 /**
+ * 모르는 사람이 '사진 보고' 먼저 연락할 만한 피드인지 (0~1).
+ * 얼굴 점수만으로는 오지 않는다: 피드에 내가 나온 게시물이 있고, 그중 전신 사진이 있어야 한다. 게시물이 많을수록 잘 온다.
+ */
+export function feedAppeal(s: Pick<PlayerState, "posts">): number {
+  const withMe = s.posts.filter((p) => p.shows && p.shows !== "none");
+  if (!withMe.some((p) => p.shows === "full")) return 0;
+  return Math.min(1, 0.3 + withMe.length * 0.15 + (s.posts.length >= 4 ? 0.1 : 0));
+}
+
+/** 예전에 올려서 아직 분류가 안 된 게시물을 분류해 둔다 (한 번에 최대 6장) */
+async function classifyOldPosts(playerId: string, s: PlayerState) {
+  const todo = s.posts.filter((p) => !p.shows).slice(0, 6);
+  if (!todo.length) return;
+  const done = await Promise.all(
+    todo.map(async (p) => {
+      const img = await loadImage(p.imageUrl);
+      return [p.id, img ? await classifyPostPhoto(img) : "none"] as const;
+    }),
+  );
+  await updatePlayer(playerId, (st) => {
+    for (const [id, shows] of done) {
+      const p = st.posts.find((x) => x.id === id);
+      if (p && shows) p.shows = shows;
+    }
+  });
+}
+
+/**
  * 반응 시뮬레이션. 외모 점수·이상형 궁합·공개 여부로 좋아요, 팔로우, 선디엠이 결정된다.
  * 응답을 기다리지 않도록 백그라운드에서 돈다.
  */
 export async function runWave(playerId: string, kind: WaveKind, itemId?: string) {
-  const s0 = await loadPlayer(playerId);
+  let s0 = await loadPlayer(playerId);
   if (!s0.profile) return;
+  if (s0.posts.some((p) => !p.shows)) {
+    await classifyOldPosts(playerId, s0);
+    s0 = await loadPlayer(playerId);
+  }
+  // 선디엠(모르는 사람의 먼저 연락)은 피드를 보고 온다. 프사만 바꿨거나, 이번 사진에 내가 안 나오면 오지 않는다
+  const src = kind === "post" ? s0.posts.find((p) => p.id === itemId) : kind === "story" ? s0.stories.find((p) => p.id === itemId) : undefined;
+  const appeal = kind === "avatar" || !src?.shows || src.shows === "none" ? 0 : feedAppeal(s0);
   const chars = (await allCharactersFor(playerId)).filter((c) => c.id !== itemId);
   const stats = myStats(s0);
   const looks = stats.looks;
@@ -209,7 +246,7 @@ export async function runWave(playerId: string, kind: WaveKind, itemId?: string)
     const like = Math.random() < allure * 0.9;
     const canFollow = f !== "follower" && f !== "request_in";
     const follow = canFollow && cp.romance && looks >= 70 && cp.score >= 55 && Math.random() < ((looks - 60) / 50) * repFactor;
-    const dm = canFollow && cp.romance && looks >= 80 && cp.score >= 62 && Math.random() < ((looks - 70) / 40) * repFactor;
+    const dm = canFollow && cp.romance && looks >= 80 && cp.score >= 62 && Math.random() < ((looks - 70) / 40) * repFactor * appeal;
     if (like || follow || dm) acts.push({ c, like, follow: follow || dm, dm, reply: false });
   }
 
@@ -217,7 +254,7 @@ export async function runWave(playerId: string, kind: WaveKind, itemId?: string)
   const texts = new Map<string, string>();
   const about = kind === "story" ? "스토리" : kind === "avatar" ? "프로필 사진" : "새 게시물";
   await Promise.all(
-    acts.filter((a) => a.dm || a.reply).slice(0, 4).map(async (a) => texts.set(a.c.id, await opener(a.c, s0, a.reply ? `${s0.profile?.nickname ?? "상대"}의 스토리를 보고 답장을 보낸다` : `SNS에서 ${s0.profile?.nickname ?? "처음 보는 사람"}의 ${about}을(를) 보고 먼저 DM을 보낸다`))),
+    acts.filter((a) => a.dm || a.reply).slice(0, 4).map(async (a) => texts.set(a.c.id, await opener(a.c, s0, a.reply ? `${s0.profile?.nickname ?? "상대"}의 스토리를 보고 답장을 보낸다` : `SNS에서 ${s0.profile?.nickname ?? "처음 보는 사람"}의 ${about}${src?.caption ? `("${src.caption.slice(0, 60)}")` : ""}과 피드 사진들을 보고 먼저 DM을 보낸다. 실제로 본 게시물 이야기만 하고, 보지 않은 사진 이야기는 지어내지 마`))),
   );
 
   // 일반 사람들(군중) 반응: 외모가 높을수록 지수적으로 커진다
@@ -256,7 +293,7 @@ export async function runWave(playerId: string, kind: WaveKind, itemId?: string)
     if (a.reply && texts.has(a.c.id)) plan.push({ at: rand(10, 180), kind: "reply", charId: a.c.id, text: texts.get(a.c.id) });
   }
   // 외모가 아주 높으면 모르는 사람(새 인물)이 먼저 연락해 온다 (몇 시간 뒤)
-  if (pub && looks >= 78 && Math.random() < ((looks - 70) / 40) * repFactor) plan.push({ at: rand(120, 1440), kind: "admirer" });
+  if (pub && looks >= 78 && Math.random() < ((looks - 70) / 40) * repFactor * appeal) plan.push({ at: rand(120, 1440), kind: "admirer" });
   await updatePlayer(playerId, (s) => {
     (s.pending ??= []).push(...plan);
   });
@@ -296,7 +333,7 @@ export async function deliverPending(playerId: string, upTo = Date.now()) {
       } else if (p.kind === "follow" && c && st !== "mutual") {
         s.follows[c.id] = { status: st === "requested" ? "mutual" : "follower", since: p.at };
         notify(s, { kind: "follow", text: st === "requested" ? `${c.name}님이 맞팔했어요.` : `${c.name}님이 나를 팔로우해요.`, charId: c.id });
-      } else if (p.kind === "dm" && c && st !== "mutual") {
+      } else if (p.kind === "dm" && c && st !== "mutual" && feedAppeal(s) > 0) {
         s.follows[c.id] = { status: "request_in", since: p.at };
         s.affinity[c.id] = Math.max(s.affinity[c.id] ?? 0, 30);
         pushInbox(s, c.id, p.text ?? "사진 보고 연락드려요 ㅎㅎ");
@@ -304,7 +341,7 @@ export async function deliverPending(playerId: string, upTo = Date.now()) {
       } else if ((p.kind === "reply" || p.kind === "hello") && c && p.text) {
         pushInbox(s, c.id, p.text);
         notify(s, { kind: "dm", text: p.kind === "reply" ? `${c.name}님이 스토리에 답장했어요.` : `${c.name}님이 메시지를 보냈어요.`, charId: c.id });
-      } else if (p.kind === "admirer") {
+      } else if (p.kind === "admirer" && feedAppeal(s) > 0) {
         admirers++;
       }
     }
@@ -351,7 +388,9 @@ function admirerGender(s: PlayerState): Gender {
 export async function spawnAdmirer(playerId: string, base: Stats) {
   const s = await loadPlayer(playerId);
   const gender = admirerGender(s);
-  const setup = await generateHeroineSetup(
+  // 외모 수치(appearance)는 쓰지 않는다: 이 인물의 외모는 플레이어 수준(stats.looks)에 맞춰 이미지 파이프라인이 정한다
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { appearance: _appearance, ...setup } = await generateHeroineSetup(
     { concept: "SNS에서 플레이어의 사진을 보고 반해서 먼저 DM을 보낸 사람. 첫 인사(greeting)는 먼저 보내는 DM 한두 문장.", gender },
     describeProfile(s.profile),
   );

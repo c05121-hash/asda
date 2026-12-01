@@ -51,9 +51,40 @@ export type Body = {
   calfCm: number;
   handSize: (typeof HAND_SIZES)[number];
   silhouette: (typeof SILHOUETTES)[number];
+  /** 몸매 0(나쁨)~100(좋음). 편집 화면의 드래그 값으로, 다리 비율·등신·허리 굴곡에 반영한다 */
+  figure?: number;
+  /** 세부 설정 (좁음·중간·넓음 등). 키·몸무게 기준 평균에서 얼마나 벗어나는지 */
+  levels?: Partial<Record<BodyDim, BodyLevel>>;
+  /** 밑가슴둘레 (여성, 속옷 사이즈의 숫자: 65~100) */
+  underbustCm?: number;
+  /** 컵 (여성, AA~H). 가슴둘레 = 밑가슴둘레 + 컵 차이 */
+  cup?: Cup;
   /** 이미지 모델용 영어 묘사 (서버가 수치에서 다시 계산) */
   description: string;
 };
+
+/** 세부 설정 단계: 평균보다 작음·평균·평균보다 큼 */
+export const BODY_LEVELS = ["low", "mid", "high"] as const;
+export type BodyLevel = (typeof BODY_LEVELS)[number];
+/** 단계로 고르는 신체 부위 (가슴은 남성만, 여성은 컵 사이즈로 고른다) */
+export const BODY_DIMS = ["shoulder", "chest", "waist", "hip", "thigh", "calf", "leg"] as const;
+export type BodyDim = (typeof BODY_DIMS)[number];
+export const BODY_DIM_LABEL: Record<BodyDim, { name: string; levels: [string, string, string] }> = {
+  shoulder: { name: "어깨", levels: ["좁음", "중간", "넓음"] },
+  chest: { name: "가슴", levels: ["좁음", "중간", "넓음"] },
+  waist: { name: "허리", levels: ["가늚", "중간", "굵음"] },
+  hip: { name: "골반·엉덩이", levels: ["좁음", "중간", "넓음"] },
+  thigh: { name: "허벅지", levels: ["얇음", "중간", "굵음"] },
+  calf: { name: "종아리", levels: ["얇음", "중간", "굵음"] },
+  leg: { name: "다리 길이", levels: ["짧음", "중간", "긺"] },
+};
+
+/** 속옷 사이즈 (한국식 표기: 75B = 밑가슴 75cm, 컵 B) */
+export const UNDERBUSTS = [65, 70, 75, 80, 85, 90, 95, 100] as const;
+export const CUPS = ["AA", "A", "B", "C", "D", "E", "F", "G", "H"] as const;
+export type Cup = (typeof CUPS)[number];
+/** 컵별 가슴둘레 − 밑가슴둘레 (cm) */
+export const CUP_DIFF: Record<Cup, number> = { AA: 7.5, A: 10, B: 12.5, C: 15, D: 17.5, E: 20, F: 22.5, G: 25, H: 27.5 };
 
 /* ───────── 얼굴 ───────── */
 

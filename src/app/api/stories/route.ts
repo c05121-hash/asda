@@ -13,6 +13,8 @@ export async function GET() {
   const player = await loadPlayer(playerId);
   const stories = [];
   for (const s of await listStories(date)) {
+    // 스토리는 맞팔인 사람(연인 포함) 것만 보인다. 모르는 사람·만나기만 한 사람·요청 중인 사람·나만 팔로우 중인 사람은 안 보인다
+    if (player.follows[s.characterId]?.status !== "mutual" && !player.partners.includes(s.characterId)) continue;
     const c = await findCharacter(s.characterId, playerId);
     if (!c) continue;
     stories.push({

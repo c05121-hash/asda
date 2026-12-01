@@ -77,6 +77,15 @@ export async function POST(req: Request) {
     return Response.json({ error: "메시지는 2,000자까지 보낼 수 있습니다." }, { status: 400 });
   }
 
+  // 답장 텀: 정해 둔 답장 시각 전에는 답하지 않는다 (화면이 시각에 맞춰 다시 부른다)
+  const plan = player.replyPlans?.[characterId];
+  if (!nudge && plan && plan.replyAt > Date.now() + 3000) {
+    return Response.json({ error: "아직 답장할 때가 아니에요.", replyAt: plan.replyAt }, { status: 425 });
+  }
+  const clearPlan = (st: typeof player) => {
+    if (!nudge && st.replyPlans) delete st.replyPlans[characterId];
+  };
+
   const compat = compatFor(character, player);
   const isPartner = player.partners.includes(characterId);
   const encoder0 = new TextEncoder();
@@ -94,6 +103,7 @@ export async function POST(req: Request) {
       : Math.min(0.95, base + strangerReserve(character) + (affinity < 20 ? 0.15 : 0))
     : base;
   if (Math.random() < ignoreChance) {
+    await updatePlayer(playerId, clearPlan);
     return new Response(encoder0.encode(JSON.stringify({ done: true, ignored: true, text: "", affinityDelta: 0, affinity, photo: null, story: false }) + "\n"), {
       headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
     });
@@ -198,6 +208,7 @@ export async function POST(req: Request) {
         const delta = nudge ? 0 : meta.affinity > 0 ? Math.round(meta.affinity * compat.boost) : meta.affinity;
         let coupled = false;
         const next = await updatePlayer(playerId, (st) => {
+          clearPlan(st);
           st.affinity[characterId] = clampAffinity((st.affinity[characterId] ?? affinity) + delta);
           if (!nudge) st.lastChat[characterId] = Date.now();
           const others = st.partners.filter((p) => p !== characterId);

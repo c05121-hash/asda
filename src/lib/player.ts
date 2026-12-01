@@ -129,6 +129,19 @@ export type PlayerState = {
   actions?: Record<string, { kind: "gift" | "date"; text: string; at: number }>;
   /** 데이트 약속 */
   dates?: DatePlan[];
+  /** 내가 보낸 DM에 상대가 언제 읽고 언제 답할지 (서버가 정한다. 답하면 지운다) */
+  replyPlans?: Record<string, ReplyPlan>;
+};
+
+export type ReplyPlan = {
+  /** 계획을 세운 시각 (내가 첫 메시지를 보낸 때) */
+  at: number;
+  /** 읽음 표시가 뜨는 시각 */
+  readAt: number;
+  /** 답장이 오기 시작하는 시각 */
+  replyAt: number;
+  /** 왜 늦는지 (화면에 '자는 중' 같은 걸 보여 주지는 않고, 기록용) */
+  reason: string;
 };
 
 export type Pending = {

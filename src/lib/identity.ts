@@ -22,7 +22,7 @@ const maxRetries = () => Math.max(0, Math.min(3, Number(process.env.IMAGE_MAX_RE
 const qaOn = () => process.env.IMAGE_QA !== "off";
 
 /** 기준 이미지 한 장 (품질 검사 후 한 번까지 다시 생성) */
-export async function generateIdentityShot(shot: IdentityShot, s: IdentitySubject, look: Look, refs: { front?: Buffer | null; upper?: Buffer | null }): Promise<ShotResult> {
+export async function generateIdentityShot(shot: IdentityShot, s: IdentitySubject, look: Look, refs: { front?: Buffer | null; upper?: Buffer | null }, opts: { urgent?: boolean } = {}): Promise<ShotResult> {
   const front = shot === "front" ? null : (refs.front ?? null);
   const images = [front, shot === "full" ? (refs.upper ?? null) : null].filter((b): b is Buffer => Boolean(b));
   const base = buildIdentityPrompt(shot, s, look, Boolean(front));
@@ -33,7 +33,7 @@ export async function generateIdentityShot(shot: IdentityShot, s: IdentitySubjec
   const rank = (qa: QaResult | null) => qaRank(qa) - (strictHair && qa && (qa.scores.hairMatch ?? 10) < 8 ? 15 : 0);
   for (let n = 0; n <= maxRetries() + (strictHair ? 1 : 0); n++) {
     const text = fix ? `${base.text}\nCORRECTIONS FROM THE PREVIOUS ATTEMPT (apply these): ${fix}` : base.text;
-    const res = await generateImage([...images.map((b) => inlineWebp(b)), { text }], base.aspect);
+    const res = await generateImage([...images.map((b) => inlineWebp(b)), { text }], base.aspect, { urgent: opts.urgent });
     const bytes = await sharp(res.bytes).resize(base.size[0], base.size[1], { fit: "cover" }).webp({ quality: 86 }).toBuffer();
     const qa = qaOn()
       ? await checkPhoto(bytes, front ? [front] : [], {

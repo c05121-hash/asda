@@ -4,7 +4,10 @@ import { FACE_TYPES } from "./compat";
 import {
   ART_STYLES,
   BANGS,
+  BODY_DIMS,
+  BODY_LEVELS,
   BODY_TYPES,
+  CUPS,
   BROW_SHAPES,
   EXPRESSIONS,
   EXPOSURE_LEVELS,
@@ -67,6 +70,10 @@ export const bodySchema = z.object({
   calfCm: num(25, 55),
   handSize: z.enum(HAND_SIZES),
   silhouette: z.enum(SILHOUETTES).optional().default("I"),
+  figure: num(0, 100).optional(),
+  levels: z.partialRecord(z.enum(BODY_DIMS), z.enum(BODY_LEVELS)).optional(),
+  underbustCm: num(60, 110).optional(),
+  cup: z.enum(CUPS).optional(),
   description: str(1500).optional().default(""),
 });
 

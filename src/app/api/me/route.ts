@@ -42,7 +42,10 @@ export async function GET() {
     stories: s.stories,
     crowdFollowers: s.crowdFollowers,
     notifications: s.notifications,
-    inboxCount: Object.fromEntries(Object.entries(s.inbox).map(([k, v]) => [k, v.length])),
+    // 답장 시각이 지났는데 아직 대화방을 안 열어서 못 받은 답장도 '새 메시지'로 센다
+    inboxCount: Object.fromEntries(
+      [...new Set([...Object.keys(s.inbox), ...Object.keys(s.replyPlans ?? {})])].map((k) => [k, (s.inbox[k]?.length ?? 0) + ((s.replyPlans?.[k]?.replyAt ?? Infinity) <= Date.now() ? 1 : 0)]),
+    ),
     partners: s.partners,
     reputation: s.reputation,
     money: s.money,

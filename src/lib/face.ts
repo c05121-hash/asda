@@ -85,3 +85,39 @@ export async function analyzeFace(image: Buffer): Promise<FaceAnalysis | FaceRej
     analyzedAt: Date.now(),
   };
 }
+
+/** 내 게시물 사진에 사람이 얼마나 나오는지: full 전신, half 상반신, face 얼굴 위주, none 사람 없음(음식·풍경 등) */
+export type PostShows = "full" | "half" | "face" | "none";
+
+/**
+ * 게시물 사진 분류. 모르는 사람이 '사진 보고' 연락하려면 피드에 사람이 나온 사진, 특히 전신 사진이 있어야 한다.
+ * 실패하면 null (반응 계산에서 사람이 없는 사진처럼 다룬다).
+ */
+export async function classifyPostPhoto(image: Buffer): Promise<PostShows | null> {
+  try {
+    const small = await sharp(image).resize(512, 512, { fit: "inside" }).jpeg({ quality: 80 }).toBuffer();
+    const res = await getGemini().models.generateContent({
+      model: getModel(),
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { inlineData: { mimeType: "image/jpeg", data: small.toString("base64") } },
+            { text: "이 SNS 게시물 사진에 실제 사람이 얼마나 나오는지 고르세요. full: 한 사람의 전신(머리부터 무릎 아래까지)이 보임, half: 상반신, face: 얼굴 위주 셀카, none: 사람이 없거나 알아볼 수 없음(음식·풍경·물건·그림)." },
+          ],
+        },
+      ],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: { type: Type.OBJECT, properties: { shows: { type: Type.STRING, enum: ["full", "half", "face", "none"] } }, required: ["shows"] },
+        temperature: 0,
+        abortSignal: AbortSignal.timeout(30_000),
+      },
+    });
+    const v = JSON.parse(res.text ?? "{}").shows;
+    return v === "full" || v === "half" || v === "face" || v === "none" ? v : null;
+  } catch (err) {
+    console.error("게시물 사진 분류 실패", err instanceof Error ? err.message : err);
+    return null;
+  }
+}

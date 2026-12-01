@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { saveAvatar } from "@/lib/avatar";
-import { normalizeImage } from "@/lib/face";
+import { classifyPostPhoto, normalizeImage } from "@/lib/face";
 import { getPlayerId, updatePlayer } from "@/lib/player";
 import { runWave } from "@/lib/sim";
 
@@ -24,7 +24,16 @@ export async function POST(req: Request) {
     if (kind === "post") s.posts.unshift({ id, imageUrl, caption, at: Date.now(), likes: 0, likedBy: [], comments: [] });
     else s.stories.unshift({ id, imageUrl, caption, at: Date.now(), views: 0, likedBy: [] });
   });
-  after(() => runWave(playerId, kind, id).catch((e) => console.error("반응 시뮬레이션 실패", e)));
+  // 사진에 사람이 얼마나 나오는지 먼저 분류하고, 그걸 보고 반응한다 (사람 없는 사진만 있는데 '사진 보고 왔어요'가 오지 않게)
+  after(async () => {
+    const shows = await classifyPostPhoto(img);
+    if (shows)
+      await updatePlayer(playerId, (s) => {
+        const item = kind === "post" ? s.posts.find((p) => p.id === id) : s.stories.find((p) => p.id === id);
+        if (item) item.shows = shows;
+      });
+    await runWave(playerId, kind, id).catch((e) => console.error("반응 시뮬레이션 실패", e));
+  });
   return Response.json({ id, imageUrl }, { status: 201 });
 }
 
