@@ -2,7 +2,7 @@ import { z } from "zod";
 import { canEditLook, isDevTools } from "@/lib/devtools";
 import { identityJob } from "@/lib/identity";
 import { applyAppearanceChange, normalizeLook, type AppearanceChange } from "@/lib/lookGen";
-import { lookSchema } from "@/lib/lookSchema";
+import { lookSchema, lookErrorKo } from "@/lib/lookSchema";
 import { basicsOf, getLook, updateLook } from "@/lib/lookStore";
 import { ART_STYLES, HAIR_COLORS, HAIR_LENGTHS, HAIR_TEXTURES, BANGS, LOOK_PARTS, type Look } from "@/lib/lookTypes";
 import { getPlayerId } from "@/lib/player";
@@ -47,7 +47,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/looks/[id]">) 
   if (!c) return Response.json({ error: "캐릭터를 찾을 수 없습니다." }, { status: 404 });
   if (!canEditLook(c, playerId)) return Response.json({ error: "수정 권한이 없습니다." }, { status: 403 });
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: parsed.error.issues[0]?.message ?? "외형 설정 값을 확인하세요." }, { status: 400 });
+  if (!parsed.success) return Response.json({ error: lookErrorKo(parsed.error) }, { status: 400 });
   const d = parsed.data;
   const basics = basicsOf(c);
   let fixes: string[] = [];

@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { headers } from "next/headers";
 import type { FaceAnalysis } from "./compat";
@@ -77,11 +77,13 @@ export type DayRecord = {
   result?: "good" | "neutral" | "bad";
   /** 새 히로인 만들기를 마쳤는지 */
   heroineId?: string;
+  /** 실제로 확정된 결과 문장 (원래 결과문 + 맞팔 거절 등). 화면은 이것을 보여 준다 */
+  outcomeText?: string;
 };
 
 export type PlayerState = {
   profile: PlayerProfile | null;
-  follows: Record<string, { status: FollowStatus; since: number; /** 요청 상태일 때 실제로 만난 적 있는지 (없으면 만난 것으로 본다) */ met?: boolean }>;
+  follows: Record<string, { status: FollowStatus; since: number; /** 요청 상태일 때 실제로 만난 적 있는지 (없으면 만난 것으로 본다) */ met?: boolean; /** 이벤트에서 맞팔을 거절당함 (궁합이 나아지기 전까지는 수동 팔로우도 요청으로 남는다) */ refused?: boolean }>;
   affinity: Record<string, number>;
   /** 캐릭터와 처음 만난 이벤트 요약. 대화 프롬프트에 들어간다 */
   memories: Record<string, string>;
@@ -99,6 +101,12 @@ export type PlayerState = {
   notifications: Notice[];
   /** 서버가 대신 받아 둔 DM (선디엠, 스토리 답장 등). DM 창을 열면 옮겨 간다 */
   inbox: Record<string, InboxItem[]>;
+  /** DM 사진 작업 (캐릭터 ID → 상태). 답장 글은 먼저 보내고 사진은 따로 찍어서 다 되면 받은 편지함에 넣는다 */
+  /** 말 높이 단계 (0 존댓말 ~ 3 편한 반말). 가장 가까웠던 단계를 기억한다 */
+  speechStage?: Record<string, number>;
+  /** 오늘 오른 호감도 (사람마다 하루 상한) */
+  affinityToday?: Record<string, { date: string; gained: number }>;
+  photoJobs?: Record<string, { state: "queued" | "generating" | "validating"; kind: string; at: number }>;
   /** 연인 */
   partners: string[];
   /** 평판 0~100 */
@@ -229,13 +237,25 @@ export async function loadPlayer(id: string): Promise<PlayerState> {
     } catch (err) {
       const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
       if (missing && i >= 2) return structuredClone(EMPTY);
-      if (i >= 5) throw new Error(`플레이어 파일을 읽지 못했어요: ${id}`);
+      if (i >= 5) {
+        // 손상된 파일: 원본은 따로 남기고 마지막 정상 백업으로 복구
+        try {
+          const bak = JSON.parse(await readFile(`${file(id)}.bak`, "utf8"));
+          await copyFile(file(id), `${file(id)}.corrupt-${Date.now()}`).catch(() => {});
+          console.error(`[player] ${id} 파일이 손상돼 백업에서 복구했어요`, err);
+          return { ...EMPTY, ...bak };
+        } catch {
+          throw new Error(`플레이어 파일을 읽지 못했어요: ${id}`);
+        }
+      }
       await new Promise((r) => setTimeout(r, 100 * (i + 1)));
     }
   }
 }
 
-const locks = new Map<string, Promise<unknown>>();
+// 잠금은 globalThis에 둔다 (라우트마다 모듈이 따로 올라와도 같은 플레이어는 한 줄로 처리)
+const locks = ((globalThis as unknown as { __darakPlayerLocks?: Map<string, Promise<unknown>> }).__darakPlayerLocks ??= new Map());
+const backedUp = new Map<string, number>();
 
 /** 한 플레이어의 상태를 읽고-고치고-쓰기를 순서대로 처리한다 */
 export async function updatePlayer<T>(id: string, fn: (s: PlayerState) => T | Promise<T>): Promise<T> {
@@ -244,6 +264,11 @@ export async function updatePlayer<T>(id: string, fn: (s: PlayerState) => T | Pr
     const s = await loadPlayer(id);
     const out = await fn(s);
     await mkdir(DIR, { recursive: true });
+    // 10분에 한 번 정상 파일을 백업으로 남긴다
+    if (Date.now() - (backedUp.get(id) ?? 0) > 10 * 60_000) {
+      backedUp.set(id, Date.now());
+      await copyFile(file(id), `${file(id)}.bak`).catch(() => {});
+    }
     const tmp = `${file(id)}.${process.pid}.tmp`;
     await writeFile(tmp, JSON.stringify(s));
     await rename(tmp, file(id));

@@ -68,6 +68,59 @@ export const BODY_LEVELS = ["low", "mid", "high"] as const;
 export type BodyLevel = (typeof BODY_LEVELS)[number];
 /** 단계로 고르는 신체 부위 (가슴은 남성만, 여성은 컵 사이즈로 고른다) */
 export const BODY_DIMS = ["shoulder", "chest", "waist", "hip", "thigh", "calf", "leg"] as const;
+
+/**
+ * 체형 수치의 허용 범위 — 한 곳에서만 정한다.
+ * 자동 생성·자동 보정(validateBody)·입력 칸(BodyEditor)·서버 검증(lookSchema)이 모두 이 값을 쓴다
+ * (예전엔 보정 결과가 검증 범위를 벗어나 "Too small: expected number to be >=50" 오류가 났다).
+ */
+export const BODY_LIMITS = {
+  heightCm: [140, 210],
+  weightKg: [35, 160],
+  shoulderWidthCm: [28, 60],
+  chestCm: [60, 140],
+  waistCm: [50, 130],
+  hipCm: [70, 140],
+  armLengthCm: [55, 95],
+  legRatio: [0.4, 0.55],
+  upperLowerRatio: [0.8, 1.5],
+  headToBody: [6, 8.5],
+  muscleLevel: [0, 100],
+  thighCm: [35, 85],
+  calfCm: [25, 55],
+  figure: [0, 100],
+  underbustCm: [60, 110],
+} as const satisfies Record<string, readonly [number, number]>;
+export type BodyLimitKey = keyof typeof BODY_LIMITS;
+export const BODY_LIMIT_LABEL: Record<BodyLimitKey, string> = {
+  heightCm: "키(cm)",
+  weightKg: "몸무게(kg)",
+  shoulderWidthCm: "어깨너비(cm)",
+  chestCm: "가슴둘레(cm)",
+  waistCm: "허리둘레(cm)",
+  hipCm: "엉덩이둘레(cm)",
+  armLengthCm: "팔 길이(cm)",
+  legRatio: "다리 비율",
+  upperLowerRatio: "상하체 비율",
+  headToBody: "등신",
+  muscleLevel: "근육량",
+  thighCm: "허벅지둘레(cm)",
+  calfCm: "종아리둘레(cm)",
+  figure: "몸매",
+  underbustCm: "밑가슴둘레(cm)",
+};
+
+/** 범위 밖 수치를 범위 안으로 (자동 보정의 마지막 단계) */
+export function clampBodyLimits<T extends Partial<Record<BodyLimitKey, number | undefined>>>(b: T): T {
+  const out = { ...b };
+  for (const k of Object.keys(BODY_LIMITS) as BodyLimitKey[]) {
+    const v = out[k];
+    if (typeof v !== "number" || !Number.isFinite(v)) continue;
+    const [lo, hi] = BODY_LIMITS[k];
+    (out as Record<string, number>)[k] = Math.min(hi, Math.max(lo, v));
+  }
+  return out;
+}
 export type BodyDim = (typeof BODY_DIMS)[number];
 export const BODY_DIM_LABEL: Record<BodyDim, { name: string; levels: [string, string, string] }> = {
   shoulder: { name: "어깨", levels: ["좁음", "중간", "넓음"] },

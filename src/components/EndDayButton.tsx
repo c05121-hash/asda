@@ -1,5 +1,6 @@
 "use client";
 
+import { todayKST } from "@/lib/events";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { usePlayer } from "./PlayerProvider";
@@ -18,8 +19,10 @@ export default function EndDayButton({ className = "" }: { className?: string })
   }, [toast]);
 
   async function endDay() {
+    if (busy) return;
     setBusy(true);
-    const res = await fetch("/api/day/end", { method: "POST" });
+    // 지금 보고 있는 날짜를 보낸다: 이미 넘어간 날이면 서버가 또 넘기지 않는다 (두 번 눌러도 하루만)
+    const res = await fetch("/api/day/end", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from: todayKST() }) });
     if (res.ok) {
       const j = (await res.json()) as { today: string; earned: number };
       const [, m, d] = j.today.split("-").map(Number);

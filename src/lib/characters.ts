@@ -25,6 +25,8 @@ export type Character = {
   stats?: Stats;
   /** crowd: 인기도 시뮬레이션에서 먼저 연락해 온 사람 */
   origin?: "crowd";
+  /** 고정 타이핑 습관 (만들 때 저장. 없으면 ID와 성격으로 같은 값을 계산) */
+  speechProfile?: import("./speechProfile").SpeechProfile;
   /** 'system'이면 기본 캐릭터 */
   creatorId: string;
   visibility: "public" | "private";
@@ -33,7 +35,7 @@ export type Character = {
   createdAt: string;
 };
 
-export type CharacterInput = Omit<Character, "id" | "creatorId" | "createdAt" | "unlock" | "age" | "job" | "hobbies" | "gender" | "ideal" | "stats" | "origin"> & {
+export type CharacterInput = Omit<Character, "id" | "creatorId" | "createdAt" | "unlock" | "age" | "job" | "hobbies" | "gender" | "ideal" | "stats" | "origin" | "speechProfile"> & {
   gender?: Gender;
   age?: number;
   job?: string;

@@ -57,6 +57,8 @@ export type PlayerView = {
   crowdFollowers: number;
   notifications: Notice[];
   inboxCount: Record<string, number>;
+  /** DM 사진 작업 (서버가 찍는 중) */
+  photoJobs?: Record<string, { state: "queued" | "generating" | "validating"; kind: string; at: number }>;
   partners: string[];
   reputation: number;
   money: number | null;

@@ -15,7 +15,11 @@ const bodySchema = z.object({
       }),
     )
     .min(1)
-    .max(500),
+    // 기록이 길어도 막히지 않게: 받기는 넉넉히, 모델에는 최근 40개만 (예전엔 500개를 넘으면 전송이 막혔다)
+    .max(5000)
+    .transform((a) => a.slice(-40)),
+  /** 같은 요청을 다시 보냈을 때 한 번만 처리하기 위한 ID (호감도가 두 번 오르지 않게) */
+  requestId: z.string().max(80).optional(),
   // 스토리에 답장하는 경우 그 스토리 내용
   story: z.string().max(600).optional(),
   // 사용자가 말이 없을 때 캐릭터가 먼저 보내는 메시지
@@ -33,7 +37,14 @@ const bodySchema = z.object({
 export async function POST(req: Request) {
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
-  const { characterId, messages, story, nudge } = parsed.data;
+  const { characterId, messages, story, nudge, requestId } = parsed.data;
+  if (requestId) {
+    const seen = ((globalThis as unknown as { __darakChatReq?: Map<string, number> }).__darakChatReq ??= new Map());
+    const now = Date.now();
+    for (const [k, t] of seen) if (now - t > 10 * 60_000) seen.delete(k);
+    if (seen.has(requestId)) return Response.json({ error: "이미 처리한 요청이에요.", duplicate: true }, { status: 409 });
+    seen.set(requestId, now);
+  }
 
   const playerId = await getPlayerId();
   const character = await findCharacter(characterId, playerId);
@@ -87,9 +98,15 @@ export async function POST(req: Request) {
             sent = safeEnd;
           }
         }
+        // 끝까지 받은 답장만 확정한다 (호감도·사진·연인 전환 등은 finish 안에서만 일어난다)
         controller.enqueue(line({ done: true, ...(await prep.finish(full)) }));
       } catch (err) {
-        if (!req.signal.aborted) console.error("스트리밍 중단", err);
+        // 중간에 끊긴 답장은 확정하지 않는다: 화면은 error 줄을 보고 일부 글자를 버린다
+        if (req.signal.aborted) return;
+        console.error("스트리밍 중단", err);
+        try {
+          controller.enqueue(line({ error: full ? "interrupted" : "model_failed" }));
+        } catch {}
       } finally {
         controller.close();
       }

@@ -14,7 +14,8 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/follow/[id]">)
     const f = s.follows[id];
     if (f?.status === "mutual") return Response.json({ status: "mutual" });
     const met = f ? (f.status === "requested" ? f.met !== false : true) : false;
-    s.follows[id] = { status: followsBack(c, s) ? "mutual" : "requested", since: Date.now(), met };
+    const back = followsBack(c, s);
+    s.follows[id] = { status: back ? "mutual" : "requested", since: Date.now(), met, ...(f?.refused && !back ? { refused: true } : {}) };
     if (s.follows[id].status === "mutual") after(() => scheduleHello(playerId, c).catch((e) => console.error("먼저 DM 예약 실패", e)));
     return Response.json({ status: s.follows[id].status });
   });

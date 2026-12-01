@@ -130,6 +130,8 @@ export function qaThreshold() {
 /** 생성된 이미지를 검사한다. 실패하면 error를 담아 통과로 돌려준다 (검사 때문에 사진을 못 보내지 않게) */
 export async function checkPhoto(image: Buffer, identityRefs: Buffer[], expect: QaExpect): Promise<QaResult> {
   const checkedAt = new Date().toISOString();
+  // 시험용 모의 모드: 품질 검사 모델을 부르지 않고 통과로 본다
+  if (process.env.IMAGE_DRY_RUN === "1") return { scores: {}, overall: 90, pass: true, issues: [], fix: "", checkedAt };
   try {
     const small = (b: Buffer) => sharp(b).resize(640, 640, { fit: "inside" }).jpeg({ quality: 82 }).toBuffer();
     const refs = await Promise.all(identityRefs.slice(0, 2).map(small));
@@ -212,7 +214,7 @@ List concrete issues (short English). Give one fix instruction for the image mod
  * 실패하면 null (호출한 쪽이 개별 점수로 고른다)
  */
 export async function rankCandidates(images: Buffer[], expect: { face: string; appeal?: string; vibe?: string }): Promise<number[] | null> {
-  if (images.length < 2) return images.map((_, i) => i);
+  if (images.length < 2 || process.env.IMAGE_DRY_RUN === "1") return images.map((_, i) => i);
   try {
     const parts = [
       ...images.map((b) => ({ inlineData: { mimeType: "image/webp", data: b.toString("base64") } })),

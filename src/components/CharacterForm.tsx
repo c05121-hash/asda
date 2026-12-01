@@ -10,6 +10,8 @@ type Props = {
   initial?: CharacterInput & { id: string };
   /** 이벤트에서 만난 새 히로인 만들기: AI 세팅이 오늘 이벤트 맥락을 쓰고, 저장 후 콜백 */
   fromEvent?: boolean;
+  /** 이벤트에서 만난 사람이면 그 이벤트 날짜. 저장할 때 같이 보내서 서버가 한 번에 이벤트에 잇는다 */
+  eventDate?: string;
   onSaved?: (id: string) => void;
 };
 
@@ -45,7 +47,7 @@ const FIELDS: { key: TextKey; label: string; hint: string; max: number; rows?: n
   { key: "exampleDialogues", label: "예시 대화", hint: "사용자: … / 캐릭터 이름: … 형식으로 두세 번 주고받기", max: 2000, rows: 4 },
 ];
 
-export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
+export default function CharacterForm({ initial, fromEvent, eventDate, onSaved }: Props) {
   const router = useRouter();
   const [v, setV] = useState<CharacterInput>(initial ?? EMPTY);
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
@@ -144,7 +146,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     const res = await fetch("/api/characters/ai-setup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fromEvent: Boolean(fromEvent), concept: concept || undefined, gender: v.gender }),
+      body: JSON.stringify({ fromEvent: Boolean(fromEvent), eventDate, concept: concept || undefined, gender: v.gender }),
     });
     const data = await res.json().catch(() => ({}));
     setSettingUp(false);
@@ -167,6 +169,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
       tags: tags.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 5),
       hobbies: hobbies.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 5),
       ...(look ? { look } : {}),
+      ...(!initial && eventDate ? { eventDate } : {}),
     };
     const res = await fetch(initial ? `/api/characters/${initial.id}` : "/api/characters", {
       method: initial ? "PATCH" : "POST",

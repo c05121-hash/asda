@@ -27,6 +27,9 @@ import {
   type PhotographyProfile,
   type ProfilePicType,
   type WardrobeItem,
+  BODY_LIMITS,
+  BODY_LIMIT_LABEL,
+  clampBodyLimits,
 } from "./lookTypes";
 import { CATALOG, COLOR_KO, type ItemTemplate } from "./wardrobeCatalog";
 
@@ -372,7 +375,12 @@ export function validateBody(input: Body, b: Pick<LookBasics, "gender" | "age">)
   for (const k of ["shoulderWidthCm", "chestCm", "waistCm", "hipCm", "armLengthCm", "thighCm", "calfCm"] as const) x[k] = r1(x[k]);
   x.silhouette = silhouetteOf(x, F);
   x.description = describeBody(x, b);
-  return { body: x, fixes };
+  // 마지막으로 허용 범위(BODY_LIMITS) 안으로: 자동 생성·보정 결과가 서버 검증에 걸리지 않게
+  const clamped = clampBodyLimits(x);
+  for (const k of Object.keys(BODY_LIMITS) as (keyof typeof BODY_LIMITS)[]) {
+    if (clamped[k] !== x[k] && typeof x[k] === "number") fixes.push(`${BODY_LIMIT_LABEL[k]} ${x[k]}이(가) 허용 범위(${BODY_LIMITS[k][0]}~${BODY_LIMITS[k][1]})를 벗어나 ${clamped[k]}(으)로 맞췄어요.`);
+  }
+  return { body: clamped, fixes };
 }
 
 function silhouetteOf(x: Body, F: boolean): Body["silhouette"] {

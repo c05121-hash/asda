@@ -4,7 +4,7 @@ import { loadImage, saveAvatar, savePublicImage } from "./avatar";
 import type { Character } from "./characters";
 import { todayKST } from "./events";
 import { generateIdentityShot, startIdentityJob, subjectOf, type IdentitySubject } from "./identity";
-import { generateImage, getImageModel, inlineWebp, isSafetyRefusal } from "./imageQueue";
+import { generateImage, getImageModel, inlineWebp, isSafetyRefusal, type ImagePriority } from "./imageQueue";
 import { pickStyleRefs } from "./styleRefs";
 import { DEFAULT_LOOKS, appealText, generateLook } from "./lookGen";
 import { getLook, updateLook } from "./lookStore";
@@ -120,6 +120,11 @@ function cardFromScene(scene: string | undefined, shot: string): string | undefi
   // 셀카 구도를 거울·친구 사진 요청에 억지로 붙이지 않는다
   if (hit[1].includes("mirror") ? shot !== "mirror" : shot === "mirror" || shot === "friend") return undefined;
   return hit[1];
+}
+
+/** 이미지 우선순위: DM 사진 1 · 프로필 2 · 피드·스토리 4 · 그 밖 5 (기준 이미지는 identity.ts에서 2~3) */
+function priorityOf(purpose: string | undefined): ImagePriority {
+  return purpose === "dm" ? 1 : purpose === "profile" ? 2 : purpose === "feed" || purpose === "story" ? 4 : 5;
 }
 
 export function isWithFriend(scene: string | undefined, activity: { activityEn: string; activityKo: string }): boolean {
@@ -299,13 +304,13 @@ async function render(target: Target, input: TakePhotoInput): Promise<Rendered> 
   const generate = async (fix: string) => {
     let prompt = build(fix);
     try {
-      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, urgent: input.purpose === "dm" || input.purpose === "profile", tier: input.purpose === "profile" ? "master" : input.purpose === "story" ? "bulk" : "photo" }) };
+      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, priority: priorityOf(input.purpose), tier: input.purpose === "profile" ? "master" : input.purpose === "story" ? "bulk" : "photo" }) };
     } catch (err) {
       if (!isSafetyRefusal(err) || exposure.refusedFrom || (exposure.used !== "fitted" && exposure.used !== "revealing")) throw err;
       console.warn("이미지 모델 거절 → 얌전한 옷차림으로 다시", t.subject.id, exposure.used, err.reason);
       exposure = tamerExposure(exposure);
       prompt = build(fix);
-      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, urgent: input.purpose === "dm" || input.purpose === "profile", tier: input.purpose === "profile" ? "master" : input.purpose === "story" ? "bulk" : "photo" }) };
+      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, priority: priorityOf(input.purpose), tier: input.purpose === "profile" ? "master" : input.purpose === "story" ? "bulk" : "photo" }) };
     }
   };
   const attempt = async (n: number, fix: string): Promise<Shot> => {

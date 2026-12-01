@@ -25,7 +25,8 @@ export async function GET() {
       d,
       {
         ...r,
-        outcome: r.result ? r.encounter.outcomes[r.result] : undefined,
+        // 실제로 확정된 결과(맞팔 거절 등 포함). 예전 기록은 원래 결과문
+        outcome: r.result ? (r.outcomeText ?? r.encounter.outcomes[r.result]) : undefined,
         encounter: { ...r.encounter, choices: r.encounter.choices.map((c) => ({ text: c.text })), outcomes: undefined },
       },
     ]),
@@ -46,6 +47,8 @@ export async function GET() {
     crowdFollowers: s.crowdFollowers,
     notifications: s.notifications,
     // 답장 시각이 지났는데 아직 대화방을 안 열어서 못 받은 답장도 '새 메시지'로 센다
+    // DM 사진 작업 (보내는 중 표시와 새로고침 뒤 복구용)
+    photoJobs: s.photoJobs ?? {},
     inboxCount: Object.fromEntries(
       [...new Set([...Object.keys(s.inbox), ...Object.keys(s.replyPlans ?? {})])].map((k) => [k, (s.inbox[k]?.filter((m) => !m.ignored).length ?? 0) + ((s.replyPlans?.[k]?.replyAt ?? Infinity) <= Date.now() ? 1 : 0)]),
     ),

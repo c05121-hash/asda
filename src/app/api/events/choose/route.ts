@@ -4,19 +4,25 @@ import { clampAffinity, getPlayerId, loadPlayer, updatePlayer } from "@/lib/play
 import { compatFor } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
 
-const schema = z.object({ choice: z.number().int().min(0).max(2) });
+const schema = z.object({ choice: z.number().int().min(0).max(2), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() });
+
+const REFUSED_TAIL = "\n\n…그런데 인사만 하고 맞팔은 오지 않았다. 상대가 보기엔 아직 뭔가 안 맞는 듯하다. 무엇을 보는 사람인지 알아내야 할 것 같다.";
 
 /**
  * 선택 결과 판정 (서버에서만):
- * - good: 기존 히로인이면 맞팔 → DM 열림. 새 인물이면 히로인 만들기 창이 뜬다.
+ * - good: 기존 히로인이면 맞팔 → DM 열림 (단, 상대 기준에 못 미치면 알게 된 사이로만). 새 인물이면 히로인 만들기 창이 뜬다.
  * - neutral: 서로 알게 됨(met) → 팔로우 요청은 보낼 수 있지만 맞팔은 다음 이벤트에서.
  * - bad: 호감도가 떨어진다.
+ * 화면에 보이는 결과(outcomeText)와 실제 팔로우 상태는 여기서 함께 정해져 저장된다.
  */
 export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "선택을 확인하세요." }, { status: 400 });
-  const date = todayKST();
   const playerId = await getPlayerId();
+  // 화면에 떠 있던 이벤트의 날짜로 찾는다 (고르기 직전에 공용 날짜가 넘어가도 그 이벤트로 처리). 최근 3일까지만
+  const today = todayKST();
+  const asked = parsed.data.date;
+  const date = asked && asked <= today && (Date.parse(today) - Date.parse(asked)) / 86_400_000 <= 3 ? asked : today;
 
   // 이벤트가 잘 풀려도 수준이 안 맞으면 맞팔은 오지 않는다
   const before = await loadPlayer(playerId);
@@ -31,26 +37,19 @@ export async function POST(req: Request) {
     const pick = day.encounter.choices[parsed.data.choice];
     day.chosen = parsed.data.choice;
     day.result = pick.fit;
+    day.outcomeText = day.encounter.outcomes[pick.fit];
     const id = day.encounter.characterId;
-    const memory = `${day.encounter.title}: ${day.encounter.scene} 플레이어의 선택: "${pick.text}". 결과: ${day.encounter.outcomes[pick.fit]}`;
+    const memory = `${day.encounter.title}: ${day.encounter.scene} 플레이어의 선택: "${pick.text}". 결과: ${day.outcomeText}`;
 
     if (id) {
       const prev = s.follows[id]?.status;
-      if (pick.fit === "good" && compat && compat.romance && compat.score < 45) {
-        // 대처는 좋았지만 상대 기준에 못 미침: 팔로우만 받아 주고 맞팔은 안 해 줌
-        if (!prev || prev === "met") s.follows[id] = { status: "met", since: Date.now() };
+      if (pick.fit === "good" && compat && compat.romance && compat.score < 45 && prev !== "mutual") {
+        // 대처는 좋았지만 상대 기준에 못 미침: 알게 된 사이로만. 나중에 수동 팔로우해도 궁합이 나아지기 전까지는 요청으로 남는다
+        if (!prev || prev === "met") s.follows[id] = { status: "met", since: Date.now(), refused: true };
         s.affinity[id] = clampAffinity((s.affinity[id] ?? 5) + 3);
+        day.outcomeText = `${day.encounter.outcomes.good}${REFUSED_TAIL}`;
         s.memories[id] ??= memory;
-        return {
-          result: pick.fit,
-          outcome: `${day.encounter.outcomes.good}\n\n…그런데 인사만 하고 맞팔은 오지 않았다. 상대가 보기엔 아직 뭔가 안 맞는 듯하다. 무엇을 보는 사람인지 알아내야 할 것 같다.`,
-          characterId: id,
-          needsHeroine: false,
-          heroineHint: day.encounter.heroineHint,
-          followStatus: s.follows[id]?.status,
-        };
-      }
-      if (pick.fit === "good") {
+      } else if (pick.fit === "good") {
         s.follows[id] = { status: "mutual", since: Date.now() };
         s.affinity[id] = clampAffinity(Math.max(s.affinity[id] ?? 0, prev ? 30 : 20) + 5);
         s.memories[id] = memory;
@@ -58,19 +57,30 @@ export async function POST(req: Request) {
         if (!prev) s.follows[id] = { status: "met", since: Date.now() };
         s.affinity[id] = clampAffinity((s.affinity[id] ?? 5) + 2);
         s.memories[id] ??= memory;
+        // 무난하게 헤어졌어도, 첫인상·궁합이 좋으면 나중에 상대가 먼저 팔로우 요청을 보내기도 한다
+        if ((!prev || prev === "met") && compat && compat.score >= 65 && Math.random() < 0.35) {
+          s.follows[id] = { status: "request_in", since: Date.now() };
+          day.outcomeText += "\n\n[헤어지고 조금 뒤, 그 사람이 팔로우 요청을 보냈다.]";
+        }
       } else {
         if (!prev) s.follows[id] = { status: "met", since: Date.now() };
-        s.affinity[id] = clampAffinity((s.affinity[id] ?? 5) - 5);
+        // 대처가 별로였어도 원래 마음에 들던 사람이면 크게 깎이지 않는다 (같은 행동도 사람·사이에 따라 다르게)
+        const forgiving = compat && compat.score >= 80 && Math.random() < 0.4;
+        s.affinity[id] = clampAffinity((s.affinity[id] ?? 5) - (forgiving ? 2 : 5));
+        if (forgiving) day.outcomeText += "\n\n[그래도 크게 신경 쓰는 눈치는 아니다.]";
       }
+      if (pick.fit === "good" && s.follows[id]?.status === "mutual" && compat && !compat.romance) day.outcomeText += "\n\n[맞팔은 했지만, 이성으로 보는 느낌은 아니다.]";
     }
     return {
+      date,
       result: pick.fit,
-      outcome: day.encounter.outcomes[pick.fit],
+      outcome: day.outcomeText,
       characterId: id,
       // 새 인물과 잘 풀렸으면 히로인을 만들 차례
       needsHeroine: !id && pick.fit !== "bad",
       heroineHint: day.encounter.heroineHint,
-      followStatus: id ? s.follows[id]?.status : null,
+      // 화면은 이 실제 상태로 '맞팔이 됐어요/알게 됐어요'를 보여 준다
+      followStatus: id ? (s.follows[id]?.status ?? null) : null,
     };
   });
 

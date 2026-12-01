@@ -1,8 +1,8 @@
 import { startIdentityJob } from "@/lib/identity";
 import { normalizeLook } from "@/lib/lookGen";
-import { lookSchema } from "@/lib/lookSchema";
+import { lookErrorKo, lookSchema } from "@/lib/lookSchema";
 import { basicsOf, loadLook, saveLook } from "@/lib/lookStore";
-import type { Look } from "@/lib/lookTypes";
+import { clampBodyLimits, type Look } from "@/lib/lookTypes";
 import { getPlayerId } from "@/lib/player";
 import { deleteCharacter, updateCharacter } from "@/lib/store";
 import { characterInputSchema } from "@/lib/validation";
@@ -16,8 +16,8 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/characters/[id
   if (!parsed.success) {
     return Response.json({ error: parsed.error.issues[0]?.message ?? "입력값을 확인하세요." }, { status: 400 });
   }
-  const lookParsed = raw?.look ? lookSchema.safeParse(raw.look) : null;
-  if (lookParsed && !lookParsed.success) return Response.json({ error: "외형 설정 값을 확인하세요." }, { status: 400 });
+  const lookParsed = raw?.look ? lookSchema.safeParse(raw.look?.body ? { ...raw.look, body: clampBodyLimits(raw.look.body) } : raw.look) : null;
+  if (lookParsed && !lookParsed.success) return Response.json({ error: lookErrorKo(lookParsed.error) }, { status: 400 });
   const c = await updateCharacter(id, parsed.data, creatorId);
   if (!c) return Response.json({ error: "수정 권한이 없습니다." }, { status: 403 });
   const prev = await loadLook(c);

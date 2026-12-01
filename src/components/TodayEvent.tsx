@@ -39,18 +39,31 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
   }
 
   async function choose(i: number) {
-    const data = await call("/api/events/choose", { choice: i }, "choose");
+    // 화면에 떠 있는 이벤트의 날짜를 같이 보낸다 (그사이 공용 날짜가 넘어가도 이 이벤트로 처리)
+    const data = await call("/api/events/choose", { choice: i, date }, "choose");
     if (data?.needsHeroine) setNeedsHeroine(true);
   }
 
-  async function heroineSaved(id: string) {
-    await call("/api/events/heroine", { characterId: id }, "heroine");
+  // 히로인 저장은 /api/characters가 이벤트 연결까지 한 번에 하고, 성공했을 때만 여기로 온다
+  async function heroineSaved() {
     setNeedsHeroine(false);
+    await refresh();
   }
 
   const who = day?.encounter.characterId ? people[day.encounter.characterId] : null;
   const heroineId = day?.heroineId;
-  const showHeroineModal = needsHeroine || (day?.result && day.result !== "bad" && !day.encounter.characterId && !heroineId);
+  // 새 인연을 아직 안 만든 이벤트 (최근 3일). 날짜가 넘어가거나 새로고침해도 원래 이벤트로 이어서 만든다
+  const heroineDate =
+    Object.keys(player.days)
+      .filter((d) => {
+        const r = player.days[d];
+        const age = (Date.parse(date) - Date.parse(d)) / 86_400_000;
+        return age >= 0 && age <= 3 && r.result && r.result !== "bad" && !r.encounter.characterId && !r.heroineId;
+      })
+      .sort()
+      .pop() ?? (needsHeroine ? date : null);
+  const heroineDay = heroineDate ? player.days[heroineDate] : null;
+  const showHeroineModal = !!heroineDate;
 
   return (
     <>
@@ -107,7 +120,7 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
               <p className="text-sm text-mist">내 선택</p>
               <p className="mt-1">{day.encounter.choices[day.chosen].text}</p>
               <p className="mt-5 font-serif text-lg leading-[1.9]">{day.outcome}</p>
-              <Result day={day} who={who} heroineId={heroineId} />
+              <Result day={day} who={who} heroineId={heroineId} follow={(day.encounter.characterId ?? heroineId) ? player.follows[(day.encounter.characterId ?? heroineId)!]?.status : undefined} />
             </div>
           )}
         </section>
@@ -138,9 +151,9 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
           <div className="mx-auto max-w-2xl px-5 py-10 sm:px-8">
             <p className="text-sm text-lamp-ink">새로운 인연</p>
             <h2 id="new-heroine" className="mt-2 font-serif text-3xl">오늘 만난 사람은 누구였을까요</h2>
-            {day?.encounter.heroineHint && <p className="mt-3 text-mist">{day.encounter.heroineHint}</p>}
+            {heroineDay?.encounter.heroineHint && <p className="mt-3 text-mist">{heroineDay.encounter.heroineHint}</p>}
             <p className="mt-2 mb-8 text-sm text-mist">직접 설정하거나, AI 세팅으로 한 번에 만들 수 있어요.</p>
-            <CharacterForm fromEvent onSaved={heroineSaved} />
+            <CharacterForm fromEvent eventDate={heroineDate ?? undefined} onSaved={heroineSaved} />
           </div>
         </div>
       )}
@@ -152,16 +165,19 @@ function Result({
   day,
   who,
   heroineId,
+  follow,
 }: {
   day: NonNullable<ReturnType<typeof usePlayer>["player"]>["days"][string];
   who: { name: string; imageUrl: string | null } | null;
   heroineId?: string;
+  /** 실제 서버의 팔로우 상태 (결과 문구가 아니라 이걸로 맞팔 여부를 보여 준다) */
+  follow?: string;
 }) {
   const id = day.encounter.characterId ?? heroineId;
   if (day.result === "bad" || !id) {
     return null;
   }
-  const mutual = day.result === "good";
+  const mutual = follow === "mutual";
   return (
     <div className="mt-6 flex items-center gap-4 border-t border-line pt-5">
       {who && <Avatar name={who.name} id={id} imageUrl={who.imageUrl} size={48} />}

@@ -91,10 +91,10 @@ const fmt = (e: Example) => e.turns.map((t) => t.messages.map((m) => `${t.role =
  * 이번 답장에 넣을 말투 지시: 캐릭터 말투 프로필 + 비슷한 상황의 예시 4개 + AI 말투 대비 2개.
  * lastUser: 상대의 마지막 메시지 (상황이 비슷한 예시를 고르는 데 쓴다)
  */
-export function dmStyleBlock(c: Character, o: { affinity: number; stranger: boolean; partner: boolean; lastUser: string; busy?: string }): string {
+export function dmStyleBlock(c: Character, o: { affinity: number; stranger: boolean; partner: boolean; lastUser: string; busy?: string; /** 기억해 둔 말 높이 단계 (주면 호감도 대신 이걸로) */ stage?: number }): string {
   const { ex, anti, prog } = data();
   const p = personaOf(c);
-  const stage = stageOf(o.affinity, o);
+  const stage = o.stage ?? stageOf(o.affinity, o);
   const yes = YES[p][stage];
   const seed = `${c.id}:${o.lastUser}`;
   const scored = ex

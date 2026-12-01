@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { getPlayerId, loadPlayer, updatePlayer } from "@/lib/player";
 import { planReply, replyGap } from "@/lib/replyTiming";
+import { appendDmLog } from "@/lib/dmLog";
 import { findCharacter } from "@/lib/store";
 
 const schema = z.object({
   peek: z.boolean().optional(),
   /** 최근 대화 (서버가 답장 시각에 이걸로 답장을 만든다) */
   messages: z
-    .array(z.object({ role: z.enum(["user", "model"]), content: z.string().max(4000), image: z.string().max(300).optional(), imageNote: z.string().max(300).optional() }))
+    .array(z.object({ id: z.string().max(80).optional(), at: z.number().optional(), role: z.enum(["user", "model"]), content: z.string().max(4000), image: z.string().max(300).optional(), imageNote: z.string().max(300).optional() }))
     .max(60)
     .optional(),
   /** 스토리 답장이면 그 스토리 내용 */
@@ -31,7 +32,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/dm/[id]">) {
   }
   const c = await findCharacter(id, playerId);
   if (!c) return Response.json({ error: "상대를 찾을 수 없어요." }, { status: 404 });
-  const history = messages.slice(-40);
+  // 서버 기록에도 남긴다 (같은 메시지는 한 번만)
+  await appendDmLog(playerId, id, messages.filter((m) => m.at).map((m) => ({ ...m, at: m.at! }))).catch((e) => console.error("DM 기록 저장 실패", e));
+  const history = messages.slice(-40).map(({ role, content, image, imageNote }) => ({ role, content, image, imageNote }));
   const plan = await updatePlayer(playerId, (s) => {
     const now = Date.now();
     const cur = s.replyPlans?.[id];

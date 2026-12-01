@@ -42,6 +42,9 @@ import {
   SKIN_TONES,
   THICKNESS3,
   WARDROBE_CATEGORIES,
+  BODY_LIMITS,
+  BODY_LIMIT_LABEL,
+  type BodyLimitKey,
 } from "./lookTypes";
 
 const num = (lo: number, hi: number) => z.coerce.number().min(lo).max(hi);
@@ -51,29 +54,30 @@ const url = z
   .regex(/^(\/api\/avatars\/[a-f0-9-]{36}\.webp|\/characters\/[a-z0-9-]+\/identity\/[a-zA-Z]+\.webp)$/)
   .optional();
 
+const lim = (k: BodyLimitKey) => num(BODY_LIMITS[k][0], BODY_LIMITS[k][1]);
 export const bodySchema = z.object({
-  heightCm: num(140, 210),
-  weightKg: num(35, 160),
+  heightCm: lim("heightCm"),
+  weightKg: lim("weightKg"),
   bodyType: z.enum(BODY_TYPES),
   frameType: z.enum(FRAME_TYPES),
-  shoulderWidthCm: num(28, 60),
-  chestCm: num(60, 140),
-  waistCm: num(50, 130),
-  hipCm: num(70, 140),
-  armLengthCm: num(55, 95),
-  legRatio: num(0.4, 0.55),
-  upperLowerRatio: num(0.8, 1.5).optional().default(1.13),
-  headToBody: num(6, 8.5),
+  shoulderWidthCm: lim("shoulderWidthCm"),
+  chestCm: lim("chestCm"),
+  waistCm: lim("waistCm"),
+  hipCm: lim("hipCm"),
+  armLengthCm: lim("armLengthCm"),
+  legRatio: lim("legRatio"),
+  upperLowerRatio: lim("upperLowerRatio").optional().default(1.13),
+  headToBody: lim("headToBody"),
   neckLength: z.enum(NECK_LENGTHS),
-  muscleLevel: num(0, 100),
+  muscleLevel: lim("muscleLevel"),
   fatDistribution: z.enum(FAT_DISTRIBUTIONS),
-  thighCm: num(35, 85),
-  calfCm: num(25, 55),
+  thighCm: lim("thighCm"),
+  calfCm: lim("calfCm"),
   handSize: z.enum(HAND_SIZES),
   silhouette: z.enum(SILHOUETTES).optional().default("I"),
-  figure: num(0, 100).optional(),
+  figure: lim("figure").optional(),
   levels: z.partialRecord(z.enum(BODY_DIMS), z.enum(BODY_LEVELS)).optional(),
-  underbustCm: num(60, 110).optional(),
+  underbustCm: lim("underbustCm").optional(),
   cup: z.enum(CUPS).optional(),
   description: str(6000).optional().default(""),
 });
@@ -218,3 +222,18 @@ export const lookBasicsSchema = z.object({
   looks: num(0, 100).optional(),
   wealth: num(0, 100).optional(),
 });
+
+/** 외형 검증 오류를 한국어로: 어느 항목이 어떤 범위를 벗어났는지 (Zod 영문 오류를 그대로 보이지 않게) */
+export function lookErrorKo(err: { issues: { path: PropertyKey[]; code: string; message: string; input?: unknown }[] }): string {
+  const i = err.issues[0];
+  if (!i) return "외형 설정 값을 확인하세요.";
+  const key = String(i.path[i.path.length - 1] ?? "");
+  const label = (BODY_LIMIT_LABEL as Record<string, string>)[key];
+  const range = (BODY_LIMITS as Record<string, readonly [number, number]>)[key];
+  if (label && range) return `외형 값 오류: ${label}은(는) ${range[0]}~${range[1]} 사이여야 해요${typeof i.input === "number" ? ` (지금 ${i.input})` : ""}.`;
+  const where = i.path.map(String).join(" > ");
+  if (i.code === "too_big") return `외형 값 오류: '${where}' 내용이 너무 길거나 커요.`;
+  if (i.code === "too_small") return `외형 값 오류: '${where}' 값이 너무 작아요.`;
+  if (i.code === "invalid_value" || i.code === "invalid_enum_value") return `외형 값 오류: '${where}'에 고를 수 없는 값이 들어갔어요.`;
+  return `외형 값 오류: '${where}' 항목을 확인하세요.`;
+}

@@ -6,6 +6,7 @@ import type { Gender } from "@/lib/compat";
 import {
   BODY_DIM_LABEL,
   BODY_DIMS,
+  BODY_LIMITS,
   BODY_LEVELS,
   CUPS,
   FAT_DISTRIBUTIONS,
@@ -53,8 +54,8 @@ export default function BodyEditor({ body, gender, age, disabled, onChange }: Pr
 
   return (
     <>
-      <NumberField id={`${uid}-h`} label="키 (cm)" value={body.heightCm} min={140} max={210} step={1} disabled={disabled} onCommit={(v) => apply({ heightCm: v })} />
-      <NumberField id={`${uid}-w`} label="몸무게 (kg)" value={body.weightKg} min={35} max={160} step={0.5} disabled={disabled} onCommit={(v) => apply({ weightKg: v })} />
+      <NumberField id={`${uid}-h`} label="키 (cm)" value={body.heightCm} min={BODY_LIMITS.heightCm[0]} max={BODY_LIMITS.heightCm[1]} step={1} disabled={disabled} onCommit={(v) => apply({ heightCm: v })} />
+      <NumberField id={`${uid}-w`} label="몸무게 (kg)" value={body.weightKg} min={BODY_LIMITS.weightKg[0]} max={BODY_LIMITS.weightKg[1]} step={0.5} disabled={disabled} onCommit={(v) => apply({ weightKg: v })} />
       <p className="self-end pb-2 text-xs text-mist">BMI {Math.round(bmi * 10) / 10} · {body.bodyType}</p>
 
       <div className="col-span-full">

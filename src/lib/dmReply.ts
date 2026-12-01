@@ -15,23 +15,46 @@ import { takePhoto } from "./photoPipeline";
 import { addStory } from "./social";
 import { replyGap, unanswered } from "./replyTiming";
 import { compatFor, followsBack, isBirthday, notify, snsFacts, strangerReserve } from "./sim";
+import { readDmLog } from "./dmLog";
+import { maybeUpdateMemory, memoryText } from "./dmMemory";
+import { applySpeechHabits, speechBlock, speechProfileOf } from "./speechProfile";
 import { findCharacter } from "./store";
 
 // DM 답장 만들기. 화면이 열려 있을 때(스트리밍)와 서버가 대신 보낼 때(답장 시각이 되면) 같이 쓴다.
 
 const MAX_HISTORY = 40;
 
-export type Nudge = "idle" | "typing";
-const TONE_CHECK = "[답장 전 확인 — 메시지 아님] 말풍선은 1~2개, 한 말풍선은 20자 안팎. 말줄임표(...)는 쓰지 않는다. 물음표로 끝내는 건 가끔만. '~하세요?', '~네요!' 같은 상담원·AI 말투 금지. 상대 말을 되풀이하거나 요약하지 말고 바로 반응. 예 (이런 짧은 결): '저 지금 자려구요ㅋㅋ' / '저녁은 먹었어요' / '헐 진짜요?' / '아 그건 좀 아닌듯'. 이 캐릭터의 원래 말투(존댓말·반말, 짧은 대답 습관)를 그대로.";
+export type Nudge = "idle" | "typing" | "reach";
+const TONE_CHECK = "[답장 전 확인 — 메시지 아님] 이 사람의 타이핑 습관대로(다른 캐릭터와 같은 말투 금지). 말풍선 1~3개, 짧게. 평범한 말에 ㅋㅋ를 붙이지 않는다. 매번 질문으로 끝내지 않는다. 상담원·AI 말투, 상대 말 되풀이·요약 금지. 대화 기록에 없는 일(했던 말·약속·보낸 사진)을 지어내지 않는다. 상대 맞춤법은 지적하지 않는다.";
 /** 사진 장면: 캐릭터가 적은 장면 + 상대가 실제로 요청한 말(노출·옷 요청이 빠지지 않게) */
 function photoScene(scene: string, history: DmTurn[] | undefined) {
-  const asked = [...(history ?? [])].reverse().find((m) => m.role === "user")?.content;
-  return asked ? `${scene} (상대가 요청한 내용을 반드시 반영: "${asked.slice(0, 120)}")` : scene;
+  const asked = photoAsk(history);
+  return asked ? `${scene} (상대가 요청한 내용을 반드시 반영: "${asked.slice(-240)}")` : scene;
+}
+/** 최근 사용자 말 가운데 사진을 요청한 말들 (마지막 말이 '응 보내줘'여도 그 앞의 실제 요청을 놓치지 않게). 사진 얘기가 없으면 빈 문자열 */
+const PHOTO_ASK_RE = /사진|셀카|셀피|찍어|보내\s?줘|보내봐|보여\s?줘|보여봐|얼굴|입었|입엇|ootd|전신|거울|인증/i;
+function photoAsk(history: DmTurn[] | undefined): string {
+  const recent = (history ?? []).filter((m) => m.role === "user").slice(-4);
+  const i = recent.findIndex((m) => PHOTO_ASK_RE.test(m.content));
+  return i < 0 ? "" : recent.slice(i).map((m) => m.content).join(" / ");
 }
 const NUDGE: Record<Nudge, string> = {
   idle: "[상황 안내 — 사용자 메시지 아님] 사용자가 한동안 답이 없습니다. 당신이 먼저 짧게 말을 거세요. 지금 무엇을 하고 있는지(장소·시간대에 맞게, 예: PC방이면 게임 화면, 카페면 음료) 말하고, 호감도가 20 이상이면 그 모습을 daily 사진으로 보내도 좋습니다. 재촉하거나 서운해하는 건 호감도와 성격에 맞게. affinity는 0.",
+  reach:
+    "[상황 안내 — 사용자 메시지 아님] 한참 연락이 없었다. 당신이 먼저 DM을 보낸다. 매번 안부를 묻거나 관심을 표현할 필요는 없다. 지금 당신의 하루에서 자연스럽게 나온 한마디로 (이번엔 이런 결: __INTENT__). 위 대화 기록에 없는 일(같이 한 일·약속·보낸 사진·했던 말)을 있었던 것처럼 지어내지 않는다. 말풍선 1~2개, affinity는 0.",
   typing: "[상황 안내 — 사용자 메시지 아님] 사용자가 메시지를 한참 입력하다가 보내지 않고 지웠습니다(입력 중 표시가 떴다가 사라짐). 그걸 눈치챈 것처럼 가볍게 반응하세요. 예: '뭐야 쓰다 말았어?', '자?', '할 말 있음 해 ㅋㅋ'. 성격과 호감도에 맞게 한두 마디. affinity는 0.",
 };
+
+/** 먼저 보내는 DM의 결 (매번 '뭐해?'가 되지 않게) */
+const REACH_INTENTS = [
+  "그냥 부르기 ('야', '자?', '머해' 같은 한 단어)",
+  "지금 하고 있는 일에서 생긴 짧은 푸념이나 자랑",
+  "방금 본 웃긴 것이나 신기한 것 얘기 (무엇인지 구체적으로)",
+  "밥·카페·퇴근 같은 일상 질문 하나",
+  "고민 중인 것 물어보기 (뭐 살지, 뭐 먹을지 등)",
+  "예전 대화 기록에 실제로 있던 얘기 이어 가기 (기록에 있을 때만, 없으면 다른 결로)",
+  "시간 되냐고 툭 묻기",
+];
 
 // 성인 캐릭터는 성적 표현 필터를 끈다. 위험 행위(DANGEROUS_CONTENT)는 항상 기본 차단 유지.
 // Google의 정책상 끌 수 없는 필터(아동 안전 등)는 이 설정과 관계없이 동작한다.
@@ -122,8 +145,25 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
       if (st.actions) delete st.actions[characterId];
     });
   }
+  // 지금 하는 일·장소·오늘 옷·사진 습관 (대화와 사진이 서로 맞게)
+  const context = await situationText(character);
+  // 이 사람의 고정 타이핑 습관 + 지금 사이·상황
+  const speech = speechProfileOf(character);
+  // 말 높이 단계는 따로 기억한다: 한 번 말을 놓은 사이는 사이가 나빠져도 존댓말로 돌아가지 않고 차갑게 반말 (호감도만으로 정하지 않음)
+  const byAffinity = isPartner ? 3 : stranger || affinity < 20 ? 0 : affinity < 40 ? 1 : affinity < 65 ? 2 : 3;
+  const stage = stranger ? byAffinity : Math.max(byAffinity, Math.min(2, player.speechStage?.[characterId] ?? 0));
+  if (!stranger && byAffinity > (player.speechStage?.[characterId] ?? -1)) {
+    await updatePlayer(playerId, (st) => {
+      (st.speechStage ??= {})[characterId] = Math.max(st.speechStage[characterId] ?? 0, byAffinity);
+    });
+  }
+  const speechSit = { stage, stranger, activity: context, mood: !stranger && affinity < 15 ? ("annoyed" as const) : null };
+  // 장기 기억 (이 사람과의 실제 DM에서만) — 새 메시지가 쌓였으면 백그라운드로 갱신
+  const memory = await memoryText(playerId, characterId);
+  maybeUpdateMemory(playerId, characterId, character.name);
   const relation = [
     actionText,
+    memory,
     `[당신의 취향 (속으로만 앎)]\n${idealPrompt(idealOf(character))}`,
     IDEAL_RULE,
     attitudeFor(compat),
@@ -133,9 +173,10 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
     isPartner ? "[연인] 사용자는 당신의 연인입니다. 연인답게 다정하고 질투도 합니다." : "",
     isBirthday(player) ? "[생일] 오늘은 사용자의 생일입니다. 친한 사이라면 대화 중에 자연스럽게 축하하세요. 호감도가 낮으면 모를 수도 있습니다." : "",
     player.reputation < 50 ? "[소문] 사용자에게 바람을 피웠다는 소문이 돌고 있습니다. 경계하고 쉽게 마음을 주지 않습니다." : "",
-    toneRule({ charGender: genderOf(character), playerGender: player.profile?.gender, romance: compat.romance, affinity }),
+    toneRule({ charGender: genderOf(character), playerGender: player.profile?.gender, romance: compat.romance, affinity, partner: isPartner, stranger }),
     // 말투 프로필(존댓말 단계·대답 표현·유행어 성향) + 비슷한 상황의 DM 예시 (레퍼런스 V2)
-    dmStyleBlock(character, { affinity, stranger, partner: isPartner, lastUser: [...input.messages].reverse().find((m) => m.role === "user")?.content ?? "" }),
+    dmStyleBlock(character, { affinity, stranger, partner: isPartner, stage, lastUser: [...input.messages].reverse().find((m) => m.role === "user")?.content ?? "" }),
+    speechBlock(speech, speechSit),
     compat.romance && affinity >= 70 && !isPartner ? "[고백] 호감도가 높습니다. 사용자가 고백하면 받아 줄 수 있고, 분위기가 좋으면 먼저 사귀자고 할 수도 있습니다." : "",
   ]
     .filter(Boolean)
@@ -150,13 +191,11 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
       // 사진: 누가 보냈는지와 사진 내용(내가 보낸 사진은 설명이 붙어 있다)을 같이 넣어, 실제로 보고 반응하게
       parts: [{ text: m.image ? `${m.content}\n(${m.role === "user" ? "사용자가" : "내가"} 사진을 보냄${m.imageNote ? `: ${m.imageNote}` : ""})`.trim() : m.content || "(사진을 보냄)" }],
     })),
-    ...(nudge ? [{ role: "user" as const, parts: [{ text: NUDGE[nudge] }] }] : []),
+    ...(nudge ? [{ role: "user" as const, parts: [{ text: NUDGE[nudge].replace("__INTENT__", REACH_INTENTS[Math.floor(Math.random() * REACH_INTENTS.length)]) }] }] : []),
   ];
   // 답장 직전 말투 확인: 긴 지시보다 바로 앞에 있는 말이 더 잘 지켜진다. 마지막 말에 체크리스트를 붙인다
   const lastPart = contents[contents.length - 1]?.parts?.[0];
   if (contents[contents.length - 1]?.role === "user" && lastPart && lastPart.text) lastPart.text = `${lastPart.text}\n\n${TONE_CHECK}`;
-  // 지금 하는 일·장소·오늘 옷·사진 습관 (대화와 사진이 서로 맞게)
-  const context = await situationText(character);
   const config: GenerateContentConfig = {
     systemInstruction: buildSystemInstruction(character, {
       affinity,
@@ -176,10 +215,19 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
   const finish = async (full: string): Promise<ReplyDone> => {
     const meta = splitMeta(full);
     // 호감도 변화는 서버에 기록 (브라우저가 조작할 수 없게). 이상형에 맞는 얼굴이면 호감도가 빨리 오른다
-    const delta = nudge ? 0 : meta.affinity > 0 ? Math.round(meta.affinity * compat.boost) : meta.affinity;
+    const raw = nudge ? 0 : meta.affinity > 0 ? Math.round(meta.affinity * compat.boost) : meta.affinity;
+    const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    let delta = raw;
     let coupled = false;
     const next = await updatePlayer(playerId, (st) => {
       if (!nudge) closePlan(st, characterId, input.planRev);
+      // 하루에 오를 수 있는 호감도는 한 사람당 최대 12 (대화를 많이 하거나 같은 칭찬을 반복한다고 계속 오르지 않게)
+      if (delta > 0) {
+        const g = ((st.affinityToday ??= {})[characterId] ??= { date: today, gained: 0 });
+        if (g.date !== today) Object.assign(g, { date: today, gained: 0 });
+        delta = Math.max(0, Math.min(delta, 12 - g.gained));
+        g.gained += delta;
+      }
       st.affinity[characterId] = clampAffinity((st.affinity[characterId] ?? affinity) + delta);
       if (!nudge) st.lastChat[characterId] = Date.now();
       const others = st.partners.filter((p) => p !== characterId);
@@ -197,7 +245,18 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
     let photo = meta.photo;
     if (affinity < 20) photo = null;
     else if (affinity < 50 && photo?.kind === "ootd_full") photo = { ...photo, kind: "ootd_top" };
-    return { text: meta.body, affinityDelta: delta, affinity: next, photo, story: Boolean(photo && meta.story), coupled };
+    // 상대가 사진을 달라고 하지 않았는데 먼저 보내는 사진은 드물게 (매 답장마다 사진이 붙지 않게).
+    // 사진을 빼면 '사진 찍어 보낼게' 같은 말풍선도 같이 빼서 보낸 척이 남지 않게 한다
+    let body = meta.body;
+    const asked = PHOTO_ASK_RE.test([...input.messages].reverse().find((m) => m.role === "user")?.content ?? "");
+    if (photo && !asked && !nudge && Math.random() > 0.2) {
+      photo = null;
+      const kept = body.split(/\n\s*\n/).filter((b) => !/사진|찍어|찍고|보낼게|보내줄게|봐바|이거 봐/.test(b));
+      if (kept.length) body = kept.join("\n\n");
+    }
+    // 이 사람의 타이핑 습관대로 살짝 손질 (변형 단어·띄어쓰기·웃음 빈도·말끝 부호)
+    const text = applySpeechHabits(body, speech, speechSit, `${characterId}:${Date.now()}`);
+    return { text, affinityDelta: delta, affinity: next, photo, story: Boolean(photo && meta.story), coupled };
   };
 
   return { kind: "ok", character, contents, config, finish };
@@ -234,28 +293,14 @@ export function deliverReply(playerId: string, characterId: string): Promise<voi
       const res = await getGemini().models.generateContent({ model: getModel(), contents: prep.contents, config: { ...prep.config, abortSignal: AbortSignal.timeout(90_000) } });
       const done = await prep.finish(res.text ?? "");
       if (!done.text && !done.photo) return;
-      // 사진은 답장과 함께 지금 바로 찍어서 붙인다 (예전엔 대화방을 열 때 찍어서, 실패하면 '보낸 척'만 남았다)
-      let image: string | undefined;
-      let failed = false;
-      if (done.photo && (DM_PHOTO_KINDS as readonly string[]).includes(done.photo.kind)) {
-        try {
-          const shot = await takePhoto(c, { kind: done.photo.kind as DmPhotoKind, scene: photoScene(done.photo.scene, plan.history), purpose: "dm", allowReuse: true, affinity: done.affinity });
-          image = shot.url;
-          if (done.story && !shot.reused && shot.meta.makeup !== "bare") {
-            await addStory({ characterId: c.id, date: todayKST(), condition: "chat", situation: done.photo.scene, caption: "", image: shot.url }).catch(() => {});
-          }
-        } catch (err) {
-          failed = true;
-          console.error("DM 사진 실패", characterId, err instanceof Error ? err.message : err);
-        }
-      }
-      const text = failed ? `${done.text}
-
-${["아 사진이 안 올라가네ㅠ 이따 다시 보낼게", "헐 사진 전송 실패함ㅋㅋ 이따 보내줄게", "아 사진 안 보내져 잠만"][Math.floor(Math.random() * 3)]}`.trim() : done.text;
+      // 답장 글은 바로 보내고, 사진은 따로 찍는다 (사진이 1분 넘게 걸려도 글과 다음 대화가 막히지 않게)
+      const wantPhoto = done.photo && (DM_PHOTO_KINDS as readonly string[]).includes(done.photo.kind) ? done.photo : null;
       await updatePlayer(playerId, (st) => {
-        (st.inbox[characterId] ??= []).push({ text, at: Date.now(), image });
+        if (done.text) (st.inbox[characterId] ??= []).push({ text: done.text, at: Date.now() });
+        if (wantPhoto) (st.photoJobs ??= {})[characterId] = { state: "queued", kind: wantPhoto.kind, at: Date.now() };
         notify(st, { kind: "dm", text: `${c.name}님이 메시지를 보냈어요.`, charId: characterId });
       });
+      if (wantPhoto) void sendDmPhoto(playerId, c, wantPhoto, done.story, done.affinity, plan.history);
     } catch (err) {
       console.error("답장 만들기 실패", characterId, err instanceof Error ? err.message : err);
       // 잠시 뒤 다시 (세 번까지)
@@ -270,6 +315,48 @@ ${["아 사진이 안 올라가네ㅠ 이따 다시 보낼게", "헐 사진 전�
   })().finally(() => running.delete(key));
   running.set(key, job);
   return job;
+}
+
+/** 사진 요청 말에서 사진 종류를 고른다 (모델이 고른 종류보다 사용자가 콕 집은 종류가 먼저) */
+function kindFromRequest(asked: string, fallback: DmPhotoKind): DmPhotoKind {
+  if (/전신|ootd|코디|옷\s?(입은|보여|사진)|머\s?입(었|엇)|뭐\s?입(었|엇)|오늘\s?옷/i.test(asked)) return /거울/.test(asked) ? "mirror" : "ootd_full";
+  if (/거울/.test(asked)) return "mirror";
+  if (/셀카|얼굴|얼빡|셀피/.test(asked)) return "selfie";
+  if (/친구랑|같이\s?찍/.test(asked)) return "friend";
+  return fallback;
+}
+
+/**
+ * DM 사진 작업: 찍어서 다 되면 받은 편지함에 사진만 따로 넣는다. 실패하면 보낸 척하지 않고 실패를 말한다.
+ * 상태(photoJobs)는 플레이어 파일에 있어서, 새로고침하거나 다른 화면에 갔다 와도 '사진 보내는 중'이 이어지고 결과가 남는다.
+ */
+async function sendDmPhoto(playerId: string, c: Character, photo: { kind: string; scene: string }, story: boolean, affinity: number, history: DmTurn[] | undefined) {
+  const setState = (state: "generating" | "validating") =>
+    updatePlayer(playerId, (st) => {
+      const j = st.photoJobs?.[c.id];
+      if (j) j.state = state;
+    }).catch(() => {});
+  // 사용자가 최근에 한 사진 요청(마지막 말이 '응 보내줘'여도 그 앞의 실제 요청을 놓치지 않게)
+  const asked = photoAsk(history);
+  const kind = kindFromRequest(asked, photo.kind as DmPhotoKind);
+  let image: string | undefined;
+  try {
+    await setState("generating");
+    const shot = await takePhoto(c, { kind, scene: photoScene(photo.scene, history), purpose: "dm", allowReuse: !asked, affinity });
+    await setState("validating");
+    image = shot.url;
+    if (story && !shot.reused && shot.meta.makeup !== "bare") {
+      await addStory({ characterId: c.id, date: todayKST(), condition: "chat", situation: photo.scene, caption: "", image: shot.url }).catch(() => {});
+    }
+  } catch (err) {
+    console.error("DM 사진 실패", c.id, err instanceof Error ? err.message : err);
+  }
+  await updatePlayer(playerId, (st) => {
+    delete st.photoJobs?.[c.id];
+    if (image) (st.inbox[c.id] ??= []).push({ text: "", at: Date.now(), image });
+    else (st.inbox[c.id] ??= []).push({ text: ["아 사진이 안 올라가네ㅠ 이따 다시 보낼게", "헐 사진 전송 실패함 이따 보내줄게", "아 사진 안 보내져 잠만"][Math.floor(Math.random() * 3)], at: Date.now() });
+    notify(st, { kind: "dm", text: `${c.name}님이 ${image ? "사진을" : "메시지를"} 보냈어요.`, charId: c.id });
+  });
 }
 
 /** 이 플레이어의 때가 된 답장을 모두 보낸다 */
@@ -338,8 +425,13 @@ export async function proactiveDms(playerId: string) {
     // 15초마다 확인: 연인·호감 높음은 약 1시간에 한 번, 그 밖은 약 3시간에 한 번쯤
     const p = partner || aff >= 70 ? 1 / 240 : 1 / 720;
     if (Math.random() >= p) continue;
+    // 실제 DM 기록 (없는 대화를 지어내지 않게). 내가 먼저 보낸 말에 아직 답이 없으면 또 보내지 않는다
+    const log = await readDmLog(playerId, cid);
+    const last = log.at(-1);
+    if (last?.role === "model" && now - last.at < 8 * 3600_000) continue;
+    const history: DmTurn[] = log.slice(-40).map(({ role, content, image, imageNote }) => ({ role, content, image, imageNote }));
     try {
-      const prep = await prepareReply({ playerId, character: c, messages: [], nudge: "idle" });
+      const prep = await prepareReply({ playerId, character: c, messages: history, nudge: "reach" });
       if (prep.kind !== "ok") return;
       const res = await getGemini().models.generateContent({ model: getModel(), contents: prep.contents, config: { ...prep.config, abortSignal: AbortSignal.timeout(90_000) } });
       const done = await prep.finish(res.text ?? "");

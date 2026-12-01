@@ -70,7 +70,7 @@ export async function generateIdentityShot(
   const tries = opts.single ? 0 : maxRetries() + (strictHair ? 1 : 0);
   for (let n = 0; n <= tries; n++) {
     const text = fix ? `${base.text}\nCORRECTIONS FROM THE PREVIOUS ATTEMPT (apply these): ${fix}` : base.text;
-    const res = await generateImage([...images.map((b) => inlineWebp(b)), ...(bodyRef ? [inlineWebp(bodyRef.bytes)] : []), { text: text + bodyNote }], base.aspect, { urgent: opts.urgent, tier: "master" });
+    const res = await generateImage([...images.map((b) => inlineWebp(b)), ...(bodyRef ? [inlineWebp(bodyRef.bytes)] : []), { text: text + bodyNote }], base.aspect, { priority: opts.urgent || shot === "front" ? 2 : 3, tier: "master" });
     const bytes = await sharp(res.bytes).resize(base.size[0], base.size[1], { fit: "cover" }).webp({ quality: 86 }).toBuffer();
     const qa = qaOn()
       ? await checkPhoto(bytes, front ? [front] : [], {

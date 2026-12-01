@@ -40,6 +40,8 @@ export function compatFor(c: Character, s: PlayerState): Compat {
 /** 팔로우하면 바로 맞팔해 주는지: 한 번이라도 만났거나, 외모가 아주 좋거나, 이상형에 맞으면 */
 export function followsBack(c: Character, s: PlayerState): boolean {
   const f = s.follows[c.id];
+  // 이벤트에서 맞팔을 거절한 사람: 궁합이 그때 기준(45)을 넘기 전에는 수동 팔로우로도 바로 맞팔하지 않는다
+  if (f?.refused && compatFor(c, s).score < 45) return false;
   if (f && f.status !== "requested") return true;
   if (f?.status === "requested" && f.met !== false) return true;
   const compat = compatFor(c, s);

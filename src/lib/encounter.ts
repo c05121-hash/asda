@@ -35,7 +35,7 @@ import { describeProfile, type Encounter, type PlayerState } from "./player";
 const choiceSchema = {
   type: Type.OBJECT,
   properties: {
-    text: { type: Type.STRING, description: "플레이어가 고를 수 있는 행동/대사 (한 문장)" },
+    text: { type: Type.STRING, description: "플레이어가 실제로 하는 말(또는 아주 짧은 행동). 대면이면 실제로 말하듯, 온라인 게임·채팅이면 타이핑하듯 짧고 편하게. 플레이어 나이·성격에 맞게. 교과서·소설식 문장 금지" },
     fit: { type: Type.STRING, enum: ["good", "neutral", "bad"] },
   },
   required: ["text", "fit"],
@@ -51,9 +51,9 @@ const encounterSchema = {
     outcomes: {
       type: Type.OBJECT,
       properties: {
-        good: { type: Type.STRING, description: "good 선택 결과 2~3문장. 상대가 플레이어를 마음에 들어 하며 SNS 계정을 서로 팔로우하게 됨" },
-        neutral: { type: Type.STRING, description: "neutral 선택 결과 2~3문장. 서로 이름이나 계정 정도만 알게 되고 헤어짐" },
-        bad: { type: Type.STRING, description: "bad 선택 결과 2~3문장. 상대가 불편해하며 자리를 뜸" },
+        good: { type: Type.STRING, description: "good 결과. 소설식 서술 대신 상대의 실제 대사 2~4줄 ('그 사람: 대사' 형식, 이름을 알면 이름) + 필요하면 짧은 상황 한 줄. 상대가 마음에 들어 하며 인스타를 물어보거나 알려 주는 흐름 (성격대로: 수줍게·쿨하게·장난스럽게)" },
+        neutral: { type: Type.STRING, description: "neutral 결과. 상대의 실제 대사 1~3줄 + 짧은 상황 한 줄. 서로 이름이나 얼굴 정도만 알게 되고 헤어짐" },
+        bad: { type: Type.STRING, description: "bad 결과. 상대의 실제 대사 1~2줄 + 짧은 상황 한 줄. 상대가 불편해하며 자리를 뜸" },
       },
       required: ["good", "neutral", "bad"],
     },
@@ -100,7 +100,14 @@ ${
     : `[오늘 마주칠 인물]\n이 활동에서 자연스럽게 만날 법한, 플레이어와 처음 만나는 새로운 성인 인물(만 19세 이상)을 한 명 등장시키세요. 이름은 밝히지 말고 외모·분위기·직업을 짐작할 수 있게만 묘사하세요. heroineHint에 그 사람을 한 줄로 적으세요.\n선택지 3개는 good, neutral, bad를 하나씩, 순서를 섞어서.`
 }
 
-규칙: 현실적인 한국 일상. 과장된 우연이나 범죄·위험 상황은 피하세요. 모든 인물은 성인입니다. 선택지에 good/neutral/bad를 드러내는 표현은 쓰지 마세요.`;
+규칙: 현실적인 한국 일상. 과장된 우연이나 범죄·위험 상황은 피하세요. 모든 인물은 성인입니다. 선택지에 good/neutral/bad를 드러내는 표현은 쓰지 마세요.
+선택지 말투: 실제 한국 20대가 그 자리에서 할 법한 말. 정답처럼 보이는 모범 답안·칭찬 연설 금지.
+ - 나쁜 예: "와, 방금 백업 속도 진짜 미쳤네요! 역시 게임은 실력 있는 사람이랑 해야 제맛이죠." / "오늘 처음이라 가볍게 몸 푸는 중인데, 혹시 추천하는 루틴이 있나요?" / "와, 진짜 신기하네요! 혹시 저 포스터 속 밴드 보컬분이신가요? 목소리가 궁금해요."
+ - 좋은 예: (게임 채팅) "와 백업 개빠르네", "님 개잘하시는데", "한판더 ㄱ?" / (헬스장) "저 오늘 처음왔는데 뭐부터 하면돼요?" / (공연 포스터) "어 잠만 저 포스터에 있는분이에요?"
+ - 대면 대화는 말하는 말투(오타 없이), 온라인 게임·채팅은 타이핑 말투(줄임·붙여쓰기 가능).
+결과 문장: 3인칭 소설 서술("~는 눈을 반짝이며 휴대폰을 꺼냅니다") 대신 상대가 실제로 한 말을 줄마다 '이름: 대사'로. 예) "차유나: 헐 진짜 보러오시게요?
+차유나: 저 공연 일정 인스타에 올리는데
+차유나: 혹시 인스타 하세요?"`;
 
   const res = await getGemini().models.generateContent({
     model: getModel(),

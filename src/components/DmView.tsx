@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { readDm, writeDm, type DmMessage } from "@/lib/chatIndex";
+import { mergeDm, msgKey, newMsgId, readDm, writeDm, type DmMessage } from "@/lib/chatIndex";
 import { DATE_DAYS, DATE_PLACES, GIFT_CATEGORIES, GIFTS } from "@/lib/gifts";
 import { SHOT_LABEL } from "@/lib/lookTypes";
 import Avatar from "./Avatar";
@@ -42,6 +42,8 @@ export default function DmView({ character, stories }: Props) {
   const storyRef = useRef<string | undefined>(undefined); // 스토리 답장이면 다음 답장 때 같이 보낼 스토리 내용
   const replyingRef = useRef(false);
   const affinity = player?.affinity[character.id] ?? 0;
+  // 서버가 찍고 있는 사진 (새로고침·다른 화면에 갔다 와도 이어서 보인다)
+  const serverPhoto = player?.photoJobs?.[character.id] ?? null;
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -55,6 +57,20 @@ export default function DmView({ character, stories }: Props) {
     setMessages(readDm(character.id));
     messagesRef.current = readDm(character.id);
     setLoaded(true);
+    // 서버 기록과 합친다: 다른 기기·지워진 브라우저에서도 이어지고, 브라우저에만 있던 예전 기록은 서버로 옮긴다
+    fetch(`/api/dm/${character.id}/log?limit=1000`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(async (d: { messages: DmMessage[] } | null) => {
+        if (!d) return;
+        const local = readDm(character.id);
+        const onServer = new Set(d.messages.map(msgKey));
+        setMessages((prev) => mergeDm(prev, d.messages));
+        const missing = local.filter((m) => !onServer.has(msgKey(m)));
+        for (let i = 0; i < missing.length; i += 500) {
+          await fetch(`/api/dm/${character.id}/log`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: missing.slice(i, i + 500).map(toLog) }) }).catch(() => {});
+        }
+      })
+      .catch(() => {});
     // 내가 없는 동안 온 DM(답장, 선디엠, 스토리 답장, 다시 연락 등)과 보내 두고 나간 메시지의 답장 계획
     pullInbox(false).then(() => peekPlan());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 대화방을 열 때 한 번
@@ -105,7 +121,7 @@ export default function DmView({ character, stories }: Props) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: messagesRef.current.slice(-40).map(({ role, content, image, imageNote }) => ({ role, content, image: image?.slice(0, 300), imageNote })),
+          messages: messagesRef.current.slice(-40).map(({ id, at, role, content, image, imageNote }) => ({ id, at, role, content, image: image?.slice(0, 300), imageNote })),
           story: storyRef.current,
         }),
       });
@@ -125,7 +141,7 @@ export default function DmView({ character, stories }: Props) {
     const d = await fetch(`/api/dm/${character.id}`, { method: "POST" })
       .then((r) => r.json())
       .catch(() => null);
-    const items: { text: string; at: number; photo?: Photo & { story: boolean }; ignored?: boolean; storyImage?: string; image?: string }[] = d?.messages ?? [];
+    const items: { id: string; text: string; at: number; photo?: Photo & { story: boolean }; ignored?: boolean; storyImage?: string; image?: string }[] = d?.messages ?? [];
     if (!items.length) return false;
     for (const item of items) {
       if (item.ignored) {
@@ -141,7 +157,7 @@ export default function DmView({ character, stories }: Props) {
       }
       setReadUpTo(Date.now());
       // 내 스토리에 단 답장: 스토리 사진을 인용해 먼저 보여 준다
-      if (item.storyImage) setMessages((prev) => [...prev, { role: "model", content: "내 스토리에 답장함", image: item.storyImage, at: item.at - 1 }]);
+      if (item.storyImage) setMessages((prev) => [...prev, { id: `${item.id}:story`, role: "model", content: "내 스토리에 답장함", image: item.storyImage, at: item.at - 1 }]);
       const bubbles = item.text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
       const fresh = live && Date.now() - item.at < 120_000;
       if (fresh) setReplying(true);
@@ -149,15 +165,16 @@ export default function DmView({ character, stories }: Props) {
         // 말풍선은 한 번에 오지 않고 하나씩 쳐서 보낸다 (글이 길수록 조금 더 걸린다)
         if (fresh) await sleep(i === 0 ? 700 : Math.min(3200, 500 + bubbles[i].length * 45));
         const at = fresh ? Date.now() : item.at + i;
-        setMessages((prev) => [...prev, { role: "model", content: bubbles[i], at }]);
+        setMessages((prev) => [...prev, { id: `${item.id}:${i}`, role: "model", content: bubbles[i], at }]);
       }
-      // 답장과 함께 온 사진 (서버가 이미 찍어 둔 것)
+      // 사진 (서버가 따로 찍어서 보낸 것)
       if (item.image) {
         if (fresh) await sleep(900);
-        setMessages((prev) => [...prev, { role: "model", content: "", image: item.image, at: fresh ? Date.now() : item.at + bubbles.length }]);
+        setMessages((prev) => [...prev, { id: `${item.id}:img`, role: "model", content: "", image: item.image, at: fresh ? Date.now() : item.at + bubbles.length }]);
       }
       if (fresh) setReplying(false);
-      if (item.photo) await sendPhoto({ kind: item.photo.kind, scene: item.photo.scene }, item.photo.story, bubbles.at(-1) ?? "");
+      // 예전 방식(사진 찍기 요청만 온 것): 기다리지 않고 따로 찍는다 (그동안 대화는 계속)
+      if (item.photo) void sendPhoto({ kind: item.photo.kind, scene: item.photo.scene }, item.photo.story, bubbles.at(-1) ?? "");
     }
     refresh();
     return true;
@@ -230,6 +247,15 @@ export default function DmView({ character, stories }: Props) {
     if (loaded) writeDm(character.id, messages);
   }, [messages, loaded, character.id]);
 
+  // 서버 기록에도 최근 메시지를 올린다 (같은 메시지는 서버가 한 번만 받는다). 사진·선물 메시지처럼 브라우저에서 생긴 것도 남게
+  useEffect(() => {
+    if (!loaded || !messages.length) return;
+    const t = setTimeout(() => {
+      fetch(`/api/dm/${character.id}/log`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: messages.slice(-40).map(toLog) }) }).catch(() => {});
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [messages, loaded, character.id]);
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [messages, replying, pendingPhoto]);
@@ -250,11 +276,11 @@ export default function DmView({ character, stories }: Props) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setMessages((m) => [...m, { role: "model", content: "", image: data.url, at: Date.now() }]);
+        setMessages((m) => [...m, { id: newMsgId(), role: "model", content: "", image: data.url, at: Date.now() }]);
         if (story) setToast(`${character.name}님이 스토리에도 올렸어요`);
       } else {
         // 사진을 못 보냈으면 보낸 척으로 남지 않게 자연스럽게 알린다
-        setMessages((m) => [...m, { role: "model", content: "아 사진이 안 보내지네ㅠ 이따 다시 보낼게", at: Date.now() }]);
+        setMessages((m) => [...m, { id: newMsgId(), role: "model", content: "아 사진이 안 보내지네ㅠ 이따 다시 보낼게", at: Date.now() }]);
       }
     } finally {
       setPendingPhoto(null);
@@ -272,7 +298,7 @@ export default function DmView({ character, stories }: Props) {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ characterId: character.id, nudge, messages: snapshot.map(({ role, content, image }) => ({ role, content, image })) }),
+        body: JSON.stringify({ characterId: character.id, nudge, requestId: newMsgId(), messages: snapshot.slice(-40).map(({ role, content, image }) => ({ role, content, image })) }),
       });
       if (!res.ok || !res.body) return;
       const reader = res.body.getReader();
@@ -280,6 +306,7 @@ export default function DmView({ character, stories }: Props) {
       let buf = "";
       let raw = "";
       let done: { text: string; photo: Photo | null; story: boolean } | null = null;
+      let broken = false;
       while (true) {
         const { value, done: end } = await reader.read();
         if (end) break;
@@ -291,15 +318,19 @@ export default function DmView({ character, stories }: Props) {
           const ev = JSON.parse(l);
           if (ev.d) raw += ev.d;
           else if (ev.done) done = ev;
+          else if (ev.error) broken = true;
         }
       }
-      const bubbles = (done?.text ?? raw).split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
+      // 끝까지 받은(done) 답장만 붙인다. 중간에 끊긴 일부 글자는 버린다 (먼저 말 걸기라 조용히 넘어간다)
+      if (!done || broken) return;
+      void raw;
+      const bubbles = done.text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
       for (let i = 0; i < bubbles.length; i++) {
         await sleep(i === 0 ? 600 : Math.min(3200, 500 + bubbles[i].length * 45));
-        setMessages((prev) => [...prev, { role: "model", content: bubbles[i], at: Date.now() }]);
+        setMessages((prev) => [...prev, { id: newMsgId(), role: "model", content: bubbles[i], at: Date.now() }]);
       }
       setReplying(false);
-      if (done?.photo) await sendPhoto(done.photo, done.story, bubbles.at(-1) ?? "");
+      if (done.photo) void sendPhoto(done.photo, done.story, bubbles.at(-1) ?? "");
     } catch {
       // 먼저 말 걸기는 실패해도 조용히 넘어간다
     } finally {
@@ -309,9 +340,10 @@ export default function DmView({ character, stories }: Props) {
   }
 
   /** 내 메시지를 바로 띄우고, 대화를 맡겨 답장 계획을 받는다 (답장을 쓰는 중이어도 메시지 수만큼 늦춰진다) */
-  function post(msg: DmMessage) {
+  function post(input: DmMessage) {
     nudged.current = false;
     typedRef.current = 0;
+    const msg = { ...input, id: input.id ?? newMsgId() };
     setMessages((prev) => [...prev, msg]);
     messagesRef.current = [...messagesRef.current, msg];
     requestPlan();
@@ -467,11 +499,11 @@ export default function DmView({ character, stories }: Props) {
                 </Fragment>
               );
             })}
-            {(replying || pendingPhoto) && (
+            {(replying || pendingPhoto || serverPhoto) && (
               <li className="flex items-end gap-2">
                 <Avatar name={character.name} id={character.id} imageUrl={character.imageUrl} size={28} />
                 <div className="rounded-3xl bg-ink-raised px-4 py-3 text-sm text-mist">
-                  {pendingPhoto ? `${pendingPhoto} 보내는 중…` : <TypingDots />}
+                  {pendingPhoto ? `${pendingPhoto} 보내는 중…` : serverPhoto && !replying ? `${PHOTO_LABEL[serverPhoto.kind] ?? "사진"} ${serverPhoto.state === "validating" ? "고르는" : serverPhoto.state === "generating" ? "찍는" : "보내려는"} 중…` : <TypingDots />}
                 </div>
               </li>
             )}
@@ -685,4 +717,9 @@ function Bubble({
       {seen && <p className="mt-1 pr-1 text-right text-xs text-mist">읽음</p>}
     </li>
   );
+}
+
+/** 서버 기록으로 보낼 모양 */
+function toLog(m: DmMessage) {
+  return { id: m.id, role: m.role, content: m.content.slice(0, 4000), at: m.at, image: m.image?.slice(0, 300), imageNote: m.imageNote?.slice(0, 300), noReply: m.noReply };
 }
