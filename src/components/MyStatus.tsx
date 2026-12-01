@@ -83,10 +83,10 @@ export default function MyStatus({ people }: { people: Record<string, PersonRef>
           </>
         ) : (
           <p className="text-sm text-mist">
-            <Link href="/me/edit" className="font-semibold text-paper underline underline-offset-4">
-              프로필 사진
+            <Link href="/settings" className="font-semibold text-paper underline underline-offset-4">
+              설정
             </Link>
-            을 올리면 고양이상·여우상·강아지상 같은 얼굴상과 이목구비, 분위기를 수치로 정리해 드려요.
+            에서 얼굴 사진을 올리면 고양이상·여우상·강아지상 같은 얼굴상과 이목구비, 분위기를 수치로 정리해 드려요.
           </p>
         )}
       </Section>

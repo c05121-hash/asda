@@ -6,7 +6,7 @@ import { genderOf, idealOf } from "@/lib/characters";
 import { attitudeFor, FACE_TYPES, IDEAL_RULE, idealPrompt } from "@/lib/compat";
 import { buildSystemInstruction, splitMeta, toneRule } from "@/lib/prompt";
 import { situationText } from "@/lib/outfit";
-import { compatFor, notify } from "@/lib/sim";
+import { compatFor, isBirthday, notify } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
 
 const MAX_HISTORY = 40;
@@ -107,6 +107,7 @@ export async function POST(req: Request) {
     IDEAL_RULE,
     attitudeFor(compat),
     isPartner ? "[연인] 사용자는 당신의 연인입니다. 연인답게 다정하고 질투도 합니다." : "",
+    isBirthday(player) ? "[생일] 오늘은 사용자의 생일입니다. 친한 사이라면 대화 중에 자연스럽게 축하하세요. 호감도가 낮으면 모를 수도 있습니다." : "",
     player.reputation < 50 ? "[소문] 사용자에게 바람을 피웠다는 소문이 돌고 있습니다. 경계하고 쉽게 마음을 주지 않습니다." : "",
     toneRule({ charGender: genderOf(character), playerGender: player.profile?.gender, romance: compat.romance, affinity }),
     compat.romance && affinity >= 70 && !isPartner ? "[고백] 호감도가 높습니다. 사용자가 고백하면 받아 줄 수 있고, 분위기가 좋으면 먼저 사귀자고 할 수도 있습니다." : "",

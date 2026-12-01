@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FACE_TYPES } from "@/lib/compat";
 import { looksTier } from "@/lib/looksTier";
 import Avatar from "./Avatar";
@@ -58,11 +58,8 @@ export function FaceScore({ compact = false }: { compact?: boolean }) {
         <Avatar name={player.profile.nickname} id="me" imageUrl={player.avatarUrl} size={56} />
         <div className="min-w-0 flex-1">
           <p className="font-semibold">아직 얼굴 평가 전이에요</p>
-          <p className="text-sm text-mist">프로필 사진을 올리면 외모 점수와 얼굴상이 나와요.</p>
+          <p className="text-sm text-mist">실제 내 얼굴 사진을 올리면 외모 점수와 얼굴상이 나와요.</p>
         </div>
-        <Link href="/me/edit" className="h-8 shrink-0 rounded-lg bg-brand px-3 text-sm leading-8 font-semibold text-white">
-          사진 올리기
-        </Link>
       </div>
     );
   }
@@ -101,6 +98,63 @@ export function FaceScore({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** 얼굴 평가용 사진 올리기: 실제 사람 얼굴 사진만 평가한다 */
+function FaceUpload() {
+  const { player, refresh } = usePlayer();
+  const [consent, setConsent] = useState(false);
+  const [asAvatar, setAsAvatar] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const pick = useRef<HTMLInputElement>(null);
+
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    const form = new FormData();
+    form.set("file", f);
+    form.set("mode", "face");
+    form.set("consent", "yes");
+    form.set("useAsAvatar", asAvatar ? "yes" : "no");
+    setBusy(true);
+    setNote(null);
+    const res = await fetch("/api/me/photo", { method: "POST", body: form });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return setNote({ ok: false, text: data.error ?? "평가하지 못했어요." });
+    await refresh();
+    setNote({ ok: true, text: `평가했어요. 외모 점수 ${Math.round(data.face.looks)}점이에요.` });
+  }
+
+  return (
+    <div className="px-4 pb-4">
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-brand)]" />
+        <span>본인 얼굴이 나온 실제 사진만 올릴게요. 게임용 외모 점수와 얼굴상 분석에 쓰여요.</span>
+      </label>
+      <label className="mt-2 flex items-start gap-2 text-sm text-mist">
+        <input type="checkbox" checked={asAvatar} onChange={(e) => setAsAvatar(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-brand)]" />
+        <span>이 사진을 프로필 사진으로도 쓰기</span>
+      </label>
+      <input ref={pick} type="file" accept="image/*" className="sr-only" onChange={onFile} />
+      <button
+        type="button"
+        onClick={() => pick.current?.click()}
+        disabled={!consent || busy}
+        className="mt-3 h-10 w-full rounded-lg bg-brand text-sm font-semibold text-white disabled:opacity-40"
+      >
+        {busy ? "얼굴 분석 중… (10초 정도)" : player?.face ? "새 사진으로 다시 평가받기" : "얼굴 사진 올리고 평가받기"}
+      </button>
+      <p className="mt-2 text-xs text-mist">그림, 캐릭터, 기본 이미지, 여러 명이 나온 사진은 평가하지 않아요. 사진 분석 결과는 게임 안에서만 쓰는 추정치예요.</p>
+      {note && (
+        <p role={note.ok ? "status" : "alert"} className={`mt-2 text-sm ${note.ok ? "font-semibold" : "text-lamp-ink"}`}>
+          {note.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** 설정: 공개 범위, 성인 콘텐츠, 내 얼굴 평가, 바로가기 */
 export default function Settings() {
   const { player, refresh } = usePlayer();
@@ -131,6 +185,7 @@ export default function Settings() {
     <>
       <Group title="내 얼굴 평가">
         <FaceScore />
+        <FaceUpload />
         <Row href="/me/status" icon={<ChartIcon className="size-5" />} label="얼굴상·이목구비·수준 자세히 보기" />
       </Group>
 

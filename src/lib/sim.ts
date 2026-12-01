@@ -315,4 +315,43 @@ export async function checkUnread(playerId: string) {
   }
 }
 
+/* ───────── 생일: 친한 사람들이 먼저 축하 DM을 보낸다 ───────── */
+
+/** 한국 시간으로 오늘이 플레이어 생일인지 */
+export function isBirthday(s: PlayerState, now = new Date()) {
+  const p = s.profile;
+  if (!p?.birthMonth || !p.birthDay) return false;
+  const kst = new Date(now.getTime() + 9 * 3600_000);
+  return kst.getUTCMonth() + 1 === p.birthMonth && kst.getUTCDate() === p.birthDay;
+}
+
+const celebrating = new Set<string>();
+export async function birthdayWishes(playerId: string) {
+  if (celebrating.has(playerId)) return;
+  celebrating.add(playerId);
+  try {
+    const s0 = await loadPlayer(playerId);
+    const year = new Date(Date.now() + 9 * 3600_000).getUTCFullYear();
+    if (!isBirthday(s0) || s0.birthdayYear === year) return;
+    const chars = await allCharactersFor(playerId);
+    const close = chars
+      .filter((c) => s0.follows[c.id]?.status === "mutual" && ((s0.affinity[c.id] ?? 0) >= 35 || s0.partners.includes(c.id)))
+      .sort((a, b) => Number(s0.partners.includes(b.id)) - Number(s0.partners.includes(a.id)) || (s0.affinity[b.id] ?? 0) - (s0.affinity[a.id] ?? 0))
+      .slice(0, 3);
+    const texts = await Promise.all(close.map((c) => opener(c, s0, `오늘이 ${s0.profile?.nickname ?? "상대"}의 생일이라 먼저 축하 DM을 보낸다${s0.partners.includes(c.id) ? " (연인 사이)" : ""}`)));
+    await updatePlayer(playerId, (s) => {
+      if (s.birthdayYear === year) return;
+      s.birthdayYear = year;
+      close.forEach((c, i) => {
+        if (!texts[i]) return;
+        pushInbox(s, c.id, texts[i]);
+        notify(s, { kind: "dm", text: `${c.name}님이 생일 축하 DM을 보냈어요.`, charId: c.id });
+      });
+      notify(s, { kind: "info", text: "생일 축하해요! 오늘은 친한 사람들이 먼저 연락해 올 거예요." });
+    });
+  } finally {
+    celebrating.delete(playerId);
+  }
+}
+
 export { overall };

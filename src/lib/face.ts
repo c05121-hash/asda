@@ -34,6 +34,7 @@ const group = (keys: string[]) => ({
 const schema = {
   type: Type.OBJECT,
   properties: {
+    isRealPhoto: { type: Type.BOOLEAN },
     isSingleHumanFace: { type: Type.BOOLEAN },
     types: group(Object.keys(TYPE_KEYS)),
     features: group(Object.keys(FEATURE_KEYS)),
@@ -41,12 +42,14 @@ const schema = {
     looks: score,
     summary: { type: Type.STRING },
   },
-  required: ["isSingleHumanFace", "types", "features", "moods", "looks", "summary"],
+  required: ["isRealPhoto", "isSingleHumanFace", "types", "features", "moods", "looks", "summary"],
 };
 
 const PROMPT = `연애 시뮬레이션 게임의 캐릭터 메이킹 기능입니다. 플레이어가 자기 얼굴 사진을 올렸습니다.
 한국에서 흔히 쓰는 '얼굴상' 분류로 이 얼굴의 인상을 게임용 수치로 정리하세요. 재미를 위한 추정이며 정답은 없습니다.
-- isSingleHumanFace: 사람 얼굴 한 명이 또렷이 보이면 true. 아니면 false (나머지는 0으로).
+- isRealPhoto: 실제 카메라로 찍은 실존 인물의 사진이면 true. 그림, 애니메이션·웹툰풍, 3D 렌더, AI가 만든 캐릭터 일러스트, 이모지·아바타, 기본 프로필 이미지(이니셜·실루엣), 동물, 사물, 풍경이면 false.
+- isSingleHumanFace: 사람 얼굴 한 명이 또렷이 보이면 true. 아니면 false.
+- isRealPhoto나 isSingleHumanFace가 false면 나머지 값은 모두 0으로 두세요.
 - types: 고양이상(cat), 여우상(fox), 강아지상(dog), 토끼상(rabbit), 곰상(bear), 사슴상(deer), 공룡상(dino) 각각 얼마나 가까운지 0~100. 가장 가까운 1~2개는 높게, 나머지는 낮게 차이가 나게.
 - features: 눈매 올라감(eyeTilt), 눈 크기(eyeSize), 이목구비 선명도(definition), 얼굴 갸름함(slimness), 인상 부드러움(softness), 동안(babyface) 0~100.
 - moods: 청순(pure), 시크(chic), 귀여움(cute), 성숙(mature), 듬직(sturdy), 따뜻함(warm) 0~100.
@@ -54,7 +57,10 @@ const PROMPT = `연애 시뮬레이션 게임의 캐릭터 메이킹 기능입�
 - summary: 한국어 한두 문장으로 인상 요약. 외모를 깎아내리는 표현은 쓰지 말 것.
 인종·나이·성별 같은 민감한 속성은 추정하거나 언급하지 마세요.`;
 
-export async function analyzeFace(image: Buffer): Promise<FaceAnalysis | null> {
+/** 평가할 수 없는 사진: 실제 사람 사진이 아니거나, 얼굴이 한 명이 아닌 경우 */
+export type FaceRejection = "not_photo" | "no_single_face";
+
+export async function analyzeFace(image: Buffer): Promise<FaceAnalysis | FaceRejection> {
   const small = await sharp(image).resize(768, 768, { fit: "inside" }).jpeg({ quality: 85 }).toBuffer();
   const res = await getGemini().models.generateContent({
     model: getModel(),
@@ -62,7 +68,8 @@ export async function analyzeFace(image: Buffer): Promise<FaceAnalysis | null> {
     config: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.3 },
   });
   const d = JSON.parse(res.text ?? "{}");
-  if (!d.isSingleHumanFace) return null;
+  if (!d.isRealPhoto) return "not_photo";
+  if (!d.isSingleHumanFace) return "no_single_face";
   const clamp = (n: unknown) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
   const map = <K extends string>(src: Record<string, unknown>, keys: Record<string, K>, all: readonly K[]) => {
     const out = Object.fromEntries(all.map((k) => [k, 0])) as Record<K, number>;

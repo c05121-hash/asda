@@ -19,6 +19,15 @@ export type Profile = {
   education: string;
   career: string;
   interestedIn: "남성" | "여성" | "모두";
+  birthYear?: number;
+  birthMonth?: number;
+  birthDay?: number;
+  heightCm?: number;
+  bodyType?: string;
+  mbti?: string;
+  region?: string;
+  drinking?: string;
+  smoking?: string;
 };
 export type DayView = {
   encounter: { activity: string; title: string; scene: string; choices: { text: string }[]; characterId: string | null; heroineHint?: string };

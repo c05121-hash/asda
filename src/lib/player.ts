@@ -29,6 +29,16 @@ export type PlayerProfile = {
   career?: string;
   /** 관심 있는 성별 */
   interestedIn?: "남성" | "여성" | "모두";
+  /** 생년월일 (나이는 이걸로 계산한다) */
+  birthYear?: number;
+  birthMonth?: number;
+  birthDay?: number;
+  heightCm?: number;
+  bodyType?: string;
+  mbti?: string;
+  region?: string;
+  drinking?: string;
+  smoking?: string;
 };
 
 /**
@@ -103,6 +113,8 @@ export type PlayerState = {
   comments: Record<string, { id: string; by: string; text: string; at: number }[]>;
   /** 하루 정산을 마친 날짜 */
   settledOn?: string;
+  /** 생일 축하 DM을 받은 해 (한 해에 한 번) */
+  birthdayYear?: number;
 };
 
 const EMPTY: PlayerState = {
@@ -172,14 +184,22 @@ export function describeProfile(p: PlayerProfile | null): string {
   return [
     `닉네임: ${p.nickname}`,
     `나이: ${p.age}세`,
+    p.birthMonth && p.birthDay && `생일: ${p.birthMonth}월 ${p.birthDay}일`,
     `성별: ${p.gender}`,
+    p.heightCm && `키: ${p.heightCm}cm`,
+    p.bodyType && `체형: ${p.bodyType}`,
+    p.mbti && p.mbti !== "모름" && `MBTI: ${p.mbti}`,
+    p.region && `사는 곳: ${p.region}`,
     p.job && `직업: ${p.job}`,
     p.hobbies && `취미: ${p.hobbies}`,
     p.personality && `성격: ${p.personality}`,
     p.appearance && `외모: ${p.appearance}`,
     p.intro && `자기소개: ${p.intro}`,
     p.education && `학력: ${p.education}`,
-    p.wealth && `형편: ${p.wealth}`,
+    p.wealth && `재산: ${p.wealth}`,
+    p.career && `직업 수준: ${p.career}`,
+    p.drinking && `술: ${p.drinking}`,
+    p.smoking && `담배: ${p.smoking}`,
   ]
     .filter(Boolean)
     .join("\n");
