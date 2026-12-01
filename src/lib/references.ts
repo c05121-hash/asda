@@ -42,6 +42,8 @@ export type RefCard = {
   postCrop?: PostCropKind;
   /** postCrop 카드에서 이미지 모델·품질 검사에 쓰는 원본 구도 (영어) */
   sourceText?: string;
+  /** 어울리는 성격: 캐릭터의 분위기·인상과 맞으면 더 자주, 반대면 덜 고른다 */
+  persona?: "playful" | "chic" | "calm";
 };
 
 export const COMPOSITION_CARDS: RefCard[] = [
@@ -443,6 +445,129 @@ export const COMPOSITION_CARDS: RefCard[] = [
     postCrop: "eye-tilt",
     fits: "집이나 실내에서 장난스럽게, 낮, 편한 사이",
   },
+  // ───────── 한국 Z세대 SNS 촬영 연출 (Z-gen 레퍼런스 팩에서 '어떻게 찍었는지'만 글로 옮김. 사진·인물은 쓰지 않는다) ─────────
+  {
+    id: "wide-05x-selfie",
+    role: "composition",
+    kinds: ["selfie", "daily", "story"],
+    tags: ["faceVisible"],
+    text: "0.5x ultra-wide front-camera selfie held high above: the head and shoulders small in the middle of the frame, the one extended arm stretching toward the lens IS holding the phone (so no phone is visible anywhere; the other hand, if visible, is empty), lots of the surrounding space visible, strong but natural ultra-wide edge distortion (walls curving), a playful look up into the lens.",
+    noteKo: "(Z-13) 0.5배 광각 하이앵글 셀카",
+    selfie: true,
+    persona: "playful",
+    framing: true,
+    fits: "장난스러운 기분, 공간을 같이 담을 때",
+  },
+  {
+    id: "half-face-crop",
+    role: "composition",
+    kinds: ["selfie", "story"],
+    tags: ["faceVisible"],
+    text: "Very close selfie where the frame deliberately cuts the face: only one eye, the nose and part of the lips are in frame, slightly tilted, hair strands across, casual and imperfect.",
+    noteKo: "(Z-12) 얼빡샷·얼굴 일부가 잘린 근접 셀카",
+    selfie: true,
+    persona: "chic",
+    framing: true,
+    weight: 0.6,
+    fits: "편한 사이, 집이나 실내",
+  },
+  {
+    id: "high-angle-selfie",
+    role: "composition",
+    kinds: ["selfie", "story"],
+    tags: ["faceVisible"],
+    text: "Selfie from a clearly high angle (the phone is the camera, so no phone is visible): the arm raised above the head, chin down, eyes looking up into the lens, the face small and the shoulders and a bit of the outfit visible below.",
+    noteKo: "(Z-13) 하이앵글 셀카",
+    selfie: true,
+    persona: "playful",
+    fits: "언제나",
+  },
+  {
+    id: "low-angle-friend",
+    role: "composition",
+    kinds: ["friend", "ootd_full"],
+    tags: ["outdoor", "day"],
+    text: "A friend took it from a low angle (phone near knee height, tilted up): legs look long, the sky or building tops behind her, she looks down at the camera or away, slightly off-center.",
+    noteKo: "(Z-15) 로우앵글 친구 촬영",
+    persona: "chic",
+    fits: "밖, 낮, 외출 OOTD",
+  },
+  {
+    id: "digicam-flash",
+    role: "composition",
+    kinds: ["friend", "night", "story", "daily"],
+    tags: ["night", "faceVisible"],
+    text: "Compact digital camera with direct on-camera flash: bright flash-lit skin, slightly blown highlights, dark falloff behind, a little red-eye-free glare, the vintage digicam color and slight softness (no date stamp, no text).",
+    noteKo: "(Z-07·추가 자료) 디카 플래시 감성",
+    persona: "playful",
+    fits: "밤, 친구랑 놀 때, 파티",
+  },
+  {
+    id: "window-side-light",
+    role: "composition",
+    kinds: ["selfie", "daily", "story", "profile"],
+    tags: ["indoor", "day", "faceVisible"],
+    text: "By a window with soft natural side light falling across one side of the face, the arm extended, part of the room and window frame in the background, calm unposed look.",
+    noteKo: "(Z-10) 창가 자연광 셀카",
+    selfie: true,
+    persona: "calm",
+    fits: "낮, 집·카페 창가",
+  },
+  {
+    id: "photobooth-4cut",
+    role: "composition",
+    kinds: ["daily", "story"],
+    tags: ["indoor", "faceVisible"],
+    text: "A Korean photo booth print (인생네컷 style): one vertical strip of four frames of her (and maybe a friend) with four different poses — cute, silly face, heart hands, laughing — against a plain studio backdrop, the strip photographed lying on a table or held in a hand. No logos or readable text on the strip.",
+    noteKo: "(Z-16) 포토부스·인생네컷",
+    selfie: true,
+    persona: "playful",
+    weight: 0.7,
+    fits: "친구랑 놀 때, 데이트 후",
+  },
+  {
+    id: "motion-blur-snap",
+    role: "composition",
+    kinds: ["friend", "night", "story", "daily"],
+    tags: ["faceVisible"],
+    text: "Candid snap with natural motion blur: she is turning or laughing as the photo is taken, slight blur on the hair and hands, the face still recognizable, tilted imperfect framing.",
+    noteKo: "(Z-11) 자연스럽게 흔들린 사진",
+    persona: "playful",
+    weight: 0.7,
+    fits: "이동 중, 밤, 신났을 때",
+  },
+  {
+    id: "playful-face",
+    role: "composition",
+    kinds: ["selfie", "story"],
+    tags: ["faceVisible"],
+    text: "Playful selfie with a silly expression: puffed cheeks or a scrunched nose or a tongue-out wink, one hand making a small gesture near the face (from the opposite arm to the phone), off-center framing.",
+    noteKo: "(Z-04) 장난스러운 표정·포즈",
+    selfie: true,
+    persona: "playful",
+    fits: "기분 좋을 때, 친한 사이",
+  },
+  {
+    id: "nonchalant-gaze",
+    role: "composition",
+    kinds: ["selfie", "friend", "mirror", "profile"],
+    tags: ["faceVisible"],
+    text: "Nonchalant photo: expressionless or barely-there smile, the gaze off to the side or down at the phone screen instead of the lens, body turned away, cool and unbothered.",
+    noteKo: "(Z-03·Z-08) 무심한 표정·시선 처리",
+    persona: "chic",
+    fits: "언제나 (시크한 성격)",
+  },
+  {
+    id: "photo-dump",
+    role: "composition",
+    kinds: ["daily", "story"],
+    tags: ["faceVisible"],
+    text: "An Instagram photo dump: one image laid out as a casual 2x2 or 3-panel collage of today's moments — a selfie of her, her coffee or food, the view or sky, her outfit or shoes — each panel a different phone snapshot with its own light and angle, no borders text or stickers.",
+    noteKo: "(Z-14·Z-15) 일상 포토덤프",
+    selfie: true,
+    weight: 0.6,
+    fits: "하루를 정리할 때, 여행·주말",
+  },
 ];
 
 export const STYLE_CARDS: RefCard[] = [
@@ -486,6 +611,15 @@ export type CardContext = {
   force?: string;
 };
 
+/** 캐릭터 분위기: 외형의 분위기(vibe)·인상 문구로 정한다 */
+function personaOf(look: Look): RefCard["persona"] | null {
+  const t = `${look.face.vibe ?? ""} ${look.face.impression ?? ""}`;
+  if (/playful|cute|lovely|bright|cheer|장난|귀여|발랄|러블리|밝/i.test(t)) return "playful";
+  if (/chic|cold|aloof|cool|sharp|시크|도도|차가|무심/i.test(t)) return "chic";
+  if (/calm|pure|innocent|gentle|soft|차분|청순|맑|단아/i.test(t)) return "calm";
+  return null;
+}
+
 function scoreCard(card: RefCard, ctx: CardContext) {
   if (card.role === "composition" && ctx.allow && !ctx.allow.includes(card.id)) return 0;
   if (card.kinds.length && !card.kinds.includes(ctx.kind)) return 0;
@@ -509,6 +643,11 @@ function scoreCard(card: RefCard, ctx: CardContext) {
   if (card.tags.includes("cap") && !ctx.tags.includes("cap")) v *= 0.2;
   for (const t of ["gym", "pcbang", "cafe", "campus", "transit", "work", "food"] as RefTag[]) if (card.tags.includes(t) && !ctx.tags.includes(t)) v *= 0.2;
   if (card.gender && ctx.gender && card.gender !== ctx.gender) v *= 0.3;
+  // 캐릭터 성격(분위기·인상)에 맞는 연출을 더 자주: 장난스러운 사람은 0.5배·인생네컷, 시크한 사람은 무심한 시선
+  if (card.persona) {
+    const mine = personaOf(ctx.look);
+    if (mine) v *= mine === card.persona ? 2.5 : 0.45;
+  }
   return v * (card.weight ?? 1);
 }
 

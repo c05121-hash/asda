@@ -722,7 +722,7 @@ const TARGET_F: Record<AppealTier, FaceTarget> = {
     noseTip: ["pointed", "button"],
     noseLength: ["short", "medium"],
     philtrum: ["short"],
-    jawline: ["v-line"],
+    jawline: ["v-line", "soft", "rounded"],
     lipThickness: ["medium", "thick"],
   },
   veryPretty: {
@@ -740,7 +740,7 @@ const TARGET_F: Record<AppealTier, FaceTarget> = {
     noseTip: ["pointed"],
     noseLength: ["medium", "short"],
     philtrum: ["short"],
-    jawline: ["v-line"],
+    jawline: ["v-line", "soft", "defined"],
     lipThickness: ["thick"],
     lipWidth: ["medium"],
     foreheadWidth: ["small", "medium"],
@@ -833,10 +833,15 @@ const HAIR_F: HairTpl[] = [
   { length: "chest", bangs: "see-through", parting: "center", texture: "straight", usualStyle: "long straight hair usually pulled into a high ponytail, baby hairs at the temples", w: (b, s) => 4 + athleticOf(s) * 30 },
   { length: "ear", bangs: "side-swept", parting: "side", texture: "straight", usualStyle: "short layered cut around the ears, slightly tousled", w: (b, s) => 3 + s.creative * 3 + athleticOf(s) * 4 },
   { length: "shoulder", bangs: "none", parting: "side", texture: "straight", usualStyle: "plain shoulder-length hair, a little flat, simply tucked behind the ears, not styled", w: (b) => (appealTier(looksOf(b)) === "plain" ? 60 : 0) },
-  { length: "waist", bangs: "see-through", parting: "center", texture: "straight", usualStyle: "long, very glossy straight hair worn down, sleek and well-kept, with airy see-through bangs over the forehead", w: (b) => (appealTier(looksOf(b)) === "veryPretty" ? 30 : 0) },
-  { length: "waist", bangs: "none", parting: "center", texture: "straight", usualStyle: "long, very glossy straight hair worn down, sleek and well-kept, tucked behind one ear", w: (b) => (appealTier(looksOf(b)) === "veryPretty" ? 20 : 0) },
+  { length: "waist", bangs: "see-through", parting: "center", texture: "straight", usualStyle: "long, very glossy straight hair worn down, sleek and well-kept, with airy see-through bangs over the forehead", w: (b) => (appealTier(looksOf(b)) === "veryPretty" ? 9 : 0) },
+  { length: "waist", bangs: "none", parting: "center", texture: "straight", usualStyle: "long, very glossy straight hair worn down, sleek and well-kept, tucked behind one ear", w: (b) => (appealTier(looksOf(b)) === "veryPretty" ? 6 : 0) },
+  // 획일화 방지: 예쁜 캐릭터도 단발·허쉬컷·옆 앞머리 등 다양하게
+  { length: "chin", bangs: "see-through", parting: "center", texture: "c-curl perm", usualStyle: "chin-length bob with a soft C-curl at the ends and wispy see-through bangs", w: (b) => (appealTier(looksOf(b)) === "plain" ? 2 : 16) },
+  { length: "shoulder", bangs: "curtain", parting: "center", texture: "wavy", usualStyle: "shoulder-length layered hush cut with soft waves and curtain bangs", w: (b) => (appealTier(looksOf(b)) === "plain" ? 2 : 14) },
+  { length: "chest", bangs: "side-swept", parting: "side", texture: "slight wave", usualStyle: "long layered hair with side-swept bangs and loose waves, a deep side part", w: (b) => (appealTier(looksOf(b)) === "plain" ? 3 : 13) },
+  { length: "ear", bangs: "full", parting: "none", texture: "straight", usualStyle: "short ear-length bob with full blunt bangs, neat and chic", w: (b) => (appealTier(looksOf(b)) === "plain" ? 1 : 7) },
   // 요즘 셀카 머리: 부스스한 웨이브 + 시스루 앞머리 + 얼굴 옆을 덮는 잔머리 (얼굴이 작아 보인다)
-  { length: "chest", bangs: "see-through", parting: "center", texture: "wavy", usualStyle: "long, soft, slightly messy waves with wispy see-through bangs and long face-framing strands that fall over the outer cheeks, making the face look small", w: (b) => (b.age > 29 ? 2 : appealTier(looksOf(b)) === "veryPretty" ? 45 : appealTier(looksOf(b)) === "pretty" ? 35 : appealTier(looksOf(b)) === "average" ? 14 : 0) },
+  { length: "chest", bangs: "see-through", parting: "center", texture: "wavy", usualStyle: "long, soft, slightly messy waves with wispy see-through bangs and long face-framing strands that fall over the outer cheeks, making the face look small", w: (b) => (b.age > 29 ? 2 : appealTier(looksOf(b)) === "veryPretty" ? 24 : appealTier(looksOf(b)) === "pretty" ? 20 : appealTier(looksOf(b)) === "average" ? 14 : 0) },
   { length: "collarbone", bangs: "curtain", parting: "center", texture: "slight wave", usualStyle: "collarbone-length soft layered hair with curtain bangs and face-framing side strands curving toward the chin, slightly messy", w: (b) => (b.age > 29 ? 2 : appealTier(looksOf(b)) === "plain" ? 0 : 16) },
 ];
 const HAIR_M: HairTpl[] = [
@@ -869,7 +874,7 @@ export function generateHair(b: LookBasics, seed: string, fashionInterest = 50):
   const color = dyed
     ? pick(r, F ? (["ash brown", "milk brown", "chocolate brown", "dark brown", "ash gray"] as const) : (["ash brown", "dark brown", "chocolate brown", "ash gray"] as const))
     : F && tier === "veryPretty"
-      ? pick(r, ["natural black", "soft black", "soft black"] as const)
+      ? pick(r, ["natural black", "soft black", "dark brown", "chocolate brown", "ash brown", "milk brown"] as const)
       : pick(r, ["natural black", "natural black", "soft black", "dark brown"] as const);
   const hair: Hair = {
     length: tpl.length,

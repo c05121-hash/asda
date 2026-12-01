@@ -30,12 +30,13 @@ export async function POST(req: Request) {
       scene: z.string().trim().min(1).max(400),
       purpose: z.enum(["dm", "feed", "story"]).default("feed"),
       affinity: z.number().min(0).max(100).default(50),
+      card: z.string().max(60).optional(),
     })
     .safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
   const d = parsed.data;
   const c = (await listAllCharacters()).find((x) => x.id === d.characterId);
   if (!c) return Response.json({ error: "캐릭터를 찾을 수 없습니다." }, { status: 404 });
-  const { url, meta } = await takePhoto(c, { kind: d.kind, scene: d.scene, purpose: d.purpose, affinity: d.affinity });
+  const { url, meta } = await takePhoto(c, { kind: d.kind, scene: d.scene, purpose: d.purpose, affinity: d.affinity, card: d.card });
   return Response.json({ url, qa: meta.qa?.overall, makeup: meta.makeup, exposure: (meta as { exposure?: unknown }).exposure ?? null }, { status: 201 });
 }
