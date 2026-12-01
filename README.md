@@ -34,7 +34,10 @@ npm start                    # http://localhost:3000 (같은 와이파이 휴대
 | `GEMINI_API_KEY` | Google Cloud Vertex AI(익스프레스 모드) API 키. 서버에서만 읽는다. |
 | `GEMINI_USE_VERTEX` | Vertex AI 키면 `true`, Google AI Studio 키면 `false` |
 | `GEMINI_MODEL` | 대화·이벤트 모델. 기본 `gemini-3-flash-preview` |
-| `GEMINI_IMAGE_MODEL` | 이미지 모델. 기본 `gemini-2.5-flash-image` |
+| `GEMINI_IMAGE_MODEL_MASTER` | 기준 이미지(얼굴·체형 마스터)·프로필 사진 모델. 기본 `gemini-3-pro-image` (Nano Banana Pro) |
+| `GEMINI_IMAGE_MODEL_PHOTO` | 게시물·DM·셀카 모델. 기본 `gemini-3.1-flash-image` (Nano Banana 2) |
+| `GEMINI_IMAGE_MODEL_BULK` | 매일 자동 스토리 같은 대량 사진 모델. 기본 `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite) |
+| `GEMINI_IMAGE_MODEL` | (선택) 위 셋을 따로 두지 않았을 때 모든 용도에 쓰는 모델 |
 | `PLAYER_ID_SALT` | (선택) IP를 플레이어 ID로 바꿀 때 쓰는 값 |
 | `DATA_DIR` | (선택) 임시 저장 폴더. 기본 `.data/` |
 | `ALLOW_EVENT_RESET` | (선택) `true`면 배포 환경에서도 "오늘 이벤트 다시 하기" 허용 |

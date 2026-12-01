@@ -274,13 +274,13 @@ async function render(target: Target, input: TakePhotoInput): Promise<Rendered> 
   const generate = async (fix: string) => {
     let prompt = build(fix);
     try {
-      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, urgent: input.purpose === "dm" || input.purpose === "profile" }) };
+      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, urgent: input.purpose === "dm" || input.purpose === "profile", tier: input.purpose === "profile" ? "master" : input.purpose === "story" ? "bulk" : "photo" }) };
     } catch (err) {
       if (!isSafetyRefusal(err) || exposure.refusedFrom || (exposure.used !== "fitted" && exposure.used !== "revealing")) throw err;
       console.warn("이미지 모델 거절 → 얌전한 옷차림으로 다시", t.subject.id, exposure.used, err.reason);
       exposure = tamerExposure(exposure);
       prompt = build(fix);
-      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, urgent: input.purpose === "dm" || input.purpose === "profile" }) };
+      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop, urgent: input.purpose === "dm" || input.purpose === "profile", tier: input.purpose === "profile" ? "master" : input.purpose === "story" ? "bulk" : "photo" }) };
     }
   };
   const attempt = async (n: number, fix: string): Promise<Shot> => {

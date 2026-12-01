@@ -5,8 +5,19 @@ import { getGemini } from "./gemini";
 // 이미지 모델은 429(분당 한도)를 자주 돌려주므로 지수 백오프로 다시 시도하고,
 // 그림 없이 글만 돌려주는 경우도 몇 번 다시 시도한다.
 
-export function getImageModel() {
-  return process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+/**
+ * 용도별 이미지 모델 (Vertex AI의 Nano Banana 계열).
+ *  master: 기준 이미지(얼굴·체형 마스터)·프로필 → Nano Banana Pro (가장 품질이 높고 지시를 잘 따름)
+ *  photo:  게시물·DM·셀카 → Nano Banana 2 (품질과 속도의 균형)
+ *  bulk:   매일 자동으로 올리는 스토리처럼 많이 찍는 사진 → Nano Banana 2 Lite (싸고 빠름)
+ * 환경 변수로 바꿀 수 있다. GEMINI_IMAGE_MODEL 하나만 두면 모든 용도에 그 모델을 쓴다 (예전 설정 호환).
+ */
+export type ImageTier = "master" | "photo" | "bulk";
+const TIER_DEFAULT: Record<ImageTier, string> = { master: "gemini-3-pro-image", photo: "gemini-3.1-flash-image", bulk: "gemini-3.1-flash-lite-image" };
+const TIER_ENV: Record<ImageTier, string> = { master: "GEMINI_IMAGE_MODEL_MASTER", photo: "GEMINI_IMAGE_MODEL_PHOTO", bulk: "GEMINI_IMAGE_MODEL_BULK" };
+
+export function getImageModel(tier: ImageTier = "photo") {
+  return process.env[TIER_ENV[tier]] || process.env.GEMINI_IMAGE_MODEL || TIER_DEFAULT[tier];
 }
 
 /**
@@ -96,9 +107,9 @@ const SAFETY_REASONS = /SAFETY|PROHIBITED|BLOCKLIST|SPII|RECITATION/i;
  * 이미지 한 장 생성 (큐 + 백오프). 이미지들은 앞에, 글은 마지막에 넣는다.
  * hiRes: 나중에 잘라 낼 원본처럼 해상도가 중요할 때, 모델이 받는 가장 큰 크기로 만든다
  */
-export async function generateImage(parts: (InlinePart | TextPart)[], aspectRatio: string, opts: { hiRes?: boolean; urgent?: boolean } = {}): Promise<ImageResult> {
+export async function generateImage(parts: (InlinePart | TextPart)[], aspectRatio: string, opts: { hiRes?: boolean; urgent?: boolean; tier?: ImageTier } = {}): Promise<ImageResult> {
   return enqueueImage(async () => {
-    const model = getImageModel();
+    const model = getImageModel(opts.tier);
     const imageConfig = { aspectRatio, ...(opts.hiRes && supportsImageSize(model) ? { imageSize: "2K" } : {}) };
     const start = Date.now();
     const maxTries = Math.max(1, Number(process.env.IMAGE_RATE_RETRIES) || 8);
