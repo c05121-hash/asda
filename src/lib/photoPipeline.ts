@@ -103,6 +103,25 @@ async function identityRefs(t: Target, kind: ShotKind, opts: { base?: ShotKind; 
 const FRIEND_RE = /\b(friends?|together|with (her|his|my) (boyfriend|girlfriend|partner)|on a date|date night|classmates?|bandmates?|teammates?)\b|친구|함께|데이트|동기|언니|오빠|누나/i;
 
 /** 지금 친구(또는 데이트 상대)와 같이 있는지. 친구가 찍어 주는 사진은 이때만 쓴다 */
+/** 요청 문구에 구도가 적혀 있으면 그 구도 카드를 쓴다 (랜덤 구도가 요청을 덮지 않게) */
+const SCENE_CARDS: [RegExp, string][] = [
+  [/항공샷|하이\s?앵글|위에서\s?(찍|내려)|high[- ]angle|from above/i, "high-angle-selfie"],
+  [/0\.5|광각|ultra[- ]?wide/i, "wide-05x-selfie"],
+  [/얼빡|반쪽\s?얼굴|half[- ]face/i, "half-face-crop"],
+  [/로우\s?앵글|아래에서\s?찍|low[- ]angle/i, "low-angle-closeup"],
+  [/엘(리)?베(이터)?\s?거울|elevator mirror/i, "elevator-mirror"],
+  [/인생\s?네컷|네컷|photo ?booth/i, "photobooth-4cut"],
+  [/디카|똑딱이|digicam/i, "digicam-flash"],
+];
+function cardFromScene(scene: string | undefined, shot: string): string | undefined {
+  if (!scene) return undefined;
+  const hit = SCENE_CARDS.find(([re]) => re.test(scene));
+  if (!hit) return undefined;
+  // 셀카 구도를 거울·친구 사진 요청에 억지로 붙이지 않는다
+  if (hit[1].includes("mirror") ? shot !== "mirror" : shot === "mirror" || shot === "friend") return undefined;
+  return hit[1];
+}
+
 export function isWithFriend(scene: string | undefined, activity: { activityEn: string; activityKo: string }): boolean {
   return FRIEND_RE.test(`${scene ?? ""} ${activity.activityEn} ${activity.activityKo}`);
 }
@@ -227,7 +246,7 @@ async function render(target: Target, input: TakePhotoInput): Promise<Rendered> 
     decideWear({ kind, base, profileType: opts.profileType, look: x.look, items: x.situation.items, indoor: x.situation.indoor, night: isNight(x) || kind === "night", transit: x.situation.activityKey === "commute", seed });
   let wear = wearFor(t);
   const allow = shot === "profile" ? CARD_ALLOW[opts.profileType ?? ""] : shot === "ootd_full" ? CARD_ALLOW[`ootd_full:${variant}`] : undefined;
-  const cards = chooseCards({ kind: shot, tags: tagsFor(t, shot, wear), look: t.look, seed, allow, affinity: input.affinity, gender: t.subject.gender, force: input.card });
+  const cards = chooseCards({ kind: shot, tags: tagsFor(t, shot, wear), look: t.look, seed, allow, affinity: input.affinity, gender: t.subject.gender, force: input.card ?? cardFromScene(input.scene, shot) });
   // 일상 사진이라도 셀카형 구도(차 안·디저트 윙크)면 얼굴이 나오는 셀카로 찍는다
   const selfieCard = shot === "daily" && !!cards.composition?.selfie;
   // 거울 셀카는 구도 카드가 정한 거울 앞에서 찍는다 (도서관 책상 + 엘리베이터 거울이 섞이지 않게)

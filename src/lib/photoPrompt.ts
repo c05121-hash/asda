@@ -363,10 +363,10 @@ export function decideExposure(o: {
   const level: Exposure = o.look.fashion.exposure ?? "normal";
   const r = rng(`exposure:${o.seed}`)();
   const plan = (used: ExposureUse, text: string): ExposurePlan => ({ level, used, text });
-  if (level === "modest") return plan("covered", EXPOSURE_TEXT.covered);
   const male = o.gender === "남성";
-  // 상대가 가슴골·브이넥 같은 옷을 콕 집어 요청했으면 얼굴이 안 나오는 구도(항공샷 등)라도 그 옷으로 찍는다
+  // 가슴골·브이넥 같은 옷을 콕 집어 요청했으면 캐릭터 기본 성향·구도와 상관없이 그 옷으로 찍는다
   if (!male && WANT_REVEAL_RE.test(o.scene ?? "")) return plan("revealing", revealingText(o));
+  if (level === "modest") return plan("covered", EXPOSURE_TEXT.covered);
   if (!o.faceShown) return plan("everyday", EXPOSURE_TEXT.everyday);
   if (level === "normal") return o.occasion === "goingOut" && !male && r < 0.3 ? plan("fitted", EXPOSURE_TEXT.fittedF) : plan("everyday", EXPOSURE_TEXT.everyday);
   // bold
@@ -603,6 +603,7 @@ export function buildPhotoPrompt(input: PromptInput): { text: string; aspect: st
     pov
       ? `PHOTOGRAPHER: the fictional ${s.age}-year-old Korean ${genderEn(s.gender)} ${s.name} is holding the phone and is NOT in the picture (no face, no full body, no mirror reflection); at most one hand or a sleeve appears at the edge.`
       : `CHARACTER IDENTITY: ${identityBlock(s, look)}`,
+    input.scene ? `PHOTO REQUEST (highest priority — follow it literally): "${input.scene}". The outfit/neckline, camera angle, framing, pose and place it asks for override the outfit list, the composition reference and every default below. If it is written in Korean: 항공샷/하이앵글 = selfie taken from clearly above (arm raised high, looking up into the lens, chest and outfit visible below the face); 로우앵글 = from below; 얼빡샷 = face filling the frame; 0.5 = ultra-wide front camera; 가슴골이 보이는 옷 = a low-cut neckline with natural visible cleavage; 전신 = full body.` : "",
     `CHARACTER AGE AND LIFE STAGE: ${s.age} years old. ${occupation}. ${LIFESTYLE_EN[jk]}${hobbies}`,
     pov ? "" : "Preserve the character's established facial geometry, eye shape, nose structure, lips, jawline, skin tone, natural facial asymmetry, body silhouette, skeletal frame, and body proportions.",
     pov ? "" : "The person must visually match the supplied fictional character identity reference. Do not replace the character with a generic attractive model.",
