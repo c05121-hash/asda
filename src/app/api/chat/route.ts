@@ -6,7 +6,7 @@ import { genderOf, idealOf } from "@/lib/characters";
 import { attitudeFor, FACE_TYPES, IDEAL_RULE, idealPrompt } from "@/lib/compat";
 import { buildSystemInstruction, splitMeta, toneRule } from "@/lib/prompt";
 import { situationText } from "@/lib/outfit";
-import { compatFor, followsBack, isBirthday, notify, strangerReserve } from "@/lib/sim";
+import { compatFor, followsBack, isBirthday, notify, snsFacts, strangerReserve } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
 
 const MAX_HISTORY = 40;
@@ -128,6 +128,8 @@ export async function POST(req: Request) {
     `[당신의 취향 (속으로만 앎)]\n${idealPrompt(idealOf(character))}`,
     IDEAL_RULE,
     attitudeFor(compat),
+    // 내 SNS에 실제로 있는 것 (없는 게시물을 봤다고 말하지 않게). 상대가 나를 팔로우하면 비공개여도 보인다
+    snsFacts(player, { follower: status === "mutual" || status === "follower" }),
     stranger ? "[메시지 요청] 사용자는 아직 서로 팔로우하지 않은 사람입니다. 모르는 사람에게서 온 DM처럼 반응하세요 (경계하거나, 궁금해하거나, 성격대로). 마음에 들면 대화를 이어 갑니다." : "",
     isPartner ? "[연인] 사용자는 당신의 연인입니다. 연인답게 다정하고 질투도 합니다." : "",
     isBirthday(player) ? "[생일] 오늘은 사용자의 생일입니다. 친한 사이라면 대화 중에 자연스럽게 축하하세요. 호감도가 낮으면 모를 수도 있습니다." : "",
