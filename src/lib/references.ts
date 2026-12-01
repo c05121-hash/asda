@@ -5,6 +5,7 @@
 
 import { rng } from "./compat";
 import type { Look, ShotKind } from "./lookTypes";
+import type { PostCropKind } from "./postCrop";
 
 export type RefTag = "indoor" | "outdoor" | "night" | "day" | "faceHidden" | "faceVisible" | "pets" | "cap" | "winter" | "home" | "transit" | "campus" | "cafe" | "gym" | "pcbang" | "food" | "desk" | "work" | "shop" | "mask" | "car" | "salon";
 
@@ -34,6 +35,13 @@ export type RefCard = {
   weight?: number;
   /** 이 카드의 거리·자르기가 셀카 기본 구도(팔 길이, 머리~어깨)보다 우선한다 */
   framing?: boolean;
+  /**
+   * 생성한 뒤에 잘라 내는 구도. 이미지 모델에는 sourceText(얼굴이 다 나온 원본)로 그리게 하고,
+   * 품질 검사를 통과하면 얼굴 위치를 찾아 기울이고 잘라 text 같은 사진으로 만든다
+   */
+  postCrop?: PostCropKind;
+  /** postCrop 카드에서 이미지 모델·품질 검사에 쓰는 원본 구도 (영어) */
+  sourceText?: string;
 };
 
 export const COMPOSITION_CARDS: RefCard[] = [
@@ -425,12 +433,14 @@ export const COMPOSITION_CARDS: RefCard[] = [
     role: "composition",
     kinds: ["selfie", "daily", "story"],
     tags: ["indoor", "home", "day", "faceVisible"],
+    // 최종 모습 (자른 뒤). 이미지 모델은 얼굴을 잘라 내는 구도를 잘 따르지 않아서, 원본은 sourceText로 그리고 나중에 자른다
     text: "Extreme close-up selfie with the phone held very close just above the face, head tilted, the face cropped by the frame: one eye with its lashes (and a defined, slightly glittery eyeliner when she wears makeup) fills the upper part of the frame, the nose near the center, the lips (rosy or red tint when made up, natural color when bare-faced) cut off at the lower edge. Playful, candid, slightly off-axis framing. Below the face a sliver of a plain white tee and the room floor is visible. Soft indoor daylight, slight phone wide-lens distortion, no filter look.",
-    noteKo: "(참고 셀카 8) 폰을 얼굴 바로 위에 대고 고개를 기울여 눈·코·입이 잘리게 찍은 초근접 셀카",
+    sourceText: "Close selfie with the phone held just above eye level, head tilted a little: the whole face from the hairline to the chin fills most of the frame and is fully inside it; both eyes open and in sharp focus with detailed lashes (and a defined, slightly glittery eyeliner when she wears makeup), the lips (rosy or red tint when made up, natural color when bare-faced) fully visible. Nothing in front of the face. Playful, candid expression. Below the face a sliver of a plain white tee. Soft indoor daylight, slight phone wide-lens distortion, no filter look.",
+    noteKo: "(참고 셀카 8) 폰을 얼굴 바로 위에 대고 고개를 기울여 눈·코·입이 잘리게 찍은 초근접 셀카 (얼굴이 다 나온 근접 셀카를 만든 뒤 기울여 잘라 낸다)",
     selfie: true,
     gender: "여성",
     weight: 0.55,
-    framing: true,
+    postCrop: "eye-tilt",
     fits: "집이나 실내에서 장난스럽게, 낮, 편한 사이",
   },
 ];

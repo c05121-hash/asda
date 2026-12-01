@@ -9,6 +9,12 @@ export function getImageModel() {
   return process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
 }
 
+/**
+ * 해상도(imageSize)를 고를 수 있는 모델인지. gemini-3 계열 이미지 모델만 1K·2K·4K를 받고,
+ * gemini-2.5-flash-image는 이 값을 받지 않아 넣지 않는다 (3:4 기준 약 864×1184 고정)
+ */
+const supportsImageSize = (model: string) => /gemini-3.*image/i.test(model);
+
 type Task = { run: () => Promise<void> };
 type QueueState = { active: number; waiting: Task[] };
 
@@ -65,10 +71,14 @@ export class ImageSafetyRefusal extends Error {
 export const isSafetyRefusal = (err: unknown): err is ImageSafetyRefusal => err instanceof ImageSafetyRefusal || String((err as Error)?.message ?? "").startsWith("IMAGE_SAFETY_REFUSAL");
 const SAFETY_REASONS = /SAFETY|PROHIBITED|BLOCKLIST|SPII|RECITATION/i;
 
-/** 이미지 한 장 생성 (큐 + 백오프). 이미지들은 앞에, 글은 마지막에 넣는다 */
-export async function generateImage(parts: (InlinePart | TextPart)[], aspectRatio: string): Promise<ImageResult> {
+/**
+ * 이미지 한 장 생성 (큐 + 백오프). 이미지들은 앞에, 글은 마지막에 넣는다.
+ * hiRes: 나중에 잘라 낼 원본처럼 해상도가 중요할 때, 모델이 받는 가장 큰 크기로 만든다
+ */
+export async function generateImage(parts: (InlinePart | TextPart)[], aspectRatio: string, opts: { hiRes?: boolean } = {}): Promise<ImageResult> {
   return enqueueImage(async () => {
     const model = getImageModel();
+    const imageConfig = { aspectRatio, ...(opts.hiRes && supportsImageSize(model) ? { imageSize: "4K" } : {}) };
     const start = Date.now();
     const maxTries = Math.max(1, Number(process.env.IMAGE_RATE_RETRIES) || 6);
     let empty = 0;
@@ -77,7 +87,7 @@ export async function generateImage(parts: (InlinePart | TextPart)[], aspectRati
         const res = await getGemini().models.generateContent({
           model,
           contents: [{ role: "user", parts }],
-          config: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio } },
+          config: { responseModalities: ["IMAGE"], imageConfig },
         });
         const data = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;
         if (data) return { bytes: Buffer.from(data, "base64"), model, tries, ms: Date.now() - start };

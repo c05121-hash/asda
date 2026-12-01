@@ -25,6 +25,7 @@ import {
   type Wear,
 } from "./photoPrompt";
 import { checkPhoto, qaRank } from "./photoQA";
+import { applyPostCrop } from "./postCrop";
 import { CARD_ALLOW, chooseCards, type RefTag } from "./references";
 
 // 사진 파이프라인:
@@ -196,7 +197,14 @@ function cameraHolderFor(shot: ShotKind, opts: { variant?: "mirror" | "friend"; 
 
 /* ───────── 핵심 ───────── */
 
-async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: Buffer; meta: Omit<PhotoMeta, "id" | "createdAt" | "url"> }> {
+type Rendered = {
+  bytes: Buffer;
+  /** 잘라 낸 사진이면 품질 검사를 한 원본 (따로 저장해 meta.postCrop.sourceUrl에 넣는다) */
+  source?: Buffer;
+  meta: Omit<PhotoMeta, "id" | "createdAt" | "url">;
+};
+
+async function render(target: Target, input: TakePhotoInput): Promise<Rendered> {
   let t = target;
   const kind = input.kind;
   const base = kind === "story" ? (input.base ?? storyBase(t)) : undefined;
@@ -254,7 +262,11 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
   const parts = refs.map((r) => inlineWebp(r.bytes));
 
   const attempts: PhotoMeta["attempts"] = [];
-  type Shot = { bytes: Buffer; qa: QaResult | null; prompt: string; model: string; ms: number };
+  // raw: 이미지 모델이 돌려준 원래 크기 그림 (잘라 낼 때 해상도를 잃지 않게), bytes: 사진 크기로 맞춘 것 (품질 검사·저장)
+  type Shot = { bytes: Buffer; raw: Buffer; size: [number, number]; qa: QaResult | null; prompt: string; model: string; ms: number };
+  // 생성한 뒤 잘라 내는 구도: 원본은 얼굴이 다 나온 근접 셀카로, 모델이 받는 가장 큰 해상도로 만든다
+  const postCrop = cards.composition?.postCrop;
+  const cardText = cards.composition ? (cards.composition.sourceText ?? cards.composition.text) : "";
   const started = Date.now();
   const build = (fix: string) =>
     buildPhotoPrompt({ kind, base, subject: t.subject, look: t.look, situation: t.situation, scene: input.scene, cards, refs: promptRefs, fix: fix || undefined, variant, profileType: opts.profileType, wear, withFriend, makeup, exposure });
@@ -262,13 +274,13 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
   const generate = async (fix: string) => {
     let prompt = build(fix);
     try {
-      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect) };
+      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop }) };
     } catch (err) {
       if (!isSafetyRefusal(err) || exposure.refusedFrom || (exposure.used !== "fitted" && exposure.used !== "revealing")) throw err;
       console.warn("이미지 모델 거절 → 얌전한 옷차림으로 다시", t.subject.id, exposure.used, err.reason);
       exposure = tamerExposure(exposure);
       prompt = build(fix);
-      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect) };
+      return { prompt, res: await generateImage([...parts, { text: prompt.text }], prompt.aspect, { hiRes: !!postCrop }) };
     }
   };
   const attempt = async (n: number, fix: string): Promise<Shot> => {
@@ -280,7 +292,7 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
           idRefs.map((r) => r.bytes),
           {
             kind: selfieCard ? "selfie" : (base ?? kind),
-            request: `${kind}${base ? ` (${base})` : ""}${variant ? ` [${variant === "mirror" ? "self-taken mirror" : "taken by the friend she is with"}]` : ""}${shot === "daily" && !selfieCard ? " (first-person POV: the character holds the phone and is not visible, except maybe a hand or sleeve)" : ""} — ${input.scene ?? t.situation.activityEn}; ${cards.composition?.text ?? ""}`.slice(0, 700),
+            request: `${kind}${base ? ` (${base})` : ""}${variant ? ` [${variant === "mirror" ? "self-taken mirror" : "taken by the friend she is with"}]` : ""}${shot === "daily" && !selfieCard ? " (first-person POV: the character holds the phone and is not visible, except maybe a hand or sleeve)" : ""} — ${input.scene ?? t.situation.activityEn}; ${cardText}`.slice(0, 700),
             age: t.subject.age,
             renderStyle: t.look.renderStyle,
             artStyle: t.look.artStyle,
@@ -300,7 +312,7 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
         )
       : null;
     attempts.push({ n, overall: qa?.overall ?? 0, pass: qa?.pass ?? true, fix: fix || undefined, issues: qa?.issues });
-    return { bytes, qa, prompt: prompt.text, model: res.model, ms: res.ms };
+    return { bytes, raw: res.bytes, size: prompt.size, qa, prompt: prompt.text, model: res.model, ms: res.ms };
   };
 
   let best: Shot | null = null;
@@ -321,8 +333,11 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
     if (best!.qa?.flags?.includes("explicit")) throw new Error("UNSAFE_IMAGE");
   }
   if (!best) throw new Error("NO_IMAGE");
+  // 품질 검사는 원본(얼굴 전체)으로 끝났으니, 이제 얼굴 위치를 찾아 기울이고 잘라 낸다 (못 찾으면 정해 둔 비율로)
+  const cropped = postCrop ? await applyPostCrop(postCrop, best.raw, best.size, seed) : null;
   return {
-    bytes: best.bytes,
+    bytes: cropped?.bytes ?? best.bytes,
+    ...(cropped ? { source: await sharp(best.raw).webp({ quality: 90 }).toBuffer() } : {}),
     meta: {
       characterId: t.subject.id,
       characterName: t.subject.name,
@@ -336,6 +351,7 @@ async function render(target: Target, input: TakePhotoInput): Promise<{ bytes: B
       makeup: makeup?.level,
       exposure: { level: exposure.level, used: exposure.used, ...(exposure.refusedFrom ? { refusedFrom: exposure.refusedFrom } : {}) },
       ...(makeup?.level === "bare" ? { captionHint: "쌩얼 주의" } : {}),
+      ...(cropped ? { postCrop: cropped.info } : {}),
       model: best.model,
       ms: Date.now() - started,
       attempts,
@@ -380,6 +396,13 @@ function modeForScene(scene: string, scheduled: Mode): Mode | undefined {
   return undefined;
 }
 
+/** 잘라 낸 사진이면 원본도 저장하고 메타데이터에 원본 주소를 넣는다 */
+async function withSource(r: Rendered): Promise<Rendered["meta"]> {
+  if (!r.source || !r.meta.postCrop) return r.meta;
+  const sourceUrl = await saveAvatar(r.source);
+  return { ...r.meta, postCrop: { ...r.meta.postCrop, sourceUrl } };
+}
+
 export async function takePhoto(c: Character, req: TakePhotoInput): Promise<TakePhotoResult> {
   let t = await targetFor(c, req);
   const sceneMode = req.scene && !req.mode ? modeForScene(req.scene, t.situation.mode) : undefined;
@@ -399,9 +422,9 @@ export async function takePhoto(c: Character, req: TakePhotoInput): Promise<Take
       if (meta && (!intimate || (input.affinity ?? 0) >= 60)) return { url: row.url, meta, reused: true };
     }
   }
-  const { bytes, meta } = await render(t, input);
-  const url = await (input.save ?? saveAvatar)(bytes);
-  return { url, meta: await saveMeta({ ...meta, url }), reused: false };
+  const r = await render(t, input);
+  const url = await (input.save ?? saveAvatar)(r.bytes);
+  return { url, meta: await saveMeta({ ...(await withSource(r)), url }), reused: false };
 }
 
 /* ───────── 프로필 사진 ───────── */
@@ -448,9 +471,9 @@ export async function generateDraftProfile(basics: LookBasics, draft?: Look | nu
     look,
     situation: { activityEn: act.en, activityKo: act.ko, indoor: act.indoor, mode: "out", weatherEn: w.en, timeEn: pt === "night_flash" ? "night" : "afternoon", items, date, slot: pt === "night_flash" ? "night" : "afternoon", activityKey: act.key },
   };
-  const { bytes, meta } = await render(t, { kind: "profile", purpose: "profile", profileType: pt });
-  const url = await saveAvatar(bytes);
-  const saved = await saveMeta({ ...meta, url });
+  const r = await render(t, { kind: "profile", purpose: "profile", profileType: pt });
+  const url = await saveAvatar(r.bytes);
+  const saved = await saveMeta({ ...(await withSource(r)), url });
   return { url, look, qa: saved.qa, meta: saved };
 }
 
