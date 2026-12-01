@@ -9,6 +9,7 @@ import { saveMeta } from "./photoMeta";
 import { buildIdentityPrompt, hairCheckText, type PromptSubject } from "./photoPrompt";
 import { DEFAULT_LOOKS, appealText } from "./lookGen";
 import { checkPhoto, qaRank, rankCandidates } from "./photoQA";
+import { designFace } from "./faceRefs";
 import { pickStyleRefs } from "./styleRefs";
 
 // 캐릭터 기준 이미지(Identity Pack): 정면 → 45도 → 옆 → 상반신 → 전신.
@@ -52,7 +53,9 @@ export async function generateIdentityShot(
   }
   const front = shot === "front" ? null : (refs.front ?? null);
   const images = [front, shot === "full" ? (refs.upper ?? null) : null].filter((b): b is Buffer => Boolean(b));
-  const base = buildIdentityPrompt(shot, s, look, Boolean(front));
+  // 정면 마스터(처음 얼굴을 만드는 사진): 같은 얼굴상의 얼굴 레퍼런스 특징을 섞은 새 얼굴 설계를 글로 넣는다
+  const faceDesign = shot === "front" && !front && s.gender !== "남성" && (look.face.appeal ?? DEFAULT_LOOKS) >= 75 ? await designFace(look.face.faceType, look.seed) : null;
+  const base = buildIdentityPrompt(shot, s, look, Boolean(front), { faceDesign });
   // 상반신·전신 기준: 비슷한 체형의 실사 사진(얼굴 흐림)을 자세·옷 핏 참고로 마지막에 넣는다
   const bodyRef = shot === "full" || shot === "upper" ? (await pickStyleRefs({ look, kind: "identity", identityShot: shot, seed: s.id, max: 1 }))[0] : undefined;
   const bodyNote = bodyRef
@@ -72,7 +75,7 @@ export async function generateIdentityShot(
     const qa = qaOn()
       ? await checkPhoto(bytes, front ? [front] : [], {
           kind: "identity",
-          request: `flattering identity reference image (${shot}) of the character: simple fitted top, clean wall, soft window light, the character's usual expression; the head must be small relative to the shoulders when the FACE says a small head`,
+          request: `flattering identity reference image (${shot}) of the character (no phone, camera or extra hand visible anywhere — a visible phone is a composition failure): simple fitted top, clean wall, soft window light, the character's usual expression; the head must be small relative to the shoulders when the FACE says a small head`,
           age: s.age,
           renderStyle: look.renderStyle,
           artStyle: look.artStyle,

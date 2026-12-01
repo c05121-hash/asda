@@ -218,7 +218,7 @@ export async function rankCandidates(images: Buffer[], expect: { face: string; a
       ...images.map((b) => ({ inlineData: { mimeType: "image/webp", data: b.toString("base64") } })),
       {
         text: `These ${images.length} images (numbered 1 to ${images.length} in order) are candidate master photos of the same FICTIONAL adult Korean woman for a game. Rank them from best to worst.
-Most important: which face is the most attractive and striking — the level of a top Korean idol visual or a very popular Korean influencer — with a small, delicate face that is not wide, and that clearly shows the intended face type and mood. Then: natural real-person skin and eyes (not doll-like, waxy or CGI), correct anatomy and hands, matches the description.
+Most important: which face is the most attractive and striking — the level of a top Korean idol visual or a very popular Korean influencer — with a small, delicate face that is not wide, and that clearly shows the intended face type and mood. Then: natural real-person skin and eyes (not doll-like, waxy or CGI), correct anatomy and hands, matches the description. Any image where a phone or camera is visible goes to the bottom of the ranking.
 FACE: ${expect.face}
 ${expect.appeal ? `APPEARANCE LEVEL: ${expect.appeal}\n` : ""}${expect.vibe ? `MOOD: ${expect.vibe}\n` : ""}Return the order as image numbers.`,
       },

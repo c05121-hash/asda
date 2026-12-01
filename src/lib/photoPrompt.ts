@@ -643,7 +643,7 @@ export const isUlzzang = (look: Look) => /^Korean selfie makeup — /.test(look.
 // 셀카 스타일 기준 이미지: '기준 사진'이라고 하면 모델이 증명사진처럼 밋밋하게 그려서, 예쁜 인스타 셀카로 찍는다
 const ULZ_SHOT_TEXT: Record<IdentityShot, string> = {
   front:
-    "Close front-camera selfie in the style of a trendy Korean Instagram selfie: the phone held a little ABOVE eye level about 35–45 cm away, the face turned only about 10 degrees off-center (so it never looks flat and wide) with both eyes looking into the lens, chin tucked slightly down, head tilted about 10–15 degrees, strands of hair falling over the outer cheeks so the face looks small, one hand may lightly touch the cheek or hair without covering the eyes, nose or mouth; her usual expression (soft and cute, a slight pout or a faint smile); framed from the top of the head down to mid-chest with both shoulders fully in frame, so the face is small in the picture (the face from hairline to chin is only about 20% of the image height; the phone is held at full arm's length so the face never looks big); plain soft pink or white wall; soft daylight; beauty-app soft-focus filter with a soft pink tint.",
+    "Close-up phone photo framed exactly like a trendy Korean Instagram selfie, but taken by a friend so that NO phone, camera or camera-holding arm appears anywhere in the picture: the camera a little ABOVE eye level about 45–60 cm away, the face turned only about 10 degrees off-center (so it never looks flat and wide) with both eyes looking into the lens, chin tucked slightly down, head tilted about 10–15 degrees, strands of hair falling over the outer cheeks so the face looks small, one hand may lightly touch the cheek or hair without covering the eyes, nose or mouth; NO phone visible anywhere (the phone is the camera — this is not a mirror selfie); her usual expression (soft and cute, a slight pout or a faint smile); framed from the top of the head down to mid-chest with both shoulders fully in frame, so the face is small in the picture (the face from hairline to chin is only about 20% of the image height; the phone is held at full arm's length so the face never looks big); plain soft pink or white wall; soft daylight; beauty-app soft-focus filter with a soft pink tint.",
   threeQuarter: "Close front-camera selfie with the head turned about 45 degrees and the eyes back toward the lens, chin slightly down, hair framing the face, same wall and soft daylight; framed from the top of the head down to mid-chest with both shoulders in frame, the face only about 20% of the image height.",
   side: "Photo a friend took of her side profile (90 degrees) from shoulder height, top of the head to the collarbones, showing the forehead, nose, lips, chin and jaw line and hairline; same wall and soft daylight; 2x portrait lens.",
   upper: "Waist-up candid photo a friend took with a 2x lens from about 2 m in front of a clean light cafe wall: standing relaxed, facing the camera with a soft smile, one hand touching her hair; soft daylight; the face clearly visible and sharp; wearing a simple fitted plain top (not revealing).",
@@ -665,12 +665,14 @@ function ulzzangFace(s: PromptSubject, look: Look): string {
     .join(" ");
 }
 
-export function buildIdentityPrompt(shot: IdentityShot, s: PromptSubject, look: Look, hasFrontRef: boolean): { text: string; aspect: string; size: [number, number] } {
+export function buildIdentityPrompt(shot: IdentityShot, s: PromptSubject, look: Look, hasFrontRef: boolean, extra: { faceDesign?: string | null } = {}): { text: string; aspect: string; size: [number, number] } {
+  const design = shot === "front" && !hasFrontRef && extra.faceDesign ? `${extra.faceDesign} Where this design conflicts with the face settings above (face size, eyelids, eye tilt, jawline), the settings above win.` : "";
   if (look.renderStyle !== "anime" && s.gender !== "남성" && isUlzzang(look)) {
     const lines = [
       "Create a realistic Instagram photo of a fictional adult character. It is also used to keep her face consistent across later photos, so the face must be clearly visible and sharp.",
       hasFrontRef && shot !== "front" ? "This must be the SAME PERSON as the attached front image: identical face, eyes and eyelids, nose, lips, jaw, marks, hair color and hairline. Only the camera angle and framing change." : "",
       `WHO: ${ulzzangFace(s, look)}`,
+      design,
       `PHOTO: ${ULZ_SHOT_TEXT[shot]}`,
       `HAIR: ${hairSpec(look, "out", false)} No hat or hair accessories.`,
       `MAKEUP: ${look.fashion.makeup}.`,
@@ -689,6 +691,7 @@ export function buildIdentityPrompt(shot: IdentityShot, s: PromptSubject, look: 
     hasFrontRef && shot !== "front" ? "This must be the SAME PERSON as the attached front reference image: identical face geometry, eye shape and eyelids, nose, lips, jaw, skin tone, marks, hair color and hairline, and the same art/photo style. Only the camera angle and framing change." : "",
     `SHOT: ${IDENTITY_SHOT_TEXT[shot]}`,
     `CHARACTER IDENTITY: ${identityBlock(s, look)}`,
+    design,
     `HAIR: ${hairSpec(look, "out", false)} No hat or hair accessories.`,
     `CHARACTER AGE: ${s.age} years old ${s.gender === "남성" ? "man" : "woman"}; ${s.age <= 24 ? "fresh early-twenties adult look, no aging, but clearly an adult" : s.age <= 29 ? "late-twenties adult look" : "natural look for their age, not aged-up"}.`,
     `BODY PROFILE: ${bodyBlock(look)}`,
