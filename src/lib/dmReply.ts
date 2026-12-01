@@ -157,7 +157,15 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
       (st.speechStage ??= {})[characterId] = Math.max(st.speechStage[characterId] ?? 0, byAffinity);
     });
   }
-  const speechSit = { stage, stranger, activity: context, mood: !stranger && affinity < 15 ? ("annoyed" as const) : null };
+  // 기분 상함: 12시간이 지나면 풀린다. 2 이상이면 한동안 냉담·짧게
+  const irr = player.irritation?.[characterId];
+  const irritated = !!irr && Date.now() - irr.at < 12 * 3600_000 && irr.level >= 2;
+  // 대화 피로: 최근 30분 동안 상대가 보낸 메시지가 많으면 답이 짧아지고 슬슬 마무리하려 한다
+  const recentLog = await readDmLog(playerId, characterId);
+  const since = Date.now() - 30 * 60_000;
+  const burst = recentLog.filter((m) => m.role === "user" && m.at > since).length;
+  const tired = burst >= 25;
+  const speechSit = { stage, stranger, activity: context, mood: (!stranger && affinity < 15) || irritated ? ("annoyed" as const) : tired ? ("tired" as const) : null };
   // 장기 기억 (이 사람과의 실제 DM에서만) — 새 메시지가 쌓였으면 백그라운드로 갱신
   const memory = await memoryText(playerId, characterId);
   maybeUpdateMemory(playerId, characterId, character.name);
@@ -172,6 +180,8 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
     stranger ? "[메시지 요청] 사용자는 아직 서로 팔로우하지 않은 사람입니다. 모르는 사람에게서 온 DM처럼 반응하세요 (경계하거나, 궁금해하거나, 성격대로). 마음에 들면 대화를 이어 갑니다." : "",
     isPartner ? "[연인] 사용자는 당신의 연인입니다. 연인답게 다정하고 질투도 합니다." : "",
     dateMoodText(player, characterId, character.isAdult),
+    irritated ? "[기분] 최근 대화에서 기분이 상해 있다. 아직 안 풀렸다: 짧고 건조하게, 쉽게 웃어 주지 않는다. 사과를 받으면 조금씩 풀린다." : "",
+    tired ? "[대화 피로] 방금까지 오래 연락해서 좀 지쳤다. 답이 짧아지고, 자연스럽게 마무리하려 한다 (나중에 얘기하자, 나 씻으러 감 등)." : "",
     !isPartner && player.breakups?.[characterId]
       ? `[헤어진 사이] ${new Date(player.breakups[characterId].at + 9 * 3600_000).toISOString().slice(0, 10)}에 헤어졌다: ${player.breakups[characterId].reason}. 아직 마음이 정리되지 않았거나 상처가 있다. 냉담하고 짧게, 쉽게 풀어 주지 않는다. 예전처럼 다정하게 굴지 않는다.`
       : "",
@@ -233,6 +243,12 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
         g.gained += delta;
       }
       st.affinity[characterId] = clampAffinity((st.affinity[characterId] ?? affinity) + delta);
+      // 기분 상함: 깎이면 쌓이고, 좋은 말이 오가면 하나씩 풀린다 (12시간 지나면 처음부터)
+      if (!nudge && raw !== 0) {
+        const cur = (st.irritation ??= {})[characterId];
+        const lv = cur && Date.now() - cur.at < 12 * 3600_000 ? cur.level : 0;
+        st.irritation[characterId] = { level: Math.max(0, raw < 0 ? lv + (raw <= -3 ? 2 : 1) : lv - 1), at: Date.now() };
+      }
       if (!nudge) st.lastChat[characterId] = Date.now();
       const others = st.partners.filter((p) => p !== characterId);
       // 연인이 있는데 다른 사람과 플러팅 → 바람 지수

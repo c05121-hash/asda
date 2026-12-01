@@ -332,6 +332,17 @@ async function main() {
     check("26. 답장 동시 생성 요청 3번 → 답장 1번만", items.length === 1 && !s.replyPlans?.["cha-yuna"], `답장 ${items.length}개`);
   }
 
+  // 27. 이벤트 자유 입력: 직접 한 말을 판정해 결과(상대 대사)를 저장
+  {
+    const ip = "10.0.0.27";
+    const t27 = kstToday((await call(ip, "GET", "/api/me")).data.dayOffset ?? 0);
+    seed(ip, baseState({ days: { [t27]: { encounter: { ...encounter(), characterId: "cha-yuna" } } } }));
+    const r = await call(ip, "POST", "/api/events/choose", { custom: "어 잠만 저 포스터에 있는분이에요?", date: t27 });
+    const s = read(ip);
+    const d = s.days[t27];
+    check("27. 이벤트 자유 입력 → 판정·결과 대사 저장", r.status === 200 && d.chosen === 3 && d.encounter.choices[3].text.includes("포스터") && !!d.outcomeText, `${r.status} ${d.result}: ${(d.outcomeText ?? "").slice(0, 60).replace(/\n/g, " / ")}`);
+  }
+
   console.log(`\n결과: ${pass} 통과 / ${fail} 실패`);
   writeFileSync(path.join(DATA, "regression-result.txt"), results.join("\n") + `\n\n${pass} 통과 / ${fail} 실패\n`);
   process.exit(fail ? 1 : 0);

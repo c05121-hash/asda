@@ -108,6 +108,8 @@ export type PlayerState = {
   adultOk?: boolean;
   /** 말 높이 단계 (0 존댓말 ~ 3 편한 반말). 가장 가까웠던 단계를 기억한다 */
   speechStage?: Record<string, number>;
+  /** 기분 상함 (호감도가 연달아 깎이면 쌓이고, 좋은 대화·시간이 지나면 풀린다) */
+  irritation?: Record<string, { level: number; at: number }>;
   /** 오늘 오른 호감도 (사람마다 하루 상한) */
   affinityToday?: Record<string, { date: string; gained: number }>;
   photoJobs?: Record<string, { state: "queued" | "generating" | "validating"; kind: string; at: number }>;

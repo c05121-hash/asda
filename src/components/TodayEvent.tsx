@@ -16,6 +16,8 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [needsHeroine, setNeedsHeroine] = useState(false);
+  // 선택지 대신 직접 하는 말·행동
+  const [custom, setCustom] = useState("");
 
   // 날짜는 브라우저에서 계산 (서버 렌더와 자정 경계가 어긋나지 않게)
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -38,10 +40,11 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
     return res.ok ? data : null;
   }
 
-  async function choose(i: number) {
+  async function choose(i: number | string) {
     // 화면에 떠 있는 이벤트의 날짜를 같이 보낸다 (그사이 공용 날짜가 넘어가도 이 이벤트로 처리)
-    const data = await call("/api/events/choose", { choice: i, date }, "choose");
+    const data = await call("/api/events/choose", typeof i === "number" ? { choice: i, date } : { custom: i, date }, "choose");
     if (data?.needsHeroine) setNeedsHeroine(true);
+    if (data) setCustom("");
   }
 
   // 히로인 저장은 /api/characters가 이벤트 연결까지 한 번에 하고, 성공했을 때만 여기로 온다
@@ -114,6 +117,30 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
                   </button>
                 </li>
               ))}
+              <li>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (custom.trim().length >= 2) choose(custom.trim());
+                  }}
+                  className="flex gap-2"
+                >
+                  <label htmlFor="custom-choice" className="sr-only">
+                    직접 말하기
+                  </label>
+                  <input
+                    id="custom-choice"
+                    value={custom}
+                    onChange={(e) => setCustom(e.target.value.slice(0, 120))}
+                    disabled={!!busy}
+                    placeholder="직접 말하기 (예: 어 잠만 저 포스터에 있는분이에요?)"
+                    className="h-12 min-w-0 flex-1 rounded-2xl border border-line bg-transparent px-4 text-sm focus:border-paper focus:outline-none disabled:opacity-50"
+                  />
+                  <button type="submit" disabled={!!busy || custom.trim().length < 2} className="h-12 shrink-0 rounded-2xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-40">
+                    {busy === "choose" && custom ? "…" : "말하기"}
+                  </button>
+                </form>
+              </li>
             </ul>
           ) : (
             <div className="mt-8 rounded-2xl bg-ink-raised p-5">
