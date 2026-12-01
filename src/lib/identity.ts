@@ -9,6 +9,7 @@ import { saveMeta } from "./photoMeta";
 import { buildIdentityPrompt, hairCheckText, type PromptSubject } from "./photoPrompt";
 import { DEFAULT_LOOKS, appealText } from "./lookGen";
 import { checkPhoto, qaRank, rankCandidates } from "./photoQA";
+import { pickStyleRefs } from "./styleRefs";
 
 // 캐릭터 기준 이미지(Identity Pack): 정면 → 45도 → 옆 → 상반신 → 전신.
 // 정면을 먼저 만들고, 나머지는 정면 이미지를 실제 입력으로 넣어 같은 사람으로 만든다.
@@ -52,6 +53,11 @@ export async function generateIdentityShot(
   const front = shot === "front" ? null : (refs.front ?? null);
   const images = [front, shot === "full" ? (refs.upper ?? null) : null].filter((b): b is Buffer => Boolean(b));
   const base = buildIdentityPrompt(shot, s, look, Boolean(front));
+  // 상반신·전신 기준: 비슷한 체형의 실사 사진(얼굴 흐림)을 자세·옷 핏 참고로 마지막에 넣는다
+  const bodyRef = shot === "full" || shot === "upper" ? (await pickStyleRefs({ look, kind: "identity", identityShot: shot, seed: s.id, max: 1 }))[0] : undefined;
+  const bodyNote = bodyRef
+    ? "\nSTYLE REFERENCE: the LAST attached image shows an unrelated real person whose face is blurred out on purpose — use it ONLY for a natural standing pose and how clothes fall on a similar build. Never copy that person or draw a blurred face; the face comes from the front image and the body proportions from BODY PROFILE."
+    : "";
   let best: ShotResult | null = null;
   let fix = "";
   // 정면은 이후 모든 사진의 머리 기준이라 머리(특히 앞머리)를 더 엄격하게 보고 한 번 더 기회를 준다
@@ -61,7 +67,7 @@ export async function generateIdentityShot(
   const tries = opts.single ? 0 : maxRetries() + (strictHair ? 1 : 0);
   for (let n = 0; n <= tries; n++) {
     const text = fix ? `${base.text}\nCORRECTIONS FROM THE PREVIOUS ATTEMPT (apply these): ${fix}` : base.text;
-    const res = await generateImage([...images.map((b) => inlineWebp(b)), { text }], base.aspect, { urgent: opts.urgent, tier: "master" });
+    const res = await generateImage([...images.map((b) => inlineWebp(b)), ...(bodyRef ? [inlineWebp(bodyRef.bytes)] : []), { text: text + bodyNote }], base.aspect, { urgent: opts.urgent, tier: "master" });
     const bytes = await sharp(res.bytes).resize(base.size[0], base.size[1], { fit: "cover" }).webp({ quality: 86 }).toBuffer();
     const qa = qaOn()
       ? await checkPhoto(bytes, front ? [front] : [], {

@@ -4,7 +4,8 @@ import { loadImage, saveAvatar, savePublicImage } from "./avatar";
 import type { Character } from "./characters";
 import { todayKST } from "./events";
 import { generateIdentityShot, startIdentityJob, subjectOf, type IdentitySubject } from "./identity";
-import { generateImage, inlineWebp, isSafetyRefusal } from "./imageQueue";
+import { generateImage, getImageModel, inlineWebp, isSafetyRefusal } from "./imageQueue";
+import { pickStyleRefs } from "./styleRefs";
 import { DEFAULT_LOOKS, appealText, generateLook } from "./lookGen";
 import { getLook, updateLook } from "./lookStore";
 import { IDENTITY_SHOTS, type IdentityShot, type Look, type LookBasics, type ProfilePicType, type QaResult, type ShotKind } from "./lookTypes";
@@ -171,8 +172,8 @@ const isNight = (t: Target) => /night|evening|after midnight/.test(t.situation.t
 
 /** 누가 폰을 들고 있는지에 따라 보일 수 있는 손 (품질 검사용). 친구가 찍거나 시점 사진이면 없음 */
 function handRuleFor(shot: ShotKind, opts: { variant?: "mirror" | "friend"; profileType?: ProfilePicType }): string | undefined {
-  const selfie = "Front-camera selfie: one of the character's hands holds the phone (out of frame or only the forearm at the edge; the phone itself is not visible), so at most ONE other hand may be visible.";
-  const mirror = "Mirror selfie: one hand holds the phone, which is visible in the reflection; at most ONE other free hand may be visible.";
+  const selfie = "Front-camera selfie: one of the character's hands holds the phone (out of frame or only the forearm at the edge; the phone itself is not visible), so at most ONE other hand may be visible. ARM SIDES: the phone arm comes from ONE shoulder toward the lens; any other visible hand (V-sign, touching hair or cheek) is the OTHER arm from the OPPOSITE shoulder. Never two arms or hands on the same side of the body, never more than two arms in total.";
+  const mirror = "Mirror selfie: one hand holds the phone, which is visible in the reflection; at most ONE other free hand may be visible, belonging to the opposite arm. Never more than two arms.";
   if (shot === "selfie") return selfie;
   if (shot === "mirror" || (shot === "ootd_full" && opts.variant === "mirror")) return mirror;
   if (shot === "ootd_top")
@@ -258,8 +259,13 @@ async function render(target: Target, input: TakePhotoInput): Promise<Rendered> 
     const bytes = row ? await loadImage(row.url) : null;
     if (row && bytes) refs.push({ role: "outfit", label: "earlier photo of today's same outfit", url: row.url, bytes });
   }
-  const promptRefs: PromptRef[] = refs.map((r) => ({ role: r.role, label: r.label }));
-  const parts = refs.map((r) => inlineWebp(r.bytes));
+  // 스타일 레퍼런스(패션·헤어·구도, 얼굴은 흐림): 캐릭터 마스터 다음에 넣는다. Nano Banana 3세대는 여러 장을 잘 다루고, 2.5는 3장 이하가 좋다
+  const tier = input.purpose === "profile" ? "master" : input.purpose === "story" ? "bulk" : "photo";
+  const cap = /gemini-3/.test(getImageModel(tier)) ? 6 : 3;
+  const styles = await pickStyleRefs({ look: t.look, kind: shot, scene: input.scene, revealing: exposure.used === "revealing", seed, max: Math.min(3, cap - refs.length) });
+  const allRefs: { role: PromptRef["role"]; label: string; bytes: Buffer }[] = [...refs, ...styles.map((x) => ({ role: "style" as const, label: `${x.role}: ${x.label}`, bytes: x.bytes }))];
+  const promptRefs: PromptRef[] = allRefs.map((r) => ({ role: r.role, label: r.label }));
+  const parts = allRefs.map((r) => inlineWebp(r.bytes));
 
   const attempts: PhotoMeta["attempts"] = [];
   // raw: 이미지 모델이 돌려준 원래 크기 그림 (잘라 낼 때 해상도를 잃지 않게), bytes: 사진 크기로 맞춘 것 (품질 검사·저장)

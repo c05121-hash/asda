@@ -788,8 +788,8 @@ export const defaultFaceSize = (b: Pick<LookBasics, "gender">): FaceSize => (gk(
 /** 얼굴(머리) 크기 묘사: 이미지 모델이 얼굴을 크게 그리는 버릇을 막는다 */
 export function faceSizeText(size: FaceSize, F: boolean): string {
   if (size === "small")
-    // 사용자 요청: 기존보다 얼굴을 30% 작게 (어깨 대비 얼굴 폭 2.4배 → 3.3배 안팎, 8등신 → 9등신 안팎)
-    return `VERY SMALL HEAD AND SMALL FACE (Korean '소두'), about 30% smaller than an ordinary woman's head for the same body: a narrow, short face (the shoulders are about ${F ? "3.2–3.5" : "3.0–3.3"} times the face width), a compact jaw and short chin, about 9 heads tall in full-body shots; the head looks noticeably small and neat next to the shoulders in every photo; never an oversized head or a big, wide face, even in close selfies (no wide-angle enlargement of the face)`;
+    // 사용자 요청: 얼굴을 더 작게 (30% → 추가로 35%). 어깨 대비 얼굴 폭 3.3배 → 약 4배, 9등신 안팎
+    return `VERY SMALL HEAD AND TINY FACE (Korean '소두', idol-like), about 35% smaller than an ordinary woman's face for the same body: a narrow, short face (the shoulders are about ${F ? "3.8–4.2" : "3.4–3.8"} times the face width, the face clearly narrower than the neck-to-shoulder line on each side), a compact jaw and short chin, about 9 heads tall in full-body shots; the head looks noticeably small and neat next to the shoulders in every photo; never an oversized head or a big, wide face, even in close selfies (no wide-angle enlargement of the face)`;
   if (size === "large") return "a relatively large head and broad face for the body, about 6.8 heads tall";
   return "an average-sized head in natural proportion to the shoulders, about 7.3 heads tall; not an oversized head";
 }

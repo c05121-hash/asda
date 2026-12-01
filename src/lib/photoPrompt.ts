@@ -18,7 +18,7 @@ export type PromptSituation = {
   items: WardrobeItem[];
 };
 
-export type PromptRef = { role: "identity" | "outfit"; label: string };
+export type PromptRef = { role: "identity" | "outfit" | "style"; label: string };
 
 export type PromptInput = {
   kind: ShotKind;
@@ -443,7 +443,7 @@ function shotCamera(input: PromptInput): Cam {
       if (input.cards.composition?.framing) return closeFramingCam(input, expr, hide);
       return {
         type: "Front-camera selfie the character took themselves.",
-        camera: `Front camera at arm's length (about 40–50 cm), slightly above eye level, frame tilted a few degrees, off-center crop from the top of the head to the chest with both shoulders in frame (the face about 30% of the image height, never filling the frame); smartphone front-camera wide lens (~24 mm equivalent), mild noise, real ambient light only. Preferred angles: ${angles}.`,
+        camera: `Front camera at full arm's length (about 55–65 cm) — the phone IS the camera, so no phone appears anywhere in the picture (at most her extended arm or shoulder leads out of the frame edge); this is the selfie image itself, not a photo of her taking a selfie, slightly above eye level, frame tilted a few degrees, off-center crop from the top of the head down to the waist with both shoulders and some of the arms in frame (the face only about 20% of the image height and small relative to the shoulders, never filling the frame); smartphone front-camera wide lens (~24 mm equivalent), mild noise, real ambient light only. Preferred angles: ${angles}.`,
         pose: `Natural, unposed expression (${expr}), natural facial asymmetry kept, one shoulder slightly forward. One hand holds the phone (out of frame or only the forearm at the edge, the phone itself is not visible); at most the other hand may appear near the face or holding a drink. ${hide} No skin smoothing, no studio light.`,
       };
     case "mirror":
@@ -520,7 +520,7 @@ function closeFramingCam(input: PromptInput, expr: string, hide: string): Cam {
 function cropSourceCam(input: PromptInput, expr: string): Cam {
   return {
     type: "Close front-camera selfie the character took themselves.",
-    camera: `Front camera held close (about 25–35 cm), at or slightly above eye level, the head tilted a little; the whole face from the hairline to the chin is inside the frame and fills only about 40% of the image height, with hair, the neck and the shoulders around it (the face must still look small); both eyes and the lips in sharp focus with real lash and skin detail; smartphone front-camera wide lens with slight close-range distortion, real ambient light. ${input.scene ? `Place: ${input.scene}.` : ""}`,
+    camera: `Front camera held close (about 25–35 cm), at or slightly above eye level, the head tilted a little; the whole face from the hairline to the chin is inside the frame and fills only about 28% of the image height, with hair, the neck, the shoulders and the upper chest around it (the face must still look small and narrow); both eyes and the lips in sharp focus with real lash and skin detail; smartphone front-camera wide lens with slight close-range distortion, real ambient light. ${input.scene ? `Place: ${input.scene}.` : ""}`,
     pose: `Playful, candid expression (${expr}), looking into the lens. One hand holds the phone (not visible); no hands, hair strands or objects in front of the eyes or the lips. No skin smoothing, no studio light.`,
   };
 }
@@ -567,13 +567,14 @@ function visualStyle(look: Look): string {
 }
 
 function refInstructions(refs: PromptRef[], look: Look): string {
-  const list = refs.map((r, i) => `Image ${i + 1} = ${r.role === "identity" ? "CHARACTER IDENTITY REFERENCE" : "OUTFIT REFERENCE"} (${r.label})`).join("; ");
+  const list = refs.map((r, i) => `Image ${i + 1} = ${r.role === "identity" ? "CHARACTER IDENTITY REFERENCE" : r.role === "outfit" ? "OUTFIT REFERENCE" : "STYLE REFERENCE"} (${r.label})`).join("; ");
   const hairChanged = look.events.some((e) => (e.kind === "haircut" || e.kind === "dye" || e.kind === "perm") && (!look.identity.generatedAt || e.at > look.identity.generatedAt));
   return [
     list ? `Attached images: ${list}.` : "No images are attached; follow the text description of the character exactly.",
     "Use the character identity references only to preserve the fictional character's identity and physical characteristics (face geometry, eyes, nose, lips, jaw, skin tone, marks, body frame and proportions) — not their pose, clothes, background or lighting.",
     refs.some((r) => r.role === "outfit") ? "Use the outfit reference only to match today's garments and colors; ignore its pose, framing, background and hair, and leave out any hat, cap, mask or sunglasses that CURRENT OUTFIT says is not worn." : "",
     hairChanged ? "The hairstyle changed after the identity references were made: follow HAIR, not the references' hair." : "Hair must look exactly like the identity references and HAIR (same color shade, parting and bangs).",
+    refs.some((r) => r.role === "style") ? "STYLE REFERENCE images show unrelated real people with their faces blurred out on purpose: use each one ONLY for the role in its label (fashion styling and fit, haircut and texture, or camera composition). Never copy that person, their face, body or exact outfit, and never draw a blurred face — the character's face, body proportions and today's outfit always come from the CHARACTER IDENTITY REFERENCE images and the text." : "",
     "Use composition references only for camera angle, framing, pose, and photographic composition. Use style references only for visual atmosphere, fashion styling, color treatment, and lighting. Do not copy the identity of real people appearing in composition or style references.",
   ]
     .filter(Boolean)
@@ -627,8 +628,8 @@ export function buildPhotoPrompt(input: PromptInput): { text: string; aspect: st
 
 const IDENTITY_SHOT_TEXT: Record<IdentityShot, string> = {
   front:
-    "Front-facing reference from the top of the head to the upper chest: looking straight into the camera with her usual expression from FACE (mouth closed or a slight smile) and the VIBE in the eyes, hair exactly as in HAIR (same color shade, parting and bangs), wearing a simple fitted plain top in black or white with a neckline that shows the collarbones. The face (hairline to chin) takes up only about 28% of the frame height, with the shoulders and collarbones fully in frame. Clean light wall behind, soft flattering diffused window light falling on the face (gentle catchlights in the eyes, no harsh shadows). Phone rear camera in 2x portrait mode (about 50–70 mm equivalent) at eye level about 1.5 m away — no wide-angle enlargement of the face.",
-  threeQuarter: "Three-quarter (45-degree) view of the same person, top of the head to the upper chest: head turned about 45 degrees, eyes toward the camera, same top, wall and soft window light; 2x portrait lens, the face only about 28% of the frame height.",
+    "Front-facing reference from the top of the head to the upper chest: looking straight into the camera with her usual expression from FACE (mouth closed or a slight smile) and the VIBE in the eyes, hair exactly as in HAIR (same color shade, parting and bangs), wearing a simple fitted plain top in black or white with a neckline that shows the collarbones. The face (hairline to chin) takes up only about 20% of the frame height, with the shoulders and collarbones fully in frame. Clean light wall behind, soft flattering diffused window light falling on the face (gentle catchlights in the eyes, no harsh shadows). Phone rear camera in 2x portrait mode (about 50–70 mm equivalent) at eye level about 1.5 m away — no wide-angle enlargement of the face.",
+  threeQuarter: "Three-quarter (45-degree) view of the same person, top of the head to the upper chest: head turned about 45 degrees, eyes toward the camera, same top, wall and soft window light; 2x portrait lens, the face only about 20% of the frame height.",
   side: "Full side profile (90 degrees) of the same person, top of the head to the upper chest, showing the forehead, nose bridge, lips, chin and jaw contour, ear and hairline; same top, wall and soft window light; 2x portrait lens.",
   upper:
     "Waist-up reference standing relaxed in a natural, confident posture (shoulders back, one hand lightly resting at the side), wearing the same simple fitted top so the shoulder width, chest and waist shape are readable; facing the camera; same wall and soft window light; camera at chest height about 2 m away with a normal lens.",
@@ -642,8 +643,8 @@ export const isUlzzang = (look: Look) => /^Korean selfie makeup — /.test(look.
 // 셀카 스타일 기준 이미지: '기준 사진'이라고 하면 모델이 증명사진처럼 밋밋하게 그려서, 예쁜 인스타 셀카로 찍는다
 const ULZ_SHOT_TEXT: Record<IdentityShot, string> = {
   front:
-    "Close front-camera selfie in the style of a trendy Korean Instagram selfie: the phone held a little ABOVE eye level about 35–45 cm away, the face turned only about 10 degrees off-center (so it never looks flat and wide) with both eyes looking into the lens, chin tucked slightly down, head tilted about 10–15 degrees, strands of hair falling over the outer cheeks so the face looks small, one hand may lightly touch the cheek or hair without covering the eyes, nose or mouth; her usual expression (soft and cute, a slight pout or a faint smile); framed from the top of the head down to mid-chest with both shoulders fully in frame, so the face is small in the picture (the face from hairline to chin is only about 28% of the image height); plain soft pink or white wall; soft daylight; beauty-app soft-focus filter with a soft pink tint.",
-  threeQuarter: "Close front-camera selfie with the head turned about 45 degrees and the eyes back toward the lens, chin slightly down, hair framing the face, same wall and soft daylight; framed from the top of the head down to mid-chest with both shoulders in frame, the face only about 28% of the image height.",
+    "Close front-camera selfie in the style of a trendy Korean Instagram selfie: the phone held a little ABOVE eye level about 35–45 cm away, the face turned only about 10 degrees off-center (so it never looks flat and wide) with both eyes looking into the lens, chin tucked slightly down, head tilted about 10–15 degrees, strands of hair falling over the outer cheeks so the face looks small, one hand may lightly touch the cheek or hair without covering the eyes, nose or mouth; her usual expression (soft and cute, a slight pout or a faint smile); framed from the top of the head down to mid-chest with both shoulders fully in frame, so the face is small in the picture (the face from hairline to chin is only about 20% of the image height; the phone is held at full arm's length so the face never looks big); plain soft pink or white wall; soft daylight; beauty-app soft-focus filter with a soft pink tint.",
+  threeQuarter: "Close front-camera selfie with the head turned about 45 degrees and the eyes back toward the lens, chin slightly down, hair framing the face, same wall and soft daylight; framed from the top of the head down to mid-chest with both shoulders in frame, the face only about 20% of the image height.",
   side: "Photo a friend took of her side profile (90 degrees) from shoulder height, top of the head to the collarbones, showing the forehead, nose, lips, chin and jaw line and hairline; same wall and soft daylight; 2x portrait lens.",
   upper: "Waist-up candid photo a friend took with a 2x lens from about 2 m in front of a clean light cafe wall: standing relaxed, facing the camera with a soft smile, one hand touching her hair; soft daylight; the face clearly visible and sharp; wearing a simple fitted plain top (not revealing).",
   full: "Full-body OOTD-style photo a friend took on a quiet Seoul sidewalk next to a clean light storefront, from about 3.5 m with a normal lens held at chest height (no wide-angle stretch, legs not elongated): head to shoes, standing naturally with the weight on one leg, facing the camera with a relaxed pretty expression; wearing a simple fitted plain top, straight jeans and white sneakers (not revealing) so the body proportions are readable; soft overcast daylight; the face clearly visible.",
