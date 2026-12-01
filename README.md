@@ -13,6 +13,22 @@ cp .env.example .env.local   # GEMINI_API_KEY 값을 채운다 (커밋 금지)
 npm run dev                  # http://localhost:3000
 ```
 
+### 내 컴퓨터에 배포 (운영 모드)
+
+Node.js 20 이상이 필요합니다.
+
+```bash
+git clone https://github.com/c05121-hash/asda.git darak && cd darak
+git checkout claude/project-thread-8n25kw
+npm install
+cp .env.example .env.local   # GEMINI_API_KEY 채우기
+npm run build
+npm start                    # http://localhost:3000 (같은 와이파이 휴대폰: http://<PC IP>:3000)
+```
+
+기본 캐릭터 6명의 사진·외형·기준 이미지는 `public/characters/`에 들어 있어 따로 만들 필요가 없습니다.
+플레이 기록은 `.data/`에 쌓입니다(지우면 처음부터).
+
 | 환경변수 | 설명 |
 | --- | --- |
 | `GEMINI_API_KEY` | Google Cloud Vertex AI(익스프레스 모드) API 키. 서버에서만 읽는다. |

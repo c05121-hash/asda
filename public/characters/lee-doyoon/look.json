@@ -1,0 +1,691 @@
+{
+  "version": 1,
+  "seed": "lee-doyoon",
+  "renderStyle": "anime",
+  "artStyle": "korean_webtoon",
+  "body": {
+    "heightCm": 169,
+    "weightKg": 68.5,
+    "bodyType": "운동형",
+    "frameType": "medium",
+    "shoulderWidthCm": 41.4,
+    "chestCm": 100.2,
+    "waistCm": 78.5,
+    "hipCm": 95.1,
+    "armLengthCm": 74.5,
+    "legRatio": 0.48,
+    "upperLowerRatio": 1.08,
+    "headToBody": 7.1,
+    "neckLength": "short",
+    "muscleLevel": 68,
+    "fatDistribution": "belly",
+    "thighCm": 58.9,
+    "calfCm": 39.4,
+    "handSize": "medium",
+    "silhouette": "H",
+    "description": "169 cm, about 68.5 kg (BMI 24): athletic build on a medium frame, H-shaped silhouette. Broad shoulders, a trim waist, solid hips, solid thighs; clearly athletic and muscular, realistic gym-goer build; a little softness around the belly. Legs about 48% of height (realistic, NOT elongated), roughly 7.1-heads-tall proportions of an ordinary Korean early-twenties man, short neck, medium hands."
+  },
+  "face": {
+    "shape": "oval",
+    "ratio": 1.41,
+    "foreheadWidth": "medium",
+    "foreheadHeight": "medium",
+    "eyeSize": "large",
+    "eyeSpacing": "average",
+    "eyeTilt": "neutral",
+    "eyeShape": "narrow",
+    "eyelid": "double",
+    "browShape": "soft arch",
+    "browThickness": "medium",
+    "noseLength": "long",
+    "noseHeight": "high",
+    "noseTip": "pointed",
+    "lipThickness": "thin",
+    "lipWidth": "small",
+    "philtrum": "short",
+    "jawline": "v-line",
+    "chinLength": "medium",
+    "cheekbones": "medium",
+    "cheekVolume": "medium",
+    "skinTone": "fair neutral",
+    "skinTexture": "clear, smooth with a natural glow",
+    "marks": [],
+    "asymmetry": "left eye very slightly smaller than the right",
+    "defaultExpression": "slight closed-mouth smile",
+    "impression": "남자다운 공룡상",
+    "faceType": "공룡상",
+    "appeal": 82,
+    "description": "Oval face (length-to-width about 1.41), medium medium-set forehead; large narrow eyes with clear double eyelids, level eye line, average spacing; medium soft arch brows; long nose with a high bridge and pointed tip; thin small-width lips, short philtrum; v-line jawline with a medium chin, medium cheekbones and medium cheek volume; fair neutral skin, clear, smooth with a natural glow. Natural asymmetry: left eye very slightly smaller than the right (barely noticeable). Korean \"dinosaur-like (strong long features, sharp eyes, defined jaw)\" impression. Usual expression: slight closed-mouth smile. early-twenties adult face (age 22), youthful but clearly adult, no aging lines. APPEARANCE LEVEL (high): an early-to-mid-20s Korean man with a very small face, a sharp jaw, a high nose bridge, clear skin, deep double-lid eyes, neat or soft-fringe hair and model-like proportions, a little softer and less glamorous than the very top level. Still a real adult person in a natural phone photo — not a stage, magazine or ad look, and not resembling any real celebrity."
+  },
+  "hair": {
+    "length": "short",
+    "color": "dark brown",
+    "dyed": false,
+    "bangs": "none",
+    "parting": "side",
+    "thickness": "thin",
+    "volume": "low",
+    "texture": "straight",
+    "usualStyle": "two-block cut with the forehead showing, lightly styled up with wax",
+    "situational": {
+      "workout": "damp with sweat and pushed back, or under a cap",
+      "home": "flat and unstyled",
+      "date": "styled with a little wax",
+      "work": "tidy and lightly styled"
+    },
+    "description": "dark brown hair, short length, straight, thin strands with low volume, no bangs, side part. Usually: two-block cut with the forehead showing, lightly styled up with wax."
+  },
+  "fashion": {
+    "primary": "스포티",
+    "secondary": "스트릿",
+    "interest": 45,
+    "budget": "low",
+    "fit": "mixed",
+    "palette": [
+      "black",
+      "gray",
+      "navy"
+    ],
+    "avoid": [
+      "office suits or blazers as everyday wear",
+      "luxury designer head-to-toe looks",
+      "long formal coats as the default outer",
+      "corporate business attire",
+      "heavy formal makeup",
+      "fashion-editorial styling"
+    ],
+    "notes": "20대 초중반: 트렌디한 캐주얼·스트릿·미니멀·빈티지, 평범한 SNS 사용자 느낌",
+    "makeup": "no makeup (maybe sunscreen and lip balm)",
+    "exposure": "normal"
+  },
+  "wardrobe": [
+    {
+      "id": "top-1",
+      "category": "top",
+      "name": "gray faded old t-shirt for home",
+      "nameKo": "회색 목 늘어난 집 티",
+      "color": "gray",
+      "material": "worn cotton",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "home"
+      ],
+      "priceTier": "low",
+      "preference": 2,
+      "warmth": 0
+    },
+    {
+      "id": "top-2",
+      "category": "top",
+      "name": "navy plain long-sleeve t-shirt",
+      "nameKo": "네이비 무지 긴팔 티",
+      "color": "navy",
+      "material": "cotton jersey",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus",
+        "work",
+        "home"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 1
+    },
+    {
+      "id": "top-3",
+      "category": "top",
+      "name": "gray dry-fit training t-shirt",
+      "nameKo": "회색 기능성 운동 티",
+      "color": "gray",
+      "material": "polyester dry-fit",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "workout"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 0
+    },
+    {
+      "id": "top-4",
+      "category": "top",
+      "name": "black oversized graphic t-shirt (abstract graphic, no lettering)",
+      "nameKo": "검정 오버핏 그래픽 티",
+      "color": "black",
+      "material": "heavy cotton jersey",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus",
+        "home"
+      ],
+      "priceTier": "low",
+      "preference": 4,
+      "warmth": 0
+    },
+    {
+      "id": "top-5",
+      "category": "top",
+      "name": "black staff polo shirt (plain, no logo)",
+      "nameKo": "검정 트레이너 근무복 티",
+      "color": "black",
+      "material": "pique cotton",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "work"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 0
+    },
+    {
+      "id": "top-6",
+      "category": "top",
+      "name": "white sleeveless training tank top",
+      "nameKo": "흰색 나시 운동복",
+      "color": "white",
+      "material": "cotton jersey",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "workout"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 0
+    },
+    {
+      "id": "top-7",
+      "category": "top",
+      "name": "black vintage band-style washed tee (no readable text)",
+      "nameKo": "검정 빈티지 워싱 티",
+      "color": "black",
+      "material": "washed cotton",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "night"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 0
+    },
+    {
+      "id": "top-8",
+      "category": "top",
+      "name": "black oversized hoodie",
+      "nameKo": "검정 오버핏 후드티",
+      "color": "black",
+      "material": "cotton fleece",
+      "seasons": [
+        "spring",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "casual",
+        "home",
+        "night"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 2
+    },
+    {
+      "id": "bottom-9",
+      "category": "bottom",
+      "name": "black flared black slacks",
+      "nameKo": "검정 부츠컷 슬랙스",
+      "color": "black",
+      "material": "poly-wool",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "date",
+        "campus"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 1
+    },
+    {
+      "id": "bottom-10",
+      "category": "bottom",
+      "name": "navy wide sweatpants",
+      "nameKo": "네이비 와이드 트레이닝 팬츠",
+      "color": "navy",
+      "material": "cotton fleece",
+      "seasons": [
+        "spring",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "home",
+        "campus",
+        "night"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 2
+    },
+    {
+      "id": "bottom-11",
+      "category": "bottom",
+      "name": "dark-wash wide-leg jeans",
+      "nameKo": "진청 와이드 데님",
+      "color": "dark-wash",
+      "material": "denim",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "casual",
+        "date"
+      ],
+      "priceTier": "low",
+      "preference": 4,
+      "warmth": 1
+    },
+    {
+      "id": "bottom-12",
+      "category": "bottom",
+      "name": "black running shorts over leggings",
+      "nameKo": "검정 러닝 쇼츠 + 레깅스",
+      "color": "black",
+      "material": "nylon",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "workout"
+      ],
+      "priceTier": "mid",
+      "preference": 5,
+      "warmth": 0
+    },
+    {
+      "id": "bottom-13",
+      "category": "bottom",
+      "name": "beige low-rise baggy cargo pants",
+      "nameKo": "베이지 카고 팬츠",
+      "color": "beige",
+      "material": "cotton twill",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 1
+    },
+    {
+      "id": "bottom-14",
+      "category": "bottom",
+      "name": "charcoal corduroy pants",
+      "nameKo": "차콜 골덴 바지",
+      "color": "charcoal",
+      "material": "corduroy",
+      "seasons": [
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus"
+      ],
+      "priceTier": "mid",
+      "preference": 2,
+      "warmth": 2
+    },
+    {
+      "id": "outer-15",
+      "category": "outer",
+      "name": "black short puffer jacket",
+      "nameKo": "검정 숏패딩",
+      "color": "black",
+      "material": "nylon down",
+      "seasons": [
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "casual",
+        "night",
+        "travel"
+      ],
+      "priceTier": "mid",
+      "preference": 5,
+      "warmth": 3
+    },
+    {
+      "id": "outer-16",
+      "category": "outer",
+      "name": "navy lightweight windbreaker shell",
+      "nameKo": "네이비 바람막이",
+      "color": "navy",
+      "material": "nylon shell",
+      "seasons": [
+        "spring",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "workout",
+        "casual",
+        "travel"
+      ],
+      "priceTier": "mid",
+      "preference": 5,
+      "warmth": 1
+    },
+    {
+      "id": "outer-17",
+      "category": "outer",
+      "name": "navy zip-up training jacket",
+      "nameKo": "네이비 트랙 재킷",
+      "color": "navy",
+      "material": "polyester",
+      "seasons": [
+        "spring",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "workout",
+        "casual",
+        "work"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 1
+    },
+    {
+      "id": "shoes-18",
+      "category": "shoes",
+      "name": "gray running shoes",
+      "nameKo": "회색 러닝화",
+      "color": "gray",
+      "material": "knit mesh",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "workout",
+        "work"
+      ],
+      "priceTier": "mid",
+      "preference": 5,
+      "warmth": 0
+    },
+    {
+      "id": "shoes-19",
+      "category": "shoes",
+      "name": "gray trail sneakers",
+      "nameKo": "회색 트레일 러닝화",
+      "color": "gray",
+      "material": "mesh",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "workout",
+        "casual",
+        "travel"
+      ],
+      "priceTier": "mid",
+      "preference": 5,
+      "warmth": 1
+    },
+    {
+      "id": "shoes-20",
+      "category": "shoes",
+      "name": "gray slide slippers with socks",
+      "nameKo": "회색 슬리퍼 + 양말",
+      "color": "gray",
+      "material": "rubber",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "home",
+        "night",
+        "workout"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 0
+    },
+    {
+      "id": "hat-21",
+      "category": "hat",
+      "name": "black washed baseball cap",
+      "nameKo": "검정 볼캡",
+      "color": "black",
+      "material": "washed cotton",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus",
+        "night",
+        "workout"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 0
+    },
+    {
+      "id": "bag-22",
+      "category": "bag",
+      "name": "gray gym duffel bag",
+      "nameKo": "회색 짐백",
+      "color": "gray",
+      "material": "nylon",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "workout"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 0
+    },
+    {
+      "id": "bag-23",
+      "category": "bag",
+      "name": "gray crossbody sling bag",
+      "nameKo": "회색 크로스백",
+      "color": "gray",
+      "material": "nylon",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "night",
+        "travel"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 0
+    },
+    {
+      "id": "accessory-24",
+      "category": "accessory",
+      "name": "black smart fitness band",
+      "nameKo": "검정 스마트 밴드",
+      "color": "black",
+      "material": "silicone",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "workout",
+        "work"
+      ],
+      "priceTier": "mid",
+      "preference": 5,
+      "warmth": 0
+    },
+    {
+      "id": "accessory-25",
+      "category": "accessory",
+      "name": "black disposable face mask",
+      "nameKo": "검정 마스크",
+      "color": "black",
+      "material": "nonwoven",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "night",
+        "casual",
+        "travel"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 0
+    },
+    {
+      "id": "accessory-26",
+      "category": "accessory",
+      "name": "silver thin chain necklace",
+      "nameKo": "실버 얇은 목걸이",
+      "color": "silver",
+      "material": "silver",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "date"
+      ],
+      "priceTier": "low",
+      "preference": 4,
+      "warmth": 0
+    }
+  ],
+  "photography": {
+    "phone": "recent generic smartphone with a multi-lens rear camera, plain clear or matte case, no visible brand logo",
+    "frontCamera": 81,
+    "mirrorSelfie": 30,
+    "topDown": 34,
+    "fullBody": 40,
+    "faceExposure": "full",
+    "editing": "light",
+    "flash": "night",
+    "angles": [
+      "frame tilted about 10 degrees",
+      "side profile looking away"
+    ],
+    "colorTone": "cool",
+    "postFreq": {
+      "photo": "daily",
+      "story": "few_days",
+      "feed": "weekly"
+    },
+    "expressions": [
+      "slight smirk",
+      "tired blank look",
+      "laughing mid-word"
+    ],
+    "tidiness": "normal",
+    "textOverlay": "none",
+    "profilePic": "cafe",
+    "subjects": [
+      "food",
+      "matches on screen and courts",
+      "gym equipment"
+    ],
+    "notes": "SNS 활동 71/100. 거울 셀카는 가끔이고, OOTD는 드물게 올린다. 얼굴은 잘 보여 주는 편."
+  },
+  "locks": {},
+  "identity": {},
+  "events": [],
+  "updatedAt": "2026-12-01T12:36:29.878Z"
+}
