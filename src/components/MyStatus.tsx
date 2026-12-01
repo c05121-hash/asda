@@ -5,6 +5,7 @@ import { FACE_TYPES, FEATURES, MOODS, STAT_LABEL, type Stats } from "@/lib/compa
 import Avatar from "./Avatar";
 import { ChartIcon, HeartIcon, WalletIcon } from "./icons";
 import { usePlayer } from "./PlayerProvider";
+import { FaceScore } from "./Settings";
 
 export type PersonRef = { name: string; imageUrl: string | null };
 
@@ -68,10 +69,9 @@ export default function MyStatus({ people }: { people: Record<string, PersonRef>
       <Section icon={<span className="grid size-5 place-items-center rounded-full border border-paper text-[11px]">상</span>} title="내 얼굴상">
         {face ? (
           <>
-            <p className="text-sm">
-              <span className="font-semibold">{typeRows.slice(0, 2).map(([t]) => t).join(" + ")}</span>
-              <span className="text-mist"> · {face.summary}</span>
-            </p>
+            <div className="-mx-4 md:mx-0 md:-ml-4">
+              <FaceScore compact />
+            </div>
             <div className="mt-4 grid gap-6 sm:grid-cols-2">
               <ScoreTable caption="얼굴상" rows={typeRows} highlight={2} />
               <div className="space-y-5">

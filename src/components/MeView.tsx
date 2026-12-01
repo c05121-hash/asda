@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
-import { LockIcon, MenuIcon, PlusSquareIcon } from "./icons";
+import { GearIcon, LockIcon, PlusSquareIcon } from "./icons";
 import { usePlayer } from "./PlayerProvider";
 import { grayButton, Highlights, ProfileHead, ProfileTabs } from "./ProfileView";
 
@@ -22,8 +22,8 @@ function MeTopBar() {
         <Link href="/create" aria-label="만들기">
           <PlusSquareIcon className="size-[26px]" />
         </Link>
-        <Link href="/me/status" aria-label="내 상태">
-          <MenuIcon className="size-[26px]" />
+        <Link href="/settings" aria-label="설정">
+          <GearIcon className="size-[26px]" />
         </Link>
       </div>
     </header>

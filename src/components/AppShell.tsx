@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import Avatar from "./Avatar";
-import { ChatIcon, CompassIcon, HeartIcon, HomeIcon, PlusSquareIcon, SearchIcon, SendIcon, TodayIcon } from "./icons";
+import { ChatIcon, CompassIcon, GearIcon, HeartIcon, HomeIcon, PlusSquareIcon, SearchIcon, SendIcon, TodayIcon } from "./icons";
 import PlayerProvider, { OnboardingGuard, usePlayer } from "./PlayerProvider";
 
 type Item = { href: string; label: string; icon: (p: { className?: string; filled?: boolean }) => React.ReactNode; match: (p: string) => boolean };
@@ -177,6 +177,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <Suspense fallback={null}>
             <SideNav />
           </Suspense>
+          <Link href="/settings" aria-label="설정" className="mt-auto flex items-center gap-4 rounded-lg px-3 py-3 hover:bg-ink-raised">
+            <GearIcon className="size-[26px]" />
+            <span className="hidden lg:inline">설정</span>
+          </Link>
         </nav>
 
         <div className="flex min-w-0 flex-1 flex-col">

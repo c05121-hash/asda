@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import Avatar from "./Avatar";
 import { usePlayer } from "./PlayerProvider";
@@ -29,11 +30,6 @@ export default function MeEdit() {
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) return setError(data.error ?? "올리지 못했어요.");
-    refresh();
-  }
-
-  async function togglePublic() {
-    await fetch("/api/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ isPublic: !p.isPublic }) });
     refresh();
   }
 
@@ -67,26 +63,13 @@ export default function MeEdit() {
         </p>
       )}
 
-      <section className="flex items-start justify-between gap-4 border-b border-line pb-6">
-        <div>
-          <h2 className="font-semibold">비공개 계정</h2>
-          <p className="mt-1 text-sm text-mist">
-            {p.isPublic
-              ? "지금은 공개예요. 모르는 사람도 게시물을 보고, 외모 점수가 높을수록 좋아요·팔로우·먼저 오는 DM이 많아져요."
-              : "지금은 비공개예요. 맞팔한 사람만 게시물을 보고, 모르는 사람의 팔로우와 DM이 거의 오지 않아요."}
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={!p.isPublic}
-          aria-label="비공개 계정"
-          onClick={togglePublic}
-          className={`relative mt-1 h-7 w-12 shrink-0 rounded-full transition-colors ${p.isPublic ? "bg-line" : "bg-brand"}`}
-        >
-          <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-[left] ${p.isPublic ? "left-0.5" : "left-[22px]"}`} />
-        </button>
-      </section>
+      <p className="border-b border-line pb-6 text-sm text-mist">
+        공개·비공개 계정은{" "}
+        <Link href="/settings" className="font-semibold text-paper underline underline-offset-4">
+          설정
+        </Link>
+        에서 바꿔요.
+      </p>
 
       <ProfileForm key={p.profile ? "loaded" : "empty"} submitLabel="저장" next="/me" />
     </div>
