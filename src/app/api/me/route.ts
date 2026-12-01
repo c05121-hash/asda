@@ -5,6 +5,7 @@ import { loadClock } from "@/lib/clock";
 import { dayOffset, todayKST } from "@/lib/events";
 import { getPlayerId, loadPlayer, updatePlayer } from "@/lib/player";
 import { birthdayWishes, checkUnread, ensureMoney, myStats, settleDay } from "@/lib/sim";
+import { jobFrom } from "@/lib/careers";
 import { profileSchema } from "@/lib/validation";
 
 // 내 상태 (프로필, 팔로우, 호감도, 이벤트 기록, SNS, 경제). 결과 판정용 정보(fit)는 숨긴다.
@@ -61,6 +62,12 @@ export async function PUT(req: Request) {
     // 재력 단계를 바꾸면 시작 자금도 다시 정한다
     if (s.profile?.wealth !== parsed.data.wealth) s.money = null;
     s.profile = parsed.data;
+    // 고른 직업·직급으로 직장과 월급을 정한다 (월급은 하루치씩 들어온다)
+    const job = jobFrom(parsed.data.jobId, parsed.data.jobRank);
+    if (job) {
+      s.job = job.salary > 0 || job.title ? job : null;
+      s.profile.job = [job.company, job.title].filter(Boolean).join(" ");
+    }
     ensureMoney(s);
   });
   return Response.json({ ok: true });

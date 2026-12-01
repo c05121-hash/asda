@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import AdultGate from "@/components/AdultGate";
 import { TopBar } from "@/components/AppShell";
-import FollowButton, { FollowHint } from "@/components/FollowButton";
+import FollowButton from "@/components/FollowButton";
 import { EditIcon } from "@/components/icons";
 import { Highlights, ProfileHead, ProfileTabs } from "@/components/ProfileView";
 import { StoryAvatar } from "@/components/Stories";
@@ -61,7 +61,6 @@ async function Profile({ params }: { params: Promise<{ id: string }> }) {
             </>
           }
           actions={<FollowButton id={c.id} />}
-          note={<FollowHint id={c.id} hint={c.unlock?.hint} />}
         />
         <Highlights items={feed.highlights} />
         <ProfileTabs

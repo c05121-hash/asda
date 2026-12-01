@@ -83,7 +83,6 @@ export default function MeView({ created, createdCount, now }: { created: React.
               </Link>
             </>
           }
-          note={!p.avatarUrl ? "프로필 사진을 올리면 얼굴상을 분석해서 상대의 이상형과 비교해요." : undefined}
         />
         <Highlights
           items={p.stories
@@ -109,7 +108,6 @@ export default function MeView({ created, createdCount, now }: { created: React.
                 <PlusSquareIcon className="size-8" />
               </span>
               <p className="text-2xl font-bold">첫 게시물을 올려 보세요</p>
-              <p className="text-sm text-mist">공개 계정이면 모르는 사람도 보고 좋아요와 DM을 보내요.</p>
               <Link href="/create/post" className="inline-block text-sm font-semibold text-brand underline underline-offset-4">
                 사진 올리기
               </Link>

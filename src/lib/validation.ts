@@ -65,6 +65,10 @@ export const profileSchema = z.object({
   education: z.enum(["고졸 이하", "전문대", "4년제", "명문대", "대학원·해외 명문"]).default("4년제"),
   career: z.enum(["무직·취준", "아르바이트·프리랜서", "일반 회사원·자영업", "대기업·공무원·전문직", "고소득 전문직·사업가"]).default("일반 회사원·자영업"),
   interestedIn: z.enum(["남성", "여성", "모두"]).default("모두"),
+  jobId: text(20).optional(),
+  jobRank: text(20).optional(),
+  university: text(30).optional(),
+  uniStatus: text(10).optional(),
 })
   .superRefine((v, ctx) => {
     if (v.birthYear && v.birthMonth && v.birthDay && ageFrom(v.birthYear, v.birthMonth, v.birthDay) < 19) {

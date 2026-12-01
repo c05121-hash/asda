@@ -68,7 +68,7 @@ async function Rail() {
                   <Avatar name={c.name} id={c.id} imageUrl={c.imageUrl} size={36} />
                   <span className="min-w-0 flex-1 leading-tight">
                     <span className="block truncate text-sm font-semibold">{handleOf(c)}</span>
-                    <span className="block truncate text-xs text-mist">{c.unlock?.hint ?? c.job}</span>
+                    <span className="block truncate text-xs text-mist">{c.job}</span>
                   </span>
                   <span className="text-xs font-semibold text-lamp-ink">보기</span>
                 </Link>

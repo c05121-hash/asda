@@ -73,7 +73,7 @@ export default function TodayEvent({ people, devReset }: { people: People; devRe
                   className="w-full rounded-2xl border border-line p-5 text-left hover:border-paper disabled:opacity-50"
                 >
                   <span className="block text-lg font-semibold">{a.label}</span>
-                  <span className="mt-1 block text-sm text-mist">{busy === a.id ? "하루를 보내는 중…" : a.hint}</span>
+                  <span className="mt-1 block text-sm text-mist">{busy === a.id ? "…" : ""}</span>
                 </button>
               </li>
             ))}
@@ -157,7 +157,7 @@ function Result({
 }) {
   const id = day.encounter.characterId ?? heroineId;
   if (day.result === "bad" || !id) {
-    return <p className="mt-5 text-sm text-mist">오늘은 여기까지. 내일 다른 하루를 골라 보세요.</p>;
+    return null;
   }
   const mutual = day.result === "good";
   return (
@@ -165,7 +165,6 @@ function Result({
       {who && <Avatar name={who.name} id={id} imageUrl={who.imageUrl} size={48} />}
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{mutual ? `${who?.name ?? "새 인연"}님과 맞팔이 됐어요` : `${who?.name ?? "새 인연"}님을 알게 됐어요`}</p>
-        <p className="text-sm text-mist">{mutual ? "이제 DM을 보낼 수 있어요." : "팔로우 요청은 보낼 수 있지만, 맞팔은 다음에 다시 만나야 해요."}</p>
       </div>
       <Link href={mutual ? `/dm/${id}` : `/characters/${id}`} className="grid h-11 place-items-center rounded-xl bg-brand px-4 font-semibold text-white">
         {mutual ? "DM 보내기" : "프로필"}

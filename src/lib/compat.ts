@@ -1,3 +1,4 @@
+import { uniScore } from "./careers";
 // 얼굴상·이상형·종합 수준(외모·재력·학력·직업)으로 두 사람의 궁합을 계산한다.
 // 게임 규칙용 수치일 뿐, 실제 사람의 가치를 매기는 기준이 아니다.
 
@@ -77,6 +78,8 @@ export type PlayerSpec = {
   education?: string;
   career?: string;
   interestedIn?: string;
+  university?: string;
+  uniStatus?: string;
 };
 
 /** 프로필 재력 단계별 시작 자금 (만 원) */
@@ -114,7 +117,7 @@ export function playerStats(
     // 사진이 없으면 보통으로 본다
     looks: face?.looks ?? 50,
     wealth: extra?.money != null ? moneyToWealth(extra.money) : levelScore(WEALTH_LEVELS, spec?.wealth),
-    education: levelScore(EDUCATION_LEVELS, spec?.education),
+    education: uniScore(spec?.university, spec?.uniStatus) ?? levelScore(EDUCATION_LEVELS, spec?.education),
     // 게임 안에서 취직하면 그 직장의 수준을 쓴다
     career: extra?.jobTier ?? levelScore(CAREER_LEVELS, spec?.career),
   };

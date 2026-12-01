@@ -20,7 +20,6 @@ export default function CharacterList({ items, empty }: { items: CharacterSummar
               </div>
               <p className="mt-0.5 text-sm text-mist">{[c.age && `${c.age}세`, c.job].filter(Boolean).join(" · ")}</p>
               <p className="mt-1 line-clamp-2 text-sm text-paper/85">{c.tagline}</p>
-              {c.hint && <p className="mt-2 text-xs text-mist">{c.hint}</p>}
             </div>
           </Link>
         </li>

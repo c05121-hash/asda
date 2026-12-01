@@ -92,7 +92,6 @@ export default function MyStatus({ people }: { people: Record<string, PersonRef>
       </Section>
 
       <Section icon={<ChartIcon className="size-5" />} title="내 수준">
-        <p className="mb-3 text-sm text-mist">상대는 자기 취향대로 이 항목들을 따져요. 차이가 크면 맞팔을 안 해 주거나 읽씹해요. 무엇을 보는지는 대화하며 알아내야 해요.</p>
         <ScoreTable rows={[...(Object.keys(STAT_LABEL) as (keyof Stats)[]).map((k) => [STAT_LABEL[k], p.stats[k]] as [string, number]), ["종합", p.level], ["평판", p.reputation]]} />
       </Section>
 
@@ -131,7 +130,7 @@ export default function MyStatus({ people }: { people: Record<string, PersonRef>
 
       <Section icon={<HeartIcon className="size-5" />} title="연애">
         {p.partners.length === 0 ? (
-          <p className="text-sm text-mist">아직 연인이 없어요. 호감도가 충분히 오른 사람에게 고백해 보세요.</p>
+          <p className="text-sm text-mist">아직 연인이 없어요.</p>
         ) : (
           <ul className="space-y-2">
             {p.partners.map((id) => (

@@ -6,7 +6,7 @@ import { genderOf, idealOf } from "@/lib/characters";
 import { attitudeFor, FACE_TYPES, IDEAL_RULE, idealPrompt } from "@/lib/compat";
 import { buildSystemInstruction, splitMeta, toneRule } from "@/lib/prompt";
 import { situationText } from "@/lib/outfit";
-import { compatFor, isBirthday, notify } from "@/lib/sim";
+import { compatFor, followsBack, isBirthday, notify, strangerReserve } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
 
 const MAX_HISTORY = 40;
@@ -66,14 +66,11 @@ export async function POST(req: Request) {
   if (!character) {
     return Response.json({ error: "캐릭터를 찾을 수 없습니다." }, { status: 404 });
   }
-  // DM은 맞팔인 사이에서만
+  // DM은 누구에게나 보낼 수 있다. 맞팔이 아니면 '메시지 요청'으로 가고, 성향·호감도에 따라 읽씹당할 수 있다
   const player = await loadPlayer(playerId);
   const status = player.follows[characterId]?.status;
-  // 맞팔이거나, 상대가 먼저 DM을 보낸 경우(답장하면 수락)
-  if (status !== "mutual" && status !== "request_in") {
-    return Response.json({ error: "서로 팔로우한 사이에서만 DM을 보낼 수 있어요." }, { status: 403 });
-  }
-  const affinity = player.affinity[characterId] ?? 20;
+  const stranger = status !== "mutual" && status !== "request_in";
+  const affinity = player.affinity[characterId] ?? (stranger ? 10 : 20);
   const last = messages[messages.length - 1];
   // 샘플 단계: 사용자별 메시지 한도 없음. 한 번에 보내는 글자 수만 제한.
   if (nudge ? affinity < 20 : last.role !== "user" || !last.content.trim() || last.content.length > 2000) {
@@ -89,7 +86,13 @@ export async function POST(req: Request) {
     });
   }
   // 수준·궁합이 안 맞으면 읽고 답하지 않는다 (읽씹)
-  const ignoreChance = nudge || isPartner || status === "request_in" ? 0 : compat.ignoreChance * (affinity >= 60 ? 0.4 : 1);
+  const base = nudge || isPartner || status === "request_in" ? 0 : compat.ignoreChance * (affinity >= 60 ? 0.4 : 1);
+  // 모르는 사람의 DM: 성격이 닫혀 있을수록, 호감도가 낮을수록 읽씹. 외모가 좋거나 이상형이면 답한다
+  const ignoreChance = stranger
+    ? followsBack(character, player)
+      ? Math.min(base, 0.1)
+      : Math.min(0.95, base + strangerReserve(character) + (affinity < 20 ? 0.15 : 0))
+    : base;
   if (Math.random() < ignoreChance) {
     return new Response(encoder0.encode(JSON.stringify({ done: true, ignored: true, text: "", affinityDelta: 0, affinity, photo: null, story: false }) + "\n"), {
       headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
@@ -106,6 +109,7 @@ export async function POST(req: Request) {
     `[당신의 취향 (속으로만 앎)]\n${idealPrompt(idealOf(character))}`,
     IDEAL_RULE,
     attitudeFor(compat),
+    stranger ? "[메시지 요청] 사용자는 아직 서로 팔로우하지 않은 사람입니다. 모르는 사람에게서 온 DM처럼 반응하세요 (경계하거나, 궁금해하거나, 성격대로). 마음에 들면 대화를 이어 갑니다." : "",
     isPartner ? "[연인] 사용자는 당신의 연인입니다. 연인답게 다정하고 질투도 합니다." : "",
     isBirthday(player) ? "[생일] 오늘은 사용자의 생일입니다. 친한 사이라면 대화 중에 자연스럽게 축하하세요. 호감도가 낮으면 모를 수도 있습니다." : "",
     player.reputation < 50 ? "[소문] 사용자에게 바람을 피웠다는 소문이 돌고 있습니다. 경계하고 쉽게 마음을 주지 않습니다." : "",

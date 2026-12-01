@@ -121,9 +121,6 @@ export default function NewPost({ initialKind }: { initialKind: "post" | "story"
         <button type="button" onClick={share} disabled={!file || busy} className="h-11 w-full rounded-lg bg-brand font-semibold text-white disabled:opacity-40">
           {busy ? "올리는 중…" : kind === "post" ? "공유하기" : "내 스토리에 올리기"}
         </button>
-        <p className="mt-3 text-xs text-mist">
-          {player?.isPublic === false ? "비공개 계정이라 맞팔한 사람만 봐요." : "공개 계정이라 모르는 사람도 보고 반응해요. 반응은 몇 분에 걸쳐 들어와요."}
-        </p>
       </div>
     </div>
   );

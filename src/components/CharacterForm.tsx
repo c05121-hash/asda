@@ -26,7 +26,7 @@ const EMPTY: CharacterInput = {
   visibility: "public",
   isAdult: false,
   imageUrl: null,
-  imageStyle: "anime",
+  imageStyle: "realistic",
   age: 22,
   job: "",
   hobbies: [],
@@ -36,8 +36,8 @@ const EMPTY: CharacterInput = {
 type TextKey = Exclude<keyof CharacterInput, "tags" | "visibility" | "isAdult" | "imageUrl" | "imageStyle" | "age" | "job" | "hobbies" | "gender">;
 const FIELDS: { key: TextKey; label: string; hint: string; max: number; rows?: number; required?: boolean }[] = [
   { key: "name", label: "이름", hint: "", max: 30, required: true },
-  { key: "tagline", label: "한 줄 소개", hint: "목록에 보이는 문장이에요.", max: 60, required: true },
-  { key: "description", label: "인물 소개", hint: "나이, 직업, 배경처럼 누구인지 알려 주세요.", max: 1000, rows: 4 },
+  { key: "tagline", label: "한 줄 소개", hint: "", max: 60, required: true },
+  { key: "description", label: "인물 소개", hint: "", max: 1000, rows: 4 },
   { key: "personality", label: "성격", hint: "", max: 1000, rows: 3 },
   { key: "speechStyle", label: "말투", hint: "존댓말·반말, 자주 쓰는 표현 등", max: 500, rows: 2 },
   { key: "scenario", label: "상황", hint: "대화가 시작되는 장소와 둘의 관계", max: 1000, rows: 3 },
@@ -74,7 +74,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        style: src.imageStyle,
+        style: "realistic",
         name: src.name,
         tagline: src.tagline,
         description: src.description,
@@ -274,20 +274,6 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
                 <label key={g} className={`cursor-pointer rounded-xl border px-4 py-3 text-center ${v.gender === g ? "border-paper text-paper" : "border-line text-mist"}`}>
                   <input type="radio" name="gender" checked={v.gender === g} onChange={() => setV({ ...v, gender: g })} className="sr-only" />
                   {g}
-                </label>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="이미지 스타일">
-              {([
-                ["anime", "2D 일러스트"],
-                ["realistic", "실사"],
-              ] as const).map(([val, label]) => (
-                <label
-                  key={val}
-                  className={`cursor-pointer rounded-xl border px-4 py-3 text-center ${v.imageStyle === val ? "border-paper text-paper" : "border-line text-mist"}`}
-                >
-                  <input type="radio" name="imageStyle" value={val} checked={v.imageStyle === val} onChange={() => setV({ ...v, imageStyle: val })} className="sr-only" />
-                  {label}
                 </label>
               ))}
             </div>

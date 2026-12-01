@@ -59,13 +59,6 @@ export default function MeEdit() {
         </p>
       )}
 
-      <p className="border-b border-line pb-6 text-sm text-mist">
-        얼굴 평가와 공개·비공개 계정은{" "}
-        <Link href="/settings" className="font-semibold text-paper underline underline-offset-4">
-          설정
-        </Link>
-        에서 해요.
-      </p>
 
       <ProfileForm key={p.profile ? "loaded" : "empty"} submitLabel="저장" next="/me" />
     </div>

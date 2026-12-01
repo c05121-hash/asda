@@ -106,10 +106,9 @@ export default function DmInbox({ people }: { people: InboxPerson[] }) {
 
       {tab === "requests" ? (
         requests.length === 0 ? (
-          <p className="px-6 py-16 text-center text-sm text-mist">받은 메시지 요청이 없어요. 공개 계정에 사진을 올리면 모르는 사람이 먼저 DM을 보내기도 해요.</p>
+          <p className="px-6 py-16 text-center text-sm text-mist">받은 메시지 요청이 없어요.</p>
         ) : (
           <>
-            <p className="px-4 pt-3 pb-1 text-xs text-mist md:px-6">나를 보고 먼저 DM을 보낸 사람들이에요. 답장하면 맞팔이 돼요.</p>
             <ul className="py-1">
               {requests.map((p) => (
                 <Row key={p.id} p={p} m={last[p.id]} request />

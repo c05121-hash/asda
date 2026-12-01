@@ -223,7 +223,6 @@ export default function Settings() {
         <Row href="/search" icon={<SearchIcon className="size-5" />} label="누리 검색" sub="취직, 투자, 여행·숙박 예약, 기부" />
       </Group>
 
-      <p className="px-4 py-6 text-xs text-mist">로그인이 생기기 전까지는 이 접속 환경(IP)에 저장돼요.</p>
     </>
   );
 }

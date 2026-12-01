@@ -17,7 +17,6 @@ export default function DmPage() {
           <SendIcon className="size-12" />
         </span>
         <p className="mt-4 text-xl">내 메시지</p>
-        <p className="mt-1 text-sm text-mist">맞팔한 사람에게 메시지를 보내 보세요. 답장은 호감도와 상대의 기분에 따라 달라요.</p>
       </div>
     </>
   );

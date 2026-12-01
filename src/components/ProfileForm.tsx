@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CAREER_LEVELS, EDUCATION_LEVELS, WEALTH_LEVELS } from "@/lib/compat";
+import { JOBS, UNI_STATUS, UNIVERSITIES } from "@/lib/careers";
+import { WEALTH_LEVELS } from "@/lib/compat";
 import { ageFrom, BODY_TYPES, DRINKING, MBTIS, REGIONS, SMOKING } from "@/lib/validation";
 import { usePlayer, type Profile } from "./PlayerProvider";
 
@@ -28,6 +29,10 @@ const EMPTY: Profile = {
   region: "서울",
   drinking: "가끔",
   smoking: "안 피워요",
+  jobId: "student",
+  jobRank: "재학",
+  university: "수도권 대학",
+  uniStatus: "재학",
 };
 
 const THIS_YEAR = 2026;
@@ -35,10 +40,8 @@ const YEARS = Array.from({ length: THIS_YEAR - 19 - 1950 + 1 }, (_, i) => THIS_Y
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 const daysIn = (y?: number, m?: number) => (y && m ? new Date(y, m, 0).getDate() : 31);
 
-const SPECS: { key: "wealth" | "education" | "career"; label: string; hint: string; options: readonly (readonly [string, number])[] }[] = [
-  { key: "wealth", label: "재산", hint: "시작 자금이 정해져요. 게임 안에서 벌고 쓰면서 바뀌어요.", options: WEALTH_LEVELS },
-  { key: "education", label: "학력", hint: "", options: EDUCATION_LEVELS },
-  { key: "career", label: "직업 수준", hint: "게임 안에서 취직하면 그 직장으로 바뀌어요.", options: CAREER_LEVELS },
+const SPECS: { key: "wealth"; label: string; hint: string; options: readonly (readonly [string, number])[] }[] = [
+  { key: "wealth", label: "재산", hint: "", options: WEALTH_LEVELS },
 ];
 
 const input = "mt-2 w-full rounded-xl border border-line bg-ink px-4 py-3 placeholder:text-mist/70 focus:border-paper focus:outline-none";
@@ -166,11 +169,9 @@ export default function ProfileForm({ submitLabel, next }: { submitLabel: string
               ))}
             </select>
           </div>
-          <p className="mt-1 text-xs text-mist">만 19세 이상만 이용할 수 있어요. 생일에는 친한 사람들이 축하해 줘요.</p>
         </fieldset>
         <fieldset>
           <legend className="font-medium">관심 있는 성별</legend>
-          <p className="mt-1 text-sm text-mist">누가 먼저 연락해 올지, 누구와 연애할 수 있는지에 쓰여요. 동성 친구와의 대화는 언제든 할 수 있어요.</p>
           <Chips name="interestedIn" value={v.interestedIn} options={["여성", "남성", "모두"] as const} onChange={(g) => set("interestedIn", g)} cols={3} />
         </fieldset>
         <div>
@@ -251,12 +252,67 @@ export default function ProfileForm({ submitLabel, next }: { submitLabel: string
         </div>
       </Section>
 
-      <Section title="직업과 재산" desc="상대는 자기 취향대로 이 수준을 따져요. 차이가 크면 맞팔을 안 해 주거나 읽씹할 수 있어요.">
-        <div>
-          <label htmlFor="job" className="font-medium">
-            직업
-          </label>
-          <input id="job" maxLength={40} placeholder="대학생, 직장인, 프리랜서 등" value={v.job} onChange={(e) => set("job", e.target.value)} className={input} />
+      <Section title="직업과 재산">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="jobId" className="font-medium">
+              직업
+            </label>
+            <select
+              id="jobId"
+              value={v.jobId ?? ""}
+              onChange={(e) => {
+                const j = JOBS.find((x) => x.id === e.target.value);
+                setV({ ...v, jobId: e.target.value, jobRank: j?.ranks[0][0] });
+              }}
+              className={selectCls}
+            >
+              <option value="">선택</option>
+              {JOBS.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="jobRank" className="font-medium">
+              직급
+            </label>
+            <select id="jobRank" value={v.jobRank ?? ""} onChange={(e) => set("jobRank", e.target.value)} className={selectCls} disabled={!v.jobId}>
+              {(JOBS.find((x) => x.id === v.jobId)?.ranks ?? []).map(([r, pay]) => (
+                <option key={r} value={r}>
+                  {r === "-" ? "없음" : r}
+                  {pay ? ` · 월 ${pay.toLocaleString("ko-KR")}만 원` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="university" className="font-medium">
+              학교
+            </label>
+            <select id="university" value={v.university ?? ""} onChange={(e) => set("university", e.target.value)} className={selectCls}>
+              <option value="">선택</option>
+              {UNIVERSITIES.map(([u]) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="uniStatus" className="font-medium">
+              상태
+            </label>
+            <select id="uniStatus" value={v.uniStatus ?? ""} onChange={(e) => set("uniStatus", e.target.value)} className={selectCls} disabled={!v.university || v.university === "고졸"}>
+              {UNI_STATUS.map((x) => (
+                <option key={x} value={x}>
+                  {x}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         <div className="grid gap-5 sm:grid-cols-3">
           {SPECS.map((f) => (

@@ -8,6 +8,10 @@ import { setDayOffset } from "@/lib/events";
 
 export type FollowStatus = "met" | "requested" | "mutual" | "follower" | "request_in";
 export type Profile = {
+  jobId?: string;
+  jobRank?: string;
+  university?: string;
+  uniStatus?: string;
   nickname: string;
   age: number;
   gender: "남성" | "여성" | "기타" | "밝히지 않음";

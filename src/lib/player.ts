@@ -29,6 +29,12 @@ export type PlayerProfile = {
   career?: string;
   /** 관심 있는 성별 */
   interestedIn?: "남성" | "여성" | "모두";
+  /** 고른 직업·직급 (careers.ts) */
+  jobId?: string;
+  jobRank?: string;
+  /** 고른 대학과 재학 상태 */
+  university?: string;
+  uniStatus?: string;
   /** 생년월일 (나이는 이걸로 계산한다) */
   birthYear?: number;
   birthMonth?: number;
@@ -195,7 +201,7 @@ export function describeProfile(p: PlayerProfile | null): string {
     p.personality && `성격: ${p.personality}`,
     p.appearance && `외모: ${p.appearance}`,
     p.intro && `자기소개: ${p.intro}`,
-    p.education && `학력: ${p.education}`,
+    p.university ? `학교: ${p.university}${p.uniStatus ? ` ${p.uniStatus}` : ""}` : p.education && `학력: ${p.education}`,
     p.wealth && `재산: ${p.wealth}`,
     p.career && `직업 수준: ${p.career}`,
     p.drinking && `술: ${p.drinking}`,

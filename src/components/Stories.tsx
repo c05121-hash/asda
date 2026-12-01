@@ -263,7 +263,7 @@ function StoryViewer({
               메시지 보내기…
             </button>
           ) : (
-            <p className="flex-1 text-sm text-white/70">맞팔이 되면 스토리에 답장할 수 있어요</p>
+            <span className="flex-1" />
           )}
           <button type="button" onClick={like} aria-pressed={s.liked} aria-label="좋아요" className="grid size-11 place-items-center">
             <svg viewBox="0 0 24 24" className={`size-7 ${s.liked ? "fill-lamp stroke-lamp" : "fill-none stroke-white"}`} strokeWidth={1.8}>

@@ -12,7 +12,7 @@ export default function WelcomePage() {
         나를 소개해 주세요
       </h1>
       <p className="mt-3 mb-8 text-sm text-mist">
-        적은 내용에 따라 만나는 사람과 상황, 상대의 반응이 달라져요. 만 19세 이상만 이용할 수 있어요. 지금은 로그인 없이 이 접속 환경(IP)에 저장돼요.
+        만 19세 이상만 이용할 수 있어요.
       </p>
       <ProfileForm submitLabel="이 도시에서 시작하기" next="/today" />
     </main>
