@@ -18,9 +18,11 @@ const EMPTY: CharacterInput = {
   tags: [],
   visibility: "public",
   isAdult: false,
+  imageUrl: null,
+  imageStyle: "anime",
 };
 
-type TextKey = Exclude<keyof CharacterInput, "tags" | "visibility" | "isAdult">;
+type TextKey = Exclude<keyof CharacterInput, "tags" | "visibility" | "isAdult" | "imageUrl" | "imageStyle">;
 const FIELDS: { key: TextKey; label: string; hint: string; max: number; rows?: number; required?: boolean }[] = [
   { key: "name", label: "이름", hint: "", max: 30, required: true },
   { key: "tagline", label: "한 줄 소개", hint: "목록에 보이는 문장이에요.", max: 60, required: true },
@@ -38,6 +40,29 @@ export default function CharacterForm({ initial }: Props) {
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+
+  async function drawAvatar() {
+    setDrawing(true);
+    setImageError(null);
+    const res = await fetch("/api/avatars", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        style: v.imageStyle,
+        name: v.name,
+        tagline: v.tagline,
+        description: v.description,
+        personality: v.personality,
+        scenario: v.scenario,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setDrawing(false);
+    if (!res.ok) return setImageError(data.error ?? "이미지를 만들지 못했어요. 다시 시도해 주세요.");
+    setV((prev) => ({ ...prev, imageUrl: data.url }));
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -110,6 +135,56 @@ export default function CharacterForm({ initial }: Props) {
         </div>
       ))}
 
+      <fieldset>
+        <legend className="font-medium">프로필 이미지</legend>
+        <p className="mt-1 text-sm text-mist">위에 쓴 이름과 소개를 바탕으로 AI가 그려요. 마음에 들 때까지 다시 만들 수 있어요.</p>
+        <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-start">
+          <div className="relative aspect-square w-40 shrink-0 overflow-hidden rounded-2xl border border-line bg-ink-raised">
+            {v.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- 생성 이미지 미리보기
+              <img src={v.imageUrl} alt="생성된 프로필 이미지" className={`size-full object-cover ${drawing ? "opacity-40" : ""}`} />
+            ) : (
+              <span className="grid size-full place-items-center px-4 text-center text-sm text-mist">
+                {drawing ? "" : "아직 이미지가 없어요"}
+              </span>
+            )}
+            {drawing && (
+              <span className="absolute inset-0 grid place-items-center text-sm" role="status">
+                그리는 중…
+              </span>
+            )}
+          </div>
+          <div className="flex-1 space-y-4">
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="이미지 스타일">
+              {([
+                ["anime", "2D 일러스트"],
+                ["realistic", "실사"],
+              ] as const).map(([val, label]) => (
+                <label
+                  key={val}
+                  className={`cursor-pointer rounded-xl border px-4 py-3 text-center ${v.imageStyle === val ? "border-lamp text-paper" : "border-line text-mist"}`}
+                >
+                  <input type="radio" name="imageStyle" value={val} checked={v.imageStyle === val} onChange={() => setV({ ...v, imageStyle: val })} className="sr-only" />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={drawAvatar}
+              disabled={drawing || !v.name.trim() || !v.tagline.trim()}
+              className="h-11 w-full rounded-xl border border-lamp px-4 text-lamp disabled:border-line disabled:text-mist"
+            >
+              {drawing ? "그리는 중… (10초 정도)" : v.imageUrl ? "다시 만들기" : "이미지 만들기"}
+            </button>
+            {!v.name.trim() || !v.tagline.trim() ? (
+              <p className="text-sm text-mist">이름과 한 줄 소개를 먼저 채워 주세요.</p>
+            ) : null}
+            {imageError && <p role="alert" className="text-sm text-lamp">{imageError}</p>}
+          </div>
+        </div>
+      </fieldset>
+
       <div>
         <label htmlFor="tags" className="font-medium">태그</label>
         <p id="tags-hint" className="mt-1 text-sm text-mist">쉼표로 구분해 최대 5개</p>
@@ -143,7 +218,7 @@ export default function CharacterForm({ initial }: Props) {
       {error && <p role="alert" className="text-lamp">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-3 pt-2">
-        <button type="submit" disabled={saving} className="h-12 rounded-xl bg-lamp px-6 font-semibold text-ink disabled:opacity-50">
+        <button type="submit" disabled={saving || drawing} className="h-12 rounded-xl bg-lamp px-6 font-semibold text-ink disabled:opacity-50">
           {initial ? "변경 사항 저장" : v.visibility === "public" ? "만들고 공개하기" : "만들기"}
         </button>
         {initial && (

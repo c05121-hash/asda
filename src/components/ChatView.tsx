@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { chatKey, removeFromIndex, touchIndex } from "@/lib/chatIndex";
+import Avatar from "./Avatar";
 
 type Msg = { role: "user" | "model"; content: string };
-type Props = { character: { id: string; name: string; tagline: string; greeting: string } };
+type Props = { character: { id: string; name: string; tagline: string; greeting: string; imageUrl: string | null } };
 
 const MAX_LEN = 2000;
 
@@ -51,10 +52,11 @@ export default function ChatView({ character }: Props) {
     touchIndex({
       id: character.id,
       name: character.name,
+      imageUrl: character.imageUrl,
       last: messages[messages.length - 1].content.replace(/\([^)]*\)/g, "").trim().slice(0, 80),
       updatedAt: Date.now(),
     });
-  }, [messages, loaded, streaming, character.id, character.name]);
+  }, [messages, loaded, streaming, character.id, character.name, character.imageUrl]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
@@ -130,6 +132,7 @@ export default function ChatView({ character }: Props) {
           <Link href={`/characters/${character.id}`} className="-ml-2 grid size-10 place-items-center text-mist hover:text-paper" aria-label="캐릭터 소개로">
             <svg viewBox="0 0 24 24" aria-hidden className="size-6 fill-none stroke-current" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
           </Link>
+          <Avatar name={character.name} id={character.id} imageUrl={character.imageUrl} size={40} />
           <div className="min-w-0 flex-1">
             <h1 className="font-serif text-xl leading-tight">{character.name}</h1>
             <p className="truncate text-xs text-mist">{character.tagline}</p>

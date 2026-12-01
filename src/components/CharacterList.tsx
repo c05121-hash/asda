@@ -9,7 +9,7 @@ export default function CharacterList({ items, empty }: { items: CharacterSummar
       {items.map((c) => (
         <li key={c.id} className="border-b border-line">
           <Link href={`/characters/${c.id}`} className="group flex gap-4 py-5">
-            <Avatar name={c.name} id={c.id} />
+            <Avatar name={c.name} id={c.id} imageUrl={c.imageUrl} size={64} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <h3 className="truncate font-serif text-xl group-hover:text-lamp">{c.name}</h3>

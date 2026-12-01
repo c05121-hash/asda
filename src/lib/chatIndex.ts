@@ -1,5 +1,5 @@
 // 로그인 전까지 대화 기록은 브라우저(localStorage)에 저장한다.
-export type ChatMeta = { id: string; name: string; last: string; updatedAt: number };
+export type ChatMeta = { id: string; name: string; imageUrl?: string | null; last: string; updatedAt: number };
 
 export const chatKey = (id: string) => `darak:chat:${id}`;
 const INDEX = "darak:chats";

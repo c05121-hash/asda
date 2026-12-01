@@ -22,6 +22,8 @@ async function Edit({ params }: { params: Promise<{ id: string }> }) {
     tags: c.tags,
     visibility: c.visibility,
     isAdult: c.isAdult,
+    imageUrl: c.imageUrl,
+    imageStyle: c.imageStyle,
   };
   return <CharacterForm initial={initial} />;
 }

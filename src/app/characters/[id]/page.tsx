@@ -18,8 +18,13 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       <Link href="/" className="text-sm text-mist hover:text-paper">
         탐색으로
       </Link>
-      <div className="mt-8 flex items-center gap-5">
-        <Avatar name={c.name} id={c.id} size={80} />
+      <div className="mt-8 flex flex-col gap-6 sm:flex-row sm:items-end">
+        {c.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- 512px WebP
+          <img src={c.imageUrl} alt={`${c.name} 프로필 이미지`} width={512} height={512} className="aspect-square w-full rounded-2xl object-cover sm:w-56" />
+        ) : (
+          <Avatar name={c.name} id={c.id} size={96} />
+        )}
         <div className="min-w-0">
           <h1 className="font-serif text-4xl">{c.name}</h1>
           <p className="mt-2 text-paper/85">{c.tagline}</p>

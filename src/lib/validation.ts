@@ -14,4 +14,11 @@ export const characterInputSchema = z.object({
   tags: z.array(text(12).min(1)).max(5).default([]),
   visibility: z.enum(["public", "private"]).default("public"),
   isAdult: z.boolean().default(false),
+  // 이미지는 /api/avatars로 생성된 것만 허용
+  imageUrl: z
+    .string()
+    .regex(/^\/api\/avatars\/[a-f0-9-]{36}\.webp$/)
+    .nullable()
+    .default(null),
+  imageStyle: z.enum(["anime", "realistic"]).default("anime"),
 });

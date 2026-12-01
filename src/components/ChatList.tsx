@@ -34,7 +34,7 @@ export default function ChatList() {
       {list.map((m) => (
         <li key={m.id} className="border-b border-line">
           <Link href={`/chat/${m.id}`} className="group flex items-center gap-4 py-4">
-            <Avatar name={m.name} id={m.id} size={48} />
+            <Avatar name={m.name} id={m.id} imageUrl={m.imageUrl} size={48} />
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="font-serif text-lg group-hover:text-lamp">{m.name}</span>

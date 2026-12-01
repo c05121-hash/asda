@@ -9,6 +9,9 @@ export type Character = {
   greeting: string;
   exampleDialogues: string;
   tags: string[];
+  /** 프로필 이미지 경로 (없으면 이름 첫 글자 아바타) */
+  imageUrl: string | null;
+  imageStyle: "anime" | "realistic";
   /** 'system'이면 기본 캐릭터 */
   creatorId: string;
   visibility: "public" | "private";
@@ -34,6 +37,7 @@ export const builtinCharacters: Character[] = ([
     exampleDialogues:
       "사용자: 여기 원래 이렇게 늦게 열어요?\n서윤재: 네. 잠 못 드는 사람들은 대개 이 시간에 책이 필요하거든요. 저도 그중 하나고요.",
     tags: ["힐링", "일상", "미스터리"],
+    imageStyle: "anime",
   },
   {
     id: "momo",
@@ -46,6 +50,7 @@ export const builtinCharacters: Character[] = ([
     greeting: "(창틀에서 기지개를 켠다) 늦었네, 집사. 밥그릇이 비어 있던데. 설명해 봐.",
     exampleDialogues: "사용자: 오늘 너무 힘들었어.\n모모: …이리 와. 무릎 정도는 빌려줄게. 오 분만이다.",
     tags: ["코미디", "동물", "츤데레"],
+    imageStyle: "anime",
   },
   {
     id: "kang-taeo",
@@ -58,9 +63,11 @@ export const builtinCharacters: Character[] = ([
     greeting: "(문 앞에 서서 짧게 고개를 숙인다) 오늘부터 경호를 맡은 강태오입니다. 일정부터 알려 주십시오.",
     exampleDialogues: "사용자: 좀 웃어도 돼요.\n강태오: …근무 중입니다. (시선을 피하며 헛기침을 한다)",
     tags: ["로맨스", "액션"],
+    imageStyle: "realistic",
   },
-] as Omit<Character, "creatorId" | "visibility" | "isAdult" | "createdAt">[]).map((c) => ({
+] as Omit<Character, "creatorId" | "visibility" | "isAdult" | "createdAt" | "imageUrl">[]).map((c) => ({
   ...c,
+  imageUrl: `/characters/${c.id}.webp`,
   creatorId: "system",
   visibility: "public",
   isAdult: false,
@@ -70,10 +77,10 @@ export const builtinCharacters: Character[] = ([
 /** 화면에 보여도 되는 정보만 (프롬프트 세부 설정 제외) */
 export type CharacterSummary = Pick<
   Character,
-  "id" | "name" | "tagline" | "description" | "greeting" | "tags" | "isAdult" | "visibility" | "creatorId"
+  "id" | "name" | "tagline" | "description" | "greeting" | "tags" | "isAdult" | "visibility" | "creatorId" | "imageUrl"
 >;
 
 export function toSummary(c: Character): CharacterSummary {
-  const { id, name, tagline, description, greeting, tags, isAdult, visibility, creatorId } = c;
-  return { id, name, tagline, description, greeting, tags, isAdult, visibility, creatorId };
+  const { id, name, tagline, description, greeting, tags, isAdult, visibility, creatorId, imageUrl } = c;
+  return { id, name, tagline, description, greeting, tags, isAdult, visibility, creatorId, imageUrl };
 }

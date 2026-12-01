@@ -9,7 +9,7 @@ async function Chat({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const c = await findCharacter(id, await getCreatorId());
   if (!c) notFound();
-  const view = <ChatView character={{ id: c.id, name: c.name, tagline: c.tagline, greeting: c.greeting }} />;
+  const view = <ChatView character={{ id: c.id, name: c.name, tagline: c.tagline, greeting: c.greeting, imageUrl: c.imageUrl }} />;
   return c.isAdult ? <AdultGate>{view}</AdultGate> : view;
 }
 
