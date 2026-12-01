@@ -30,6 +30,8 @@ export type RefCard = {
   selfie?: boolean;
   /** 어울리는 때 (장소·시간·분위기·호감도, 한국어) */
   fits?: string;
+  /** 고르는 비중 (기본 1). 눈에 띄는 구도는 낮춰서 가끔만 나오게 */
+  weight?: number;
 };
 
 export const COMPOSITION_CARDS: RefCard[] = [
@@ -415,6 +417,18 @@ export const COMPOSITION_CARDS: RefCard[] = [
     noteKo: "옷 가게에서 옷 고르는 손 (흔한 구도)",
     needs: ["shop"],
   },
+  {
+    id: "eye-closeup-tilt",
+    role: "composition",
+    kinds: ["selfie", "daily", "story"],
+    tags: ["indoor", "home", "day", "faceVisible"],
+    text: "Extreme close-up selfie with the phone held very close just above the face, head tilted, the face cropped by the frame: one eye with its lashes (and a defined, slightly glittery eyeliner when she wears makeup) fills the upper part of the frame, the nose near the center, the lips (rosy or red tint when made up, natural color when bare-faced) cut off at the lower edge. Playful, candid, slightly off-axis framing. Below the face a sliver of a plain white tee and the room floor is visible. Soft indoor daylight, slight phone wide-lens distortion, no filter look.",
+    noteKo: "(참고 셀카 8) 폰을 얼굴 바로 위에 대고 고개를 기울여 눈·코·입이 잘리게 찍은 초근접 셀카",
+    selfie: true,
+    gender: "여성",
+    weight: 0.55,
+    fits: "집이나 실내에서 장난스럽게, 낮, 편한 사이",
+  },
 ];
 
 export const STYLE_CARDS: RefCard[] = [
@@ -481,7 +495,7 @@ function scoreCard(card: RefCard, ctx: CardContext) {
   if (card.tags.includes("cap") && !ctx.tags.includes("cap")) v *= 0.2;
   for (const t of ["gym", "pcbang", "cafe", "campus", "transit", "work", "food"] as RefTag[]) if (card.tags.includes(t) && !ctx.tags.includes(t)) v *= 0.2;
   if (card.gender && ctx.gender && card.gender !== ctx.gender) v *= 0.3;
-  return v;
+  return v * (card.weight ?? 1);
 }
 
 function pickCard(cards: RefCard[], ctx: CardContext, salt: string): RefCard | null {

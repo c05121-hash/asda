@@ -7,6 +7,7 @@ import {
   BODY_TYPES,
   BROW_SHAPES,
   EXPRESSIONS,
+  EXPOSURE_LEVELS,
   EYE_SHAPES,
   EYE_SPACINGS,
   EYE_TILTS,
@@ -126,6 +127,7 @@ export const fashionSchema = z.object({
   avoid: z.array(str(120)).max(10),
   notes: str(200),
   makeup: str(300),
+  exposure: z.enum(EXPOSURE_LEVELS).optional(),
 });
 
 export const wardrobeItemSchema = z.object({

@@ -30,9 +30,9 @@ export async function POST(req: Request) {
     return Response.json({ error: "아직 이 사진을 받을 만한 사이가 아니에요." }, { status: 403 });
   }
   try {
-    const { url, reused } = await takePhoto(c, { kind, scene, purpose: "dm", allowReuse: true, affinity });
-    // 스토리에 올릴 만한 순간이면 캐릭터 스토리에도 올린다
-    if (story && !reused) {
+    const { url, reused, meta } = await takePhoto(c, { kind, scene, purpose: "dm", allowReuse: true, affinity });
+    // 스토리에 올릴 만한 순간이면 캐릭터 스토리에도 올린다 (쌩얼 사진은 이 사람에게만 보낸 것이라 올리지 않는다)
+    if (story && !reused && meta.makeup !== "bare") {
       await addStory({
         characterId: c.id,
         date: todayKST(),
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
         image: url,
       });
     }
-    return Response.json({ url, reused }, { status: 201 });
+    return Response.json({ url, reused, makeup: meta.makeup, captionHint: meta.captionHint }, { status: 201 });
   } catch (err) {
     console.error("사진 생성 실패", err instanceof Error ? err.message : err);
     const status = (err as { status?: number }).status === 429 ? 429 : 502;

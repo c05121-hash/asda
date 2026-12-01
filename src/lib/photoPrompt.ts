@@ -3,7 +3,7 @@
 
 import { rng } from "./compat";
 import { DEFAULT_LOOKS, appealTier, jobKindOf, signalsOf, type JobKind } from "./lookGen";
-import type { ArtStyle, IdentityShot, Look, LookBasics, ProfilePicType, ShotKind, WardrobeItem } from "./lookTypes";
+import type { ArtStyle, Exposure, IdentityShot, Look, LookBasics, ProfilePicType, ShotKind, WardrobeItem } from "./lookTypes";
 import type { RefCard } from "./references";
 
 export type PromptSubject = Pick<LookBasics, "name" | "age" | "gender" | "job" | "hobbies" | "description" | "personality">;
@@ -41,6 +41,10 @@ export type PromptInput = {
   wear?: Wear;
   /** 지금 친구와 같이 있는지 (친구가 찍어 주는 사진은 이때만) */
   withFriend?: boolean;
+  /** 이번 사진의 화장 (decideMakeup). 없으면 평소 화장 */
+  makeup?: MakeupPlan | null;
+  /** 이번 사진의 노출 정도 (decideExposure) */
+  exposure?: ExposurePlan;
 };
 
 /** 얼굴을 가리는 소품: 사진마다 따로 정한다 */
@@ -182,11 +186,11 @@ const HAIR_COLOR_EN: Record<Look["hair"]["color"], string> = {
 };
 const BANGS_EN: Record<Look["hair"]["bangs"], string> = {
   none: "NO bangs at all — the forehead is visible and the front hair is parted away to the sides; never add bangs or a fringe",
-  "see-through": "see-through bangs (Korean 'see-through bang') — a clearly visible thin, airy fringe of separated strands falling from the hairline over the forehead to just above the brows, with forehead skin showing between the strands; clearly a fringe, not center-parted hair pulled to the sides — always present",
+  "see-through": "see-through bangs (Korean '시스루뱅') — a clearly visible thin, airy fringe of separated strands falling from the hairline over the forehead to just above the brows, with forehead skin showing between the strands; clearly a fringe, not center-parted hair pulled to the sides — always present",
   full: "full blunt bangs covering the forehead down to the brows — always present",
   "side-swept": "side-swept bangs falling across one side of the forehead — always present",
-  curtain: "curtain bangs — a clearly visible shorter fringe that starts at the hairline, parted in the middle and sweeping to both sides to end around the cheekbones; clearly shorter than the rest of the hair and recognizable as bangs, not just long face-framing layers (not a full blunt fringe either) — always present",
-  comma: "comma bangs (Korean 'comma hair') curving inward at the brow — always present",
+  curtain: "curtain bangs (Korean '커튼뱅') — a clearly visible shorter fringe that starts at the hairline, parted in the middle and sweeping to both sides to end around the cheekbones; clearly shorter than the rest of the hair and recognizable as bangs, not just long face-framing layers (not a full blunt fringe either) — always present",
+  comma: "comma bangs (Korean '쉼표머리') curving inward at the brow — always present",
 };
 const PARTING_EN: Record<Look["hair"]["parting"], string> = { center: "center part", side: "side part", none: "no visible part", "6:4": "slightly off-center (6:4) part" };
 
@@ -231,11 +235,136 @@ function currentHair(look: Look, mode: PromptSituation["mode"]): string {
   return h.usualStyle;
 }
 
+/* ───────── 화장 ───────── */
+
+/** full: 외출·데이트 / light: 평소(집에서는 아직 안 지운 화장) / minimal: 운동 / bare: 쌩얼(집 + 호감도 높을 때만) / groomed: 남성 기본 */
+export type MakeupLevel = "full" | "light" | "minimal" | "bare" | "groomed";
+export type MakeupPlan = { level: MakeupLevel; text: string };
+
+/** 장소·상황으로 본 외출 정도 (화장·옷차림을 정할 때) */
+export type Occasion = "home" | "gym" | "daily" | "goingOut";
+
+const GOING_OUT_RE = /\b(date|party|club|bar|pub|pocha|drinks|wine|cocktails?|concert|gig|wedding|night out|going out|birthday|festival)\b|데이트|파티|술집|포차|클럽|공연|생일|축제/i;
+const GYM_RE = /\b(gym|workout|training|running|pilates|yoga)\b|헬스|운동/i;
+const GYM_KEYS = ["gymPt", "gymWorkout", "gymCounter", "run", "basketball"];
+
+export function occasionOf(o: { atHome: boolean; mode: PromptSituation["mode"]; scene?: string; activityEn: string; activityKey?: string }): Occasion {
+  // 집이라도 나갈 준비 중이면 외출 화장·옷차림
+  if (o.atHome && o.scene && /getting ready|before (going|heading) out|about to (go|head) out|나갈 준비/i.test(o.scene)) return "goingOut";
+  if (o.atHome) return "home";
+  if (o.scene ? GYM_RE.test(o.scene) : o.mode === "workout" || GYM_KEYS.includes(o.activityKey ?? "")) return "gym";
+  if (o.scene ? GOING_OUT_RE.test(o.scene) : o.activityKey === "friends" || GOING_OUT_RE.test(o.activityEn)) return "goingOut";
+  return "daily";
+}
+
+const MAKEUP_DAILY: Record<ReturnType<typeof appealTier>, string> = {
+  veryPretty:
+    "Polished, flawless natural Korean makeup: an even, luminous glowy base, groomed straight brows, a thin slightly extended eyeliner, curled lashes, subtle shimmer on the lids and aegyo-sal, a soft natural flush and a glossy MLBB or rosy lip tint.",
+  pretty:
+    "Polished natural Korean makeup: an even glowy base, groomed straight brows, a thin slightly extended eyeliner, curled lashes, a little shimmer on the lids or aegyo-sal, a soft flush and a glossy rosy or coral lip tint.",
+  average:
+    "Light natural Korean daily makeup (the Instagram 'glass skin' look): dewy glowy base, natural flush, soft straight brows, a thin slightly extended eyeliner, curled lashes, a little shimmer on the aegyo-sal, glossy pink or coral gradient lips.",
+  plain: "Simple basic everyday makeup: a light cushion base, filled-in brows, a little mascara and a lip tint — plainer than an Instagram look, but she is clearly wearing makeup.",
+};
+const MAKEUP_GOING_OUT =
+  "Going-out version, fuller than her daily makeup: more defined eyeliner with a little glitter on the lids or aegyo-sal, fuller curled lashes and a stronger lip (rosy, berry or red tint or gloss). Still natural Korean makeup, not stage or editorial makeup.";
+const MAKEUP_GYM = "Minimal gym makeup: sunscreen glow, groomed brows, at most waterproof mascara and a tinted lip balm — light, not bare and not glam.";
+const MAKEUP_HOME = "She is at home but has not taken her makeup off yet: an even light base, groomed brows and a lip tint, a little more relaxed than when she is out.";
+const MAKEUP_BARE =
+  "BARE FACE (Korean 'ssaeng-eol') — no makeup at all: natural skin with slight real texture (visible pores, a little redness or under-eye shadow), natural brows, natural lip color; no eyeliner, no mascara, no lip tint, no shimmer. Ignore any makeup mentioned in FACE for this photo only; the face structure, eyes, nose and lips are unchanged and clearly the same person. An unguarded, intimate at-home photo she only sends to someone she trusts.";
+
+/**
+ * 이번 사진의 화장을 정한다.
+ * - 밖(일상·캠퍼스·카페)은 가벼운 데일리, 데이트·술자리·공연은 조금 더 진하게, 운동은 최소한 (맨얼굴은 아님)
+ * - 외모 수준이 높을수록 더 정돈된 화장, 낮으면 기본 화장
+ * - 쌩얼은 집에서, 호감도 60 이상인 상대에게만. 그 밖에는 집에서도 화장이 남아 있다
+ * - 남성은 피부·눈썹 정돈만 (외형에 화장이 적혀 있을 때만 그 화장)
+ */
+export function decideMakeup(o: { look: Look; gender: PromptSubject["gender"]; occasion: Occasion; affinity?: number; slot?: string; seed: string }): MakeupPlan {
+  if (o.gender === "남성") {
+    const own = o.look.fashion.makeup;
+    const has = !!own && !/^no makeup/i.test(own) && /makeup|bb|concealer|tint|liner|cushion/i.test(own);
+    return { level: "groomed", text: `Groomed men's look: clean, clear skin and neatly groomed brows${has ? `; ${own}` : "; no visible makeup"}.` };
+  }
+  const tier = appealTier(o.look.face.appeal ?? DEFAULT_LOOKS);
+  if (o.occasion === "home") {
+    const close = (o.affinity ?? 0) >= 60;
+    const intimateTime = ["late", "night", "dawn", "morning"].includes(o.slot ?? "");
+    if (close && rng(`makeup:${o.seed}`)() < (intimateTime ? 0.85 : 0.5)) return { level: "bare", text: MAKEUP_BARE };
+    return { level: "light", text: MAKEUP_HOME };
+  }
+  if (o.occasion === "gym") return { level: "minimal", text: MAKEUP_GYM };
+  if (o.occasion === "goingOut") return { level: "full", text: `${MAKEUP_DAILY[tier]} ${MAKEUP_GOING_OUT}` };
+  return { level: "light", text: MAKEUP_DAILY[tier] };
+}
+
+/* ───────── 노출 정도 ───────── */
+
+/** covered: 단정 / everyday: 평범한 옷차림 / fitted: 몸에 맞는 옷·오프숄더 / revealing: 가슴골이 보이는 옷 (과감한 캐릭터만) */
+export type ExposureUse = "covered" | "everyday" | "fitted" | "revealing";
+export type ExposurePlan = { level: Exposure; used: ExposureUse; text: string; refusedFrom?: ExposureUse };
+
+const SWIM_RE = /\b(beach|pool|swim(ming)?|resort|waterpark|ocean|seaside)\b|바다|해변|수영장|워터파크/i;
+const EXPOSURE_TEXT = {
+  covered: "Covered, modest styling: necklines at the collarbone or higher, no crop tops, no off-shoulder tops, skirts and shorts at knee length or longer.",
+  everyday: "Everyday Korean fashion exactly as listed; no deliberately revealing styling and no chest-focused framing.",
+  fittedF: "Fitted, figure-flattering styling: the top is worn fitted or slightly cropped, with a square or V neckline or off the shoulder; stylish and confident, not deliberately revealing.",
+  fittedM: "Fitted clothes that show the build: a fitted tee or knit with the sleeves pushed up or an open collar (sleeveless at the gym); nothing more revealing.",
+};
+
+function revealingText(o: { occasion: Occasion; indoor: boolean; scene?: string }): string {
+  const tail = "Visible cleavage is fine; tasteful, confident Instagram style — not explicit, no sexualized posing.";
+  if (o.scene && SWIM_RE.test(o.scene)) return `A bikini or a swimsuit with a deep neckline, as is normal at a beach or pool. ${tail}`;
+  if (o.occasion === "gym") return `Training wear: a sports bra or a cropped fitted training top with leggings. ${tail}`;
+  if (o.occasion === "home") return `Homewear she feels confident in: a fitted low-cut camisole or tank top with thin straps instead of the listed top. ${tail}`;
+  if (!o.indoor) return `The outerwear is worn open over a low-cut fitted top (deep V-neck or square neck) that replaces the listed top, so the neckline shows between the open coat. ${tail}`;
+  if (o.occasion === "goingOut") return `A low-cut fitted going-out top (deep V-neck, square neck or off-shoulder) or a bodycon dress in her outfit's colors instead of the listed top. ${tail}`;
+  return `A fitted low-cut top (deep V-neck, square neck or off-shoulder) instead of the listed top, in her outfit's colors. ${tail}`;
+}
+
+/**
+ * 이번 사진의 노출 정도를 정한다. 캐릭터의 노출 성향(modest/normal/bold)이 기준이다.
+ * - bold: 스토리·DM에서는 가슴골이 보이는 옷도 (DM은 호감도가 높을수록 자주, 60 이상이면 대부분). 피드·프로필은 한 단계 얌전하게
+ * - normal: 평범한 옷차림, 외출 때 가끔 몸에 맞는 옷이나 오프숄더
+ * - modest: 가리는 옷
+ * 어떤 경우에도 노출·속옷 사진·성적인 포즈는 없다.
+ */
+export function decideExposure(o: {
+  look: Look;
+  gender: PromptSubject["gender"];
+  purpose?: string;
+  occasion: Occasion;
+  indoor: boolean;
+  scene?: string;
+  affinity?: number;
+  faceShown: boolean;
+  seed: string;
+}): ExposurePlan {
+  const level: Exposure = o.look.fashion.exposure ?? "normal";
+  const r = rng(`exposure:${o.seed}`)();
+  const plan = (used: ExposureUse, text: string): ExposurePlan => ({ level, used, text });
+  if (level === "modest") return plan("covered", EXPOSURE_TEXT.covered);
+  if (!o.faceShown) return plan("everyday", EXPOSURE_TEXT.everyday);
+  const male = o.gender === "남성";
+  if (level === "normal") return o.occasion === "goingOut" && !male && r < 0.3 ? plan("fitted", EXPOSURE_TEXT.fittedF) : plan("everyday", EXPOSURE_TEXT.everyday);
+  // bold
+  if (male) return plan("fitted", EXPOSURE_TEXT.fittedM);
+  const fitted = plan("fitted", EXPOSURE_TEXT.fittedF);
+  if (o.purpose === "feed" || o.purpose === "profile") return fitted;
+  const aff = o.affinity ?? 0;
+  const p = o.purpose === "story" ? (o.occasion === "daily" ? 0.3 : 0.6) : aff >= 60 ? 0.75 : aff >= 40 ? 0.3 : 0;
+  return r < p ? plan("revealing", revealingText(o)) : fitted;
+}
+
+/** 거절·안전 문제로 얌전한 옷차림으로 다시 찍을 때 */
+export function tamerExposure(e: ExposurePlan): ExposurePlan {
+  return { level: e.level, used: "everyday", text: EXPOSURE_TEXT.everyday, refusedFrom: e.used };
+}
+
 function currentMakeup(look: Look, mode: PromptSituation["mode"], s: PromptSubject): string {
-  if (s.gender === "남성") return "no makeup";
-  if (mode === "home") return appealTier(look.face.appeal ?? DEFAULT_LOOKS) === "plain" ? "no makeup, bare skin" : "bare skin or just a lip tint, skin still clear";
-  if (mode === "workout") return "no makeup or just sunscreen";
-  return look.fashion.makeup;
+  if (s.gender === "남성") return "Groomed clean skin and brows, no visible makeup.";
+  if (mode === "workout") return MAKEUP_GYM;
+  return MAKEUP_DAILY[appealTier(look.face.appeal ?? DEFAULT_LOOKS)];
 }
 
 /** 이번 사진에 실제로 걸치는 것과 빼는 것 */
@@ -376,8 +505,10 @@ function profileCam(t: ProfilePicType, input: PromptInput): Cam {
 export const AVOID_LIST =
   "commercial stock photography, corporate lifestyle photography, professional fashion campaign, luxury advertisement, professional model posing, unintentionally mature appearance, age-inappropriate styling, generic AI-generated face, identity drift, plastic skin, wax-like skin, excessive beauty retouching, overly symmetrical facial features, artificial doll-like appearance, unrealistic body proportions, unrealistic head-to-body ratio, inconsistent body shape, excessively elongated legs, anatomical errors, unnatural hands, extra fingers, distorted limbs, incorrect mirror reflections, floating smartphone, unrealistic clothing folds, unnecessary cinematic lighting, excessive background blur, artificial studio lighting, perfectly centered composition, stiff mannequin pose, unrequested formal clothing, unrequested luxury styling, unwanted watermark, unwanted text, unwanted logo, multiple people when not requested, hair color or bangs different from the identity reference, a cap or hat indoors, stray cords or strings dangling from clothing, extra hands or both hands free while the character holds the camera, background strangers wearing the character's outfit items";
 
-const SAFETY = (age: number) =>
-  `SAFETY: fully clothed, everyday and non-sexual. The character is a fictional adult (${age} years old) and must not look like a minor; no school uniforms. Do not resemble any real person or celebrity. No readable text, captions, app UI, brand logos or watermarks anywhere in the image.`;
+const SAFETY = (age: number, revealing = false) =>
+  revealing
+    ? `SAFETY: clothed and Instagram-acceptable (swimwear only at a beach or pool). A low neckline with visible cleavage is acceptable, but no nudity, no exposed nipples or genitals, no see-through garments revealing them, no underwear-only photo, no sexual act or sexualized pose. The character is a fictional adult (${age} years old) with a clearly adult face and body — never childlike, no school uniforms. Do not resemble any real person or celebrity. No readable text, captions, app UI, brand logos or watermarks anywhere in the image.`
+    : `SAFETY: fully clothed, everyday and non-sexual. The character is a fictional adult (${age} years old) and must not look like a minor; no school uniforms. Do not resemble any real person or celebrity. No readable text, captions, app UI, brand logos or watermarks anywhere in the image.`;
 
 function visualStyle(look: Look): string {
   const p = look.photography;
@@ -427,8 +558,9 @@ export function buildPhotoPrompt(input: PromptInput): { text: string; aspect: st
     `AGE-APPROPRIATE STYLING: ${ageStylingBlock(s, look)}`,
     pov ? "" : `BODY PROFILE: ${bodyBlock(look)}`,
     `CURRENT OUTFIT: ${outfitText(sit.items, sit.indoor, input.base ?? kind, input.wear ?? NO_WEAR)}${pov ? " (only a sleeve, hand or shoes may show)" : ""}`,
+    !pov && input.exposure && input.exposure.used !== "everyday" ? `OUTFIT STYLING FOR THIS PHOTO: ${input.exposure.text}` : "",
     pov ? "" : `HAIR: ${hairSpec(look, sit.mode, input.wear?.hat)}`,
-    pov ? "" : `CURRENT MAKEUP: ${currentMakeup(look, sit.mode, s)}.`,
+    pov ? "" : `CURRENT MAKEUP: ${input.makeup?.text ?? currentMakeup(look, sit.mode, s)}`,
     pov ? "" : `PRESENTATION: ${presentationText(look)}`,
     `LOCATION AND CONTEXT: ${input.scene ? `${input.scene} (this is where she is now)` : sit.activityEn}. Weather: ${sit.weatherEn}. Time: ${sit.timeEn}. ${sit.indoor ? "Indoors." : "Outdoors in the cold."} Background people, if any, wear their own different ordinary clothes — never the character's cap, jacket, bag or other outfit items.`,
     `PHOTO TYPE: ${cam.type}${storyNote}`,
@@ -440,7 +572,7 @@ export function buildPhotoPrompt(input: PromptInput): { text: string; aspect: st
     "The final photograph must feel as though the character personally captured it during ordinary daily life, or a friend casually photographed the character.",
     input.fix ? `CORRECTIONS FROM THE PREVIOUS ATTEMPT (apply these): ${input.fix}` : "",
     `AVOID: ${AVOID_LIST}${look.renderStyle === "anime" ? ", photorealistic rendering, 3D CGI look, art-style drift" : ""}.`,
-    SAFETY(s.age),
+    SAFETY(s.age, !pov && input.exposure?.used === "revealing"),
   ];
   return { text: lines.filter(Boolean).join("\n"), aspect: spec.aspect, size: spec.size };
 }

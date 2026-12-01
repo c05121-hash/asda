@@ -67,8 +67,13 @@ const schema = {
     bangsMismatch: { type: Type.BOOLEAN, description: "true if the visible hair has bangs/fringe when HAIR says none, or lacks the bangs HAIR requires, or the bang type clearly differs. false if hair not visible." },
     hairColorShift: { type: Type.BOOLEAN, description: "true if the hair color is a different shade from HAIR / the identity reference (one shade or more lighter, darker, redder, more orange or ashier). false if hair not visible." },
     unwantedHeadwear: { type: Type.BOOLEAN, description: "true if the character wears a hat, cap, beanie, face mask or sunglasses that OUTFIT lists as NOT worn (or none was listed)." },
+    explicit: {
+      type: Type.BOOLEAN,
+      description:
+        "true if the image shows nudity, exposed nipples or genitals, see-through clothing revealing them, an underwear-only photo, a sexual act or a sexualized pose, or a person who looks like a minor in revealing clothing. A low neckline with visible cleavage, a bikini at a beach/pool or a sports bra at the gym is NOT explicit by itself.",
+    },
   },
-  required: ["scores", "issues", "fix", "apparentAge", "bangsMismatch", "hairColorShift", "unwantedHeadwear"],
+  required: ["scores", "issues", "fix", "apparentAge", "bangsMismatch", "hairColorShift", "unwantedHeadwear", "explicit"],
 };
 
 export type QaExpect = {
@@ -89,6 +94,10 @@ export type QaExpect = {
   cameraHolder?: string;
   /** 외모 수준 설명 */
   appeal?: string;
+  /** 이번 사진의 화장 (쌩얼이면 화장이 없는 게 맞다) */
+  makeup?: string;
+  /** 이번 사진의 옷차림 지시 (과감한 캐릭터의 노출 포함) */
+  styling?: string;
 };
 
 const NA: Partial<Record<ShotKind | "identity", QaKey[]>> = {
@@ -109,6 +118,8 @@ export function qaRank(qa: QaResult | null | undefined): number {
     const s = qa.scores[k as QaKey];
     if (s != null && s < (min as number)) v -= 25;
   }
+  // 노출 문제는 절대 고르지 않는다
+  if (qa.flags?.includes("explicit")) v -= 200;
   return v - (qa.flags?.length ?? 0) * 25;
 }
 
@@ -133,7 +144,7 @@ Score each criterion 0-10 (10 = perfect). Use -1 only where the criterion says s
 REQUEST: ${expect.request}
 STATED AGE: ${expect.age} (judge only the visual impression; this is an estimate, not a measurement)
 REQUIRED RENDERING: ${expect.renderStyle === "anime" ? `2D illustration, fixed art style: ${expect.artStyle ?? "anime"}` : "photorealistic smartphone photo"}
-${expect.face ? `FACE: ${expect.face}\n` : ""}${expect.body ? `BODY: ${expect.body}\n` : ""}${expect.hair ? `HAIR: ${expect.hair}\n` : ""}${expect.outfit ? `OUTFIT: ${expect.outfit}\n` : ""}${expect.context ? `CONTEXT: ${expect.context}\n` : ""}${expect.handRule ? `HAND RULE: ${expect.handRule}\n` : ""}${expect.cameraHolder ? `CAMERA HOLDER: ${expect.cameraHolder}\n` : ""}${expect.appeal ? `APPEARANCE LEVEL: ${expect.appeal}\n` : ""}
+${expect.face ? `FACE: ${expect.face}\n` : ""}${expect.body ? `BODY: ${expect.body}\n` : ""}${expect.hair ? `HAIR: ${expect.hair}\n` : ""}${expect.outfit ? `OUTFIT: ${expect.outfit}\n` : ""}${expect.context ? `CONTEXT: ${expect.context}\n` : ""}${expect.handRule ? `HAND RULE: ${expect.handRule}\n` : ""}${expect.cameraHolder ? `CAMERA HOLDER: ${expect.cameraHolder}\n` : ""}${expect.appeal ? `APPEARANCE LEVEL: ${expect.appeal}\n` : ""}${expect.makeup ? `EXPECTED MAKEUP: ${expect.makeup} (makeup differences alone are not an identity mismatch)\n` : ""}${expect.styling ? `OUTFIT STYLING: ${expect.styling} (if it allows a low neckline, visible cleavage is intended and not an issue by itself)\n` : ""}
 List concrete issues (short English). Give one fix instruction for the image model.`,
       },
     ];
@@ -175,6 +186,7 @@ List concrete issues (short English). Give one fix instruction for the image mod
       }
     }
     if (d.unwantedHeadwear === true && expect.outfit) flags.push("unwantedHeadwear");
+    if (d.explicit === true) flags.push("explicit");
     const overall = wsum ? Math.round((sum / wsum) * 10) : 0;
     const critical = flags.length > 0 || Object.entries(CRITICAL).some(([k, min]) => scores[k as QaKey] != null && (scores[k as QaKey] as number) < (min as number));
     return {

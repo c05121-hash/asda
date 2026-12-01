@@ -16,6 +16,10 @@ const schema = z.object({
   slot: z.enum(SLOTS).optional(),
   /** 이 구도 카드로 (references.ts의 id) */
   card: z.string().trim().max(60).optional(),
+  /** 이 호감도의 DM이라고 보고 찍는다 (쌩얼·노출 정도 확인용) */
+  affinity: z.number().int().min(0).max(100).optional(),
+  /** 어디에 올리는 사진처럼 찍을지 (노출 정도가 달라진다. 기본: DM처럼) */
+  as: z.enum(["dm", "story", "feed"]).optional(),
 });
 
 // 사진 종류 하나를 미리 만들어 보고 품질 점수를 확인한다 (외형 편집 화면용). 30초~1분 걸린다.
@@ -28,12 +32,15 @@ export async function POST(req: Request, ctx: RouteContext<"/api/looks/[id]/prev
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
   try {
-    const { url, meta } = await takePhoto(c, { ...parsed.data, purpose: "preview" });
+    const { as, ...rest } = parsed.data;
+    const { url, meta } = await takePhoto(c, { ...rest, purpose: as ?? "preview" });
     return Response.json(
       {
         url,
         qa: meta.qa,
         attempts: meta.attempts,
+        makeup: meta.makeup,
+        exposure: meta.exposure,
         // 프롬프트·참고 이미지는 개발자 도구에서만
         ...(isDevTools() ? { meta: { id: meta.id, prompt: meta.prompt, refs: meta.refs, cards: meta.cards, model: meta.model, ms: meta.ms } } : {}),
       },

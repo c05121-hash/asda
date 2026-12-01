@@ -28,7 +28,10 @@ export async function generateIdentityShot(shot: IdentityShot, s: IdentitySubjec
   const base = buildIdentityPrompt(shot, s, look, Boolean(front));
   let best: ShotResult | null = null;
   let fix = "";
-  for (let n = 0; n <= maxRetries(); n++) {
+  // 정면은 이후 모든 사진의 머리 기준이라 머리(특히 앞머리)를 더 엄격하게 보고 한 번 더 기회를 준다
+  const strictHair = shot === "front";
+  const rank = (qa: QaResult | null) => qaRank(qa) - (strictHair && qa && (qa.scores.hairMatch ?? 10) < 8 ? 15 : 0);
+  for (let n = 0; n <= maxRetries() + (strictHair ? 1 : 0); n++) {
     const text = fix ? `${base.text}\nCORRECTIONS FROM THE PREVIOUS ATTEMPT (apply these): ${fix}` : base.text;
     const res = await generateImage([...images.map((b) => inlineWebp(b)), { text }], base.aspect);
     const bytes = await sharp(res.bytes).resize(base.size[0], base.size[1], { fit: "cover" }).webp({ quality: 86 }).toBuffer();
@@ -46,9 +49,10 @@ export async function generateIdentityShot(shot: IdentityShot, s: IdentitySubjec
         })
       : null;
     const cur: ShotResult = { bytes, prompt: text, model: res.model, qa, ms: res.ms, tries: res.tries };
-    if (!best || qaRank(qa) > qaRank(best.qa)) best = cur;
-    if (!qa || qa.pass) break;
-    fix = qa.fix || qa.issues.join("; ");
+    if (!best || rank(qa) > rank(best.qa)) best = cur;
+    const hairOk = !strictHair || !qa || (qa.scores.hairMatch ?? 10) >= 8;
+    if (!qa || (qa.pass && hairOk)) break;
+    fix = `${hairOk ? "" : `The hair must match HAIR exactly — ${look.hair.bangs === "none" ? "no bangs at all" : `the ${look.hair.bangs} bangs clearly visible over the forehead`}, same color shade and parting. `}${qa.fix || qa.issues.join("; ")}`;
   }
   return best!;
 }

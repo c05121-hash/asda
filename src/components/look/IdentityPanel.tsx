@@ -13,7 +13,7 @@ type Props = {
 
 const btn = "min-h-10 rounded-lg border border-line px-3 text-sm text-paper hover:bg-ink-raised disabled:opacity-50";
 
-const QA_FLAG_LABEL: Record<string, string> = { bangsMismatch: "앞머리 불일치", hairColorShift: "머리색 변화", unwantedHeadwear: "쓰지 않아야 할 모자·마스크" };
+const QA_FLAG_LABEL: Record<string, string> = { bangsMismatch: "앞머리 불일치", hairColorShift: "머리색 변화", unwantedHeadwear: "쓰지 않아야 할 모자·마스크", explicit: "노출 문제" };
 
 /** 품질 점수 표 (0~10, 해당 없음은 —) */
 export function QaScores({ qa }: { qa: QaResult | null }) {
