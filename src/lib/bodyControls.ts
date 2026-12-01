@@ -3,8 +3,8 @@
 // 순수 함수만 있으므로 서버·클라이언트 어디서나 쓸 수 있다.
 
 import type { Gender } from "./compat";
-import { BMI_RANGE, generateLook, MUSCLE_RANGE, overrideHair, SHAPE_ADJ, validateBody } from "./lookGen";
-import { BODY_DIMS, BODY_TYPES, CUP_DIFF, CUPS, UNDERBUSTS, type Body, type BodyDim, type BodyLevel, type BodyType, type Cup, type Hair, type Look, type LookBasics } from "./lookTypes";
+import { BMI_RANGE, generateLook, MUSCLE_RANGE, normalizeFace, overrideHair, SHAPE_ADJ, validateBody } from "./lookGen";
+import { BODY_DIMS, BODY_TYPES, CUP_DIFF, CUPS, UNDERBUSTS, type Body, type BodyDim, type BodyLevel, type BodyType, type Cup, type Face, type Hair, type Look, type LookBasics } from "./lookTypes";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const isF = (g: Gender | undefined) => g !== "남성";
@@ -143,14 +143,17 @@ export function applyBodyControls(
 /** AI 세팅이 정한 외모(키·몸무게·몸매·단계·속옷 사이즈·머리)로 외형 전체를 만든다 */
 export function lookFromAppearance(
   basics: LookBasics,
-  a: { heightCm: number; weightKg: number; figure: number; levels: Partial<Record<BodyDim, BodyLevel>>; underbustCm?: number; cup?: Cup; hair: Partial<Pick<Hair, "length" | "color" | "bangs" | "texture">> },
+  a: { heightCm: number; weightKg: number; figure: number; levels: Partial<Record<BodyDim, BodyLevel>>; underbustCm?: number; cup?: Cup; hair: Partial<Pick<Hair, "length" | "color" | "bangs" | "texture">>; face?: Partial<Face> },
   seed: string,
 ): Look {
   const broad = a.levels.shoulder === "high" || (basics.gender === "남성" && a.levels.chest === "high");
   const bodyType = pickBodyType(a.weightKg / (a.heightCm / 100) ** 2, basics.gender, undefined, broad && a.figure >= 60);
   const { look } = generateLook(basics, { seed, overrides: { heightCm: a.heightCm, weightKg: a.weightKg, bodyType } });
   const { body } = applyBodyControls(look.body, { figure: a.figure, levels: a.levels, underbustCm: a.underbustCm, cup: a.cup }, { gender: basics.gender, age: basics.age });
-  return { ...look, body, hair: overrideHair(look.hair, a.hair, basics) };
+  // 얼굴: 서술에서 정한 값만 덮어쓰고(외모 수준 기준 얼굴로 바뀌지 않게) 묘사를 다시 만든다
+  const facePatch = Object.fromEntries(Object.entries(a.face ?? {}).filter(([, v]) => v !== undefined && v !== "")) as Partial<Face>;
+  const face = normalizeFace({ ...look.face, ...facePatch }, { ...basics, looks: facePatch.appeal ?? basics.looks });
+  return { ...look, body, face, hair: overrideHair(look.hair, a.hair, basics) };
 }
 
 /** 화면에 보여 줄 몸매 단어 */

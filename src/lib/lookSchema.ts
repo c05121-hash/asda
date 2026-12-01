@@ -16,6 +16,7 @@ import {
   EYE_TILTS,
   EYELIDS,
   FACE_SHAPES,
+  FACE_SIZES,
   FASHION_STYLES,
   FAT_DISTRIBUTIONS,
   FRAME_TYPES,
@@ -107,6 +108,8 @@ export const faceSchema = z.object({
   impression: str(40),
   faceType: z.enum(FACE_TYPES),
   appeal: num(0, 100).optional(),
+  size: z.enum(FACE_SIZES).optional(),
+  vibe: str(200).optional(),
   description: str(2000).optional().default(""),
 });
 

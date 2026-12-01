@@ -15,6 +15,7 @@ import {
   type Cup,
   type Exposure,
   type Face,
+  type FaceSize,
   type FashionProfile,
   type FashionStyle,
   type Freq,
@@ -460,22 +461,24 @@ function ageBand(age: number) {
   return age <= 25 ? "early-to-mid-20s" : age <= 29 ? "late-20s" : age <= 39 ? "30-something" : `${age}-year-old`;
 }
 
+// 외모 수준 묘사는 "얼마나 예쁘고 다듬어졌는지"만 말한다. 눈·쌍꺼풀·입술·얼굴형·얼굴 크기 같은 구조는 넣지 않는다
+// (넣으면 사용자가 고른 무쌍·작은 얼굴·분위기와 부딪혀 매번 같은 얼굴이 나온다)
 const MID_F =
-  "youthful Korean Instagram-selfie prettiness: clear, bright 'glass skin' with a natural flush on the cheeks; a soft oval-to-round small face with a small chin; large clear eyes (double lids or a soft inner fold) with visible aegyo-sal (the small puffy fold under the eyes); soft straight brows; glossy pink or coral gradient lips; light natural Korean daily makeup";
-const MID_M = "pale clear skin; soft refined features with a slim jaw; large double-lid eyes; light natural lip color; a messy soft black fringe falling over the brows";
+  "youthful Korean Instagram-selfie prettiness: clear, bright 'glass skin' with a natural flush on the cheeks, well-balanced harmonious features, neat brows, glossy natural lip color and light natural Korean daily makeup";
+const MID_M = "clear skin, neat well-balanced features, tidy brows and light everyday grooming";
 const HIGH_F =
-  "a striking, memorable 'visual center' beauty that stands out at first glance: a very small face, a sharp V-line jaw with a slim pointed chin and a long slender neck; flawless luminous porcelain skin (fine natural texture still visible); large eyes with defined double lids and long lashes — slightly upturned cat-like or deep doe eyes — with a subtle eyeliner wing; a high straight nose bridge with a small refined tip; full, well-defined lips with a glossy rosy or berry tint; polished but natural makeup (soft contour, light shimmer on the lids); every feature delicate and refined, the eyes the clear focal point — the kind of face people turn to look at, yet still a real person";
-const HIGH_M = "a very small face, a sharp jaw, a high nose bridge, clear skin, deep double-lid eyes, neat or soft-fringe hair and model-like proportions";
+  "a striking, memorable 'visual center' beauty that stands out at first glance: flawless luminous skin (fine natural texture still visible), every feature refined and in perfect harmony, a slender neck, polished but natural makeup, the eyes the clear focal point — the kind of face people turn to look at, yet still a real person";
+const HIGH_M = "a strikingly handsome face: clear skin, refined well-defined features in perfect harmony, a slender neck and model-like proportions";
 
 /** 외모 수준에 맞는 묘사. 낮아도 존중하는 사실적인 묘사로 */
 export function appealText(appeal: number, b: Pick<LookBasics, "age" | "gender">): string {
   const F = gk(b) === "F";
   const who = `${ageBand(b.age)} Korean ${F ? "woman" : "man"}`;
   const a = /^[aeiou]/i.test(who) ? "an" : "a";
-  const real = "Still a real adult person in a natural phone photo — not a stage, magazine or ad look, and not resembling any real celebrity.";
+  const real = "Still a real adult person in a natural phone photo — not a stage, magazine or ad look, and not resembling any real celebrity. This level only sets how attractive and polished the person looks: the face STRUCTURE (face shape, eyes and eyelids, nose, lips, jaw, head size) and the mood stay exactly as described above.";
   switch (appealTier(appeal)) {
     case "plain":
-      return `APPEARANCE LEVEL (plain): an ordinary, plain-looking ${who} — average, slightly uneven features, a somewhat wide face with fuller cheeks, smaller eyes, ${F ? "simple basic makeup" : "no grooming beyond the basics"}, some natural skin texture. A real everyday person who is neat and clean; not a caricature, not unkempt, no exaggerated flaws.`;
+      return `APPEARANCE LEVEL (plain): an ordinary, plain-looking ${who} — average, slightly uneven and less harmonious features, ${F ? "simple basic makeup" : "no grooming beyond the basics"}, some natural skin texture. A real everyday person who is neat and clean; not a caricature, not unkempt, no exaggerated flaws. The face structure and head size stay exactly as described above.`;
     case "average":
       return `APPEARANCE LEVEL (typical pretty, mid): ${a} ${who} with ${F ? MID_F : MID_M}. ${real}`;
     case "pretty":
@@ -614,6 +617,8 @@ export function generateFace(b: LookBasics, seed: string): Face {
   applyAppeal(face, looksOf(b), F, r);
   face.ratio = r2(clamp({ oval: 1.38, round: 1.25, oblong: 1.5, square: 1.3, heart: 1.36, diamond: 1.4 }[face.shape] + normal(r, 0, 0.03), 1.2, 1.55));
   face.impression = `${pick(r, FACE_TYPE_KO[faceType])} ${faceType}`;
+  // 얼굴 크기: 여성은 거의 작은 얼굴(소두), 남성은 보통이 많다
+  face.size = F ? (r() < 0.85 ? "small" : "medium") : r() < 0.35 ? "small" : "medium";
   return normalizeFace(face, b);
 }
 
@@ -712,8 +717,21 @@ export function normalizeFace(face: Face, b: Pick<LookBasics, "age" | "gender" |
   x.ratio = r2(clamp(Number(x.ratio) || 1.35, 1.2, 1.55));
   x.asymmetry = String(x.asymmetry ?? "").slice(0, 120);
   x.impression = String(x.impression ?? "").slice(0, 40);
+  x.size = x.size ?? defaultFaceSize(b);
+  x.vibe = x.vibe ? String(x.vibe).slice(0, 200) : undefined;
   x.description = describeFace(x, b);
   return x;
+}
+
+/** 얼굴 크기를 정하지 않은 예전 외형: 여성은 작은 얼굴, 남성은 보통 */
+export const defaultFaceSize = (b: Pick<LookBasics, "gender">): FaceSize => (gk(b) === "F" ? "small" : "medium");
+
+/** 얼굴(머리) 크기 묘사: 이미지 모델이 얼굴을 크게 그리는 버릇을 막는다 */
+export function faceSizeText(size: FaceSize, F: boolean): string {
+  if (size === "small")
+    return `SMALL HEAD AND SMALL FACE (Korean '소두'): the head is clearly small relative to the shoulders and body — narrow face width (shoulders about ${F ? "2.3–2.5" : "2.4–2.6"} times the face width), compact jaw, about 8 heads tall in full-body shots; never an oversized head or a big, wide face, even in close selfies (no wide-angle enlargement of the face)`;
+  if (size === "large") return "a relatively large head and broad face for the body, about 6.8 heads tall";
+  return "an average-sized head in natural proportion to the shoulders, about 7.3 heads tall; not an oversized head";
 }
 
 function faceAgeCue(age: number) {
@@ -733,6 +751,8 @@ export function describeFace(x: Face, b: Pick<LookBasics, "age" | "gender" | "lo
     `${x.jawline} jawline with a ${x.chinLength} chin, ${x.cheekbones} cheekbones and ${x.cheekVolume} cheek volume; ${x.skinTone} skin, ${x.skinTexture}.`,
     x.marks.length ? `Distinctive marks: ${x.marks.join("; ")}.` : "",
     `Natural asymmetry: ${appealTier(x.appeal ?? looksOf(b)) === "plain" ? x.asymmetry : `${x.asymmetry} (barely noticeable)`}. Korean "${FACE_TYPE_EN[x.faceType]}" impression. Usual expression: ${x.defaultExpression}. ${faceAgeCue(b.age)}.`,
+    `Head size: ${faceSizeText(x.size ?? defaultFaceSize(b), gk(b) === "F")}.`,
+    x.vibe ? `Overall mood and vibe of the person (keep it in every photo through expression, gaze and styling): ${x.vibe}.` : "",
     appealText(x.appeal ?? looksOf(b), b),
   ]
     .filter(Boolean)

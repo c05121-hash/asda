@@ -14,6 +14,8 @@ import {
   EYE_TILTS,
   EYELIDS,
   FACE_SHAPES,
+  FACE_SIZE_LABEL,
+  FACE_SIZES,
   FASHION_STYLES,
   HAIR_COLORS,
   HAIR_LENGTHS,
@@ -31,6 +33,7 @@ import {
   THICKNESS3,
   type ArtStyle,
   type Exposure,
+  type FaceSize,
   type Look,
   type LookPart,
 } from "@/lib/lookTypes";
@@ -222,6 +225,7 @@ export default function AppearanceEditor({ value, onChange, basics, characterId,
                   onChange={(e) => set("face", { appeal: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))) })}
                 />
               </div>
+              {select("face", "size", FACE_SIZES, (v) => FACE_SIZE_LABEL[v as FaceSize])}
               {select("face", "faceType", FACE_TYPES, (v) => v)}
               {select("face", "shape", FACE_SHAPES)}
               {select("face", "eyeSize", SIZE3)}
@@ -247,6 +251,20 @@ export default function AppearanceEditor({ value, onChange, basics, characterId,
                   disabled={disabled || locked("face")}
                   maxLength={300}
                   onChange={(e) => set("face", { marks: e.target.value.split(",").map((m) => m.trim()).filter(Boolean).slice(0, 4) })}
+                  className={`mt-1 ${field}`}
+                />
+              </div>
+              <div className="col-span-full">
+                <label htmlFor={`${uid}-vibe`} className="text-xs text-mist">
+                  분위기 (모든 사진에 반영돼요)
+                </label>
+                <input
+                  id={`${uid}-vibe`}
+                  value={value.face.vibe ?? ""}
+                  disabled={disabled || locked("face")}
+                  maxLength={200}
+                  placeholder="예: 차갑고 도도한 도시적인 분위기, 눈빛이 날카로움"
+                  onChange={(e) => set("face", { vibe: e.target.value })}
                   className={`mt-1 ${field}`}
                 />
               </div>

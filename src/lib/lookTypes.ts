@@ -102,6 +102,10 @@ export const NOSE_TIPS = ["rounded", "button", "pointed", "slightly bulbous"] as
 export const JAWLINES = ["soft", "rounded", "defined", "angular", "v-line"] as const;
 export const SKIN_TONES = ["fair cool", "fair neutral", "light warm", "medium warm", "tan", "deep tan"] as const;
 export const SKIN_TEXTURES = ["clear with visible pores", "slightly oily t-zone", "dry patches", "a few faint acne marks", "light freckling", "clear, smooth with a natural glow", "slightly uneven tone with visible pores"] as const;
+/** 얼굴(머리) 크기: 몸에 비해 얼굴이 얼마나 큰지. 작음 = 소두 */
+export const FACE_SIZES = ["small", "medium", "large"] as const;
+export type FaceSize = (typeof FACE_SIZES)[number];
+export const FACE_SIZE_LABEL: Record<FaceSize, string> = { small: "작음 (소두)", medium: "보통", large: "큼" };
 export const EXPRESSIONS = ["calm neutral", "slight closed-mouth smile", "bright open smile", "subtle pout", "sleepy relaxed", "cool deadpan"] as const;
 
 export type Face = {
@@ -140,6 +144,10 @@ export type Face = {
   faceType: FaceType;
   /** 외모 수준 0~100 (만들 때 정해 둔다. 플레이어 수준에 맞춘 캐릭터는 낮을 수도 있다) */
   appeal?: number;
+  /** 얼굴(머리) 크기. 없으면 여성은 small, 남성은 medium */
+  size?: FaceSize;
+  /** 원하는 분위기 (자유 문장, 예: "차갑고 도도한 도시적 분위기"). 모든 사진에 반영한다 */
+  vibe?: string;
   description: string;
 };
 

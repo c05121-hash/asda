@@ -2,7 +2,7 @@ import "server-only";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { statsOf, type Character } from "./characters";
-import { BUILTIN_ART_STYLE, generateLook, normalizeLook, BUILTIN_LOOKS_FLOOR } from "./lookGen";
+import { BUILTIN_ART_STYLE, generateLook, normalizeFace, normalizeLook, BUILTIN_LOOKS_FLOOR } from "./lookGen";
 import { lookSchema } from "./lookSchema";
 import type { Look, LookBasics } from "./lookTypes";
 
@@ -84,7 +84,8 @@ export async function getLook(c: Character): Promise<Look> {
   if (saved) {
     // 실사↔2D는 캐릭터의 imageStyle을 따른다 (자동 변환 없음: 사용자가 바꾼 경우에만 달라진다)
     if (saved.renderStyle !== "realistic") return normalizeLook(saved, basicsOf(c)).look;
-    return saved;
+    // 얼굴 묘사는 불러올 때마다 다시 만든다 (얼굴 크기·분위기 같은 새 항목이 예전 외형에도 반영되게. 특징 값은 그대로)
+    return { ...saved, face: normalizeFace(saved.face, basicsOf(c)) };
   }
   const look = defaultLook(c);
   if (!isBuiltin(c)) await saveLook(c, look);

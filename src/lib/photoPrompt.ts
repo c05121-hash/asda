@@ -2,7 +2,7 @@
 // 목표: 광고·화보·스톡 사진이 아니라, 한국 인스타에 평범한 사람이 폰으로 올린 사진.
 
 import { rng } from "./compat";
-import { DEFAULT_LOOKS, appealTier, jobKindOf, signalsOf, type JobKind } from "./lookGen";
+import { DEFAULT_LOOKS, appealTier, faceSizeText, jobKindOf, signalsOf, type JobKind } from "./lookGen";
 import type { ArtStyle, Exposure, IdentityShot, Look, LookBasics, ProfilePicType, ShotKind, WardrobeItem } from "./lookTypes";
 import type { RefCard } from "./references";
 
@@ -225,7 +225,8 @@ export function hairCheckText(look: Look, mode?: PromptSituation["mode"]): strin
 
 function bodyBlock(look: Look): string {
   const b = look.body;
-  return `Approximate measurements (keep the proportions, numbers are a guide): ${b.heightCm} cm, ${b.weightKg} kg, shoulder width ~${b.shoulderWidthCm} cm, chest ~${b.chestCm} cm, waist ~${b.waistCm} cm, hips ~${b.hipCm} cm, thigh ~${b.thighCm} cm. ${b.description}`;
+  const size = look.face.size ?? (/woman/.test(b.description) ? "small" : "medium");
+  return `Approximate measurements (keep the proportions, numbers are a guide): ${b.heightCm} cm, ${b.weightKg} kg, shoulder width ~${b.shoulderWidthCm} cm, chest ~${b.chestCm} cm, waist ~${b.waistCm} cm, hips ~${b.hipCm} cm, thigh ~${b.thighCm} cm. ${b.description} HEAD: ${faceSizeText(size, !/man/.test(b.description))} (this overrides the heads-tall number above).`;
 }
 
 function currentHair(look: Look, mode: PromptSituation["mode"]): string {

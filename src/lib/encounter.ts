@@ -3,7 +3,33 @@ import { Type } from "@google/genai";
 import { builtinCharacters, type Character } from "./characters";
 import { ACTIVITIES } from "./events";
 import { getGemini, getModel } from "./gemini";
-import { BANGS, BODY_DIMS, BODY_LEVELS, CUPS, HAIR_COLORS, HAIR_LENGTHS, HAIR_TEXTURES, UNDERBUSTS, type BodyDim, type BodyLevel, type Cup, type Hair } from "./lookTypes";
+import { FACE_TYPES } from "./compat";
+import {
+  BANGS,
+  BODY_DIMS,
+  BODY_LEVELS,
+  CUPS,
+  EXPRESSIONS,
+  EYE_SHAPES,
+  EYE_TILTS,
+  EYELIDS,
+  FACE_SHAPES,
+  FACE_SIZES,
+  HAIR_COLORS,
+  HAIR_LENGTHS,
+  HAIR_TEXTURES,
+  JAWLINES,
+  LEVEL3,
+  SIZE3,
+  SKIN_TONES,
+  THICKNESS3,
+  UNDERBUSTS,
+  type BodyDim,
+  type BodyLevel,
+  type Cup,
+  type Face,
+  type Hair,
+} from "./lookTypes";
 import { describeProfile, type Encounter, type PlayerState } from "./player";
 
 const choiceSchema = {
@@ -118,8 +144,25 @@ const appearanceSchema = {
     hairColor: { type: Type.STRING, enum: [...HAIR_COLORS] },
     bangs: { type: Type.STRING, enum: [...BANGS] },
     hairTexture: { type: Type.STRING, enum: [...HAIR_TEXTURES] },
+    // 얼굴: 서술에 나온 얼굴·인상·분위기를 그대로
+    faceSize: { type: Type.STRING, enum: [...FACE_SIZES], description: "얼굴(머리) 크기. small 작은 얼굴(소두), medium 보통, large 큼. 서술에 없으면 여성은 small" },
+    faceType: { type: Type.STRING, enum: [...FACE_TYPES], description: "얼굴상" },
+    faceShape: { type: Type.STRING, enum: [...FACE_SHAPES], description: "얼굴형: oval 계란형, round 둥근형, oblong 긴 얼굴, square 각진형, heart 하트형, diamond 다이아몬드형" },
+    eyeSize: { type: Type.STRING, enum: [...SIZE3] },
+    eyeShape: { type: Type.STRING, enum: [...EYE_SHAPES], description: "almond 아몬드, round 동그란, narrow 가는, droopy 처진, upturned 올라간" },
+    eyelid: { type: Type.STRING, enum: [...EYELIDS], description: "monolid 무쌍, inner double 속쌍, double 쌍꺼풀, hooded 덮인 눈" },
+    eyeTilt: { type: Type.STRING, enum: [...EYE_TILTS], description: "눈꼬리: down 처짐, neutral 수평, up 올라감" },
+    noseHeight: { type: Type.STRING, enum: [...LEVEL3], description: "콧대 높이" },
+    lipThickness: { type: Type.STRING, enum: [...THICKNESS3] },
+    jawline: { type: Type.STRING, enum: [...JAWLINES], description: "soft 부드러운, rounded 둥근, defined 또렷한, angular 각진, v-line 브이라인" },
+    cheekVolume: { type: Type.STRING, enum: [...LEVEL3], description: "볼살" },
+    skinTone: { type: Type.STRING, enum: [...SKIN_TONES] },
+    expression: { type: Type.STRING, enum: [...EXPRESSIONS], description: "평소 표정" },
+    vibe: { type: Type.STRING, description: "사진에 드러나야 할 분위기를 영어 한 문장으로 (예: cold, chic and aloof city-girl aura with a sharp gaze). 서술의 분위기를 그대로" },
+    impression: { type: Type.STRING, description: "인상을 한국어 15자 이내로 (예: 도도한 고양이상)" },
+    appeal: { type: Type.INTEGER, description: "외모 수준 0~100. 서술에 '평범' 같은 말이 없으면 80~92" },
   },
-  required: ["heightCm", "weightKg", "figure", "shoulder", "waist", "hip", "thigh", "calf", "leg", "hairLength", "hairColor", "bangs", "hairTexture"],
+  required: ["heightCm", "weightKg", "figure", "shoulder", "waist", "hip", "thigh", "calf", "leg", "hairLength", "hairColor", "bangs", "hairTexture", "faceSize", "faceType", "faceShape", "eyeSize", "eyeShape", "eyelid", "eyeTilt", "jawline", "vibe", "impression"],
 };
 
 export type SetupAppearance = {
@@ -130,6 +173,7 @@ export type SetupAppearance = {
   underbustCm?: number;
   cup?: Cup;
   hair: Partial<Pick<Hair, "length" | "color" | "bangs" | "texture">>;
+  face: Partial<Pick<Face, "size" | "faceType" | "shape" | "eyeSize" | "eyeShape" | "eyelid" | "eyeTilt" | "noseHeight" | "lipThickness" | "jawline" | "cheekVolume" | "skinTone" | "defaultExpression" | "vibe" | "impression" | "appeal">>;
 };
 
 const setupSchema = {
@@ -167,6 +211,7 @@ ${
     : ""
 }- 반드시 만 19세 이상 성인. 서술에 더 어린 나이가 있어도 19세 이상으로 정하세요.
 - 현실에 있을 법한 직업과 취미, 뚜렷한 성격과 말투. 실존 인물이나 기존 작품 캐릭터를 따라 하지 마세요.
+- 얼굴(얼굴 크기·얼굴상·눈·코·입·턱선·피부·표정)과 분위기(vibe)도 서술에 나온 대로 정하세요. 서술에 "얼굴 작음", "소두", "차가운 분위기" 같은 말이 있으면 반드시 반영하세요.
 - appearance의 수치는 서로 모순되지 않게 (예: 마른 체형이면 키 대비 몸무게가 가볍게). 가슴 사이즈(underbust, cup)는 여성만, chest는 남성만 넣으세요.
 - 글은 모두 한국어로.${
     strict
@@ -225,6 +270,24 @@ function parseAppearance(a: Record<string, unknown> | undefined, gender: "남성
       color: pickOf(HAIR_COLORS, a.hairColor),
       bangs: pickOf(BANGS, a.bangs),
       texture: pickOf(HAIR_TEXTURES, a.hairTexture),
+    },
+    face: {
+      size: pickOf(FACE_SIZES, a.faceSize),
+      faceType: pickOf(FACE_TYPES, a.faceType),
+      shape: pickOf(FACE_SHAPES, a.faceShape),
+      eyeSize: pickOf(SIZE3, a.eyeSize),
+      eyeShape: pickOf(EYE_SHAPES, a.eyeShape),
+      eyelid: pickOf(EYELIDS, a.eyelid),
+      eyeTilt: pickOf(EYE_TILTS, a.eyeTilt),
+      noseHeight: pickOf(LEVEL3, a.noseHeight),
+      lipThickness: pickOf(THICKNESS3, a.lipThickness),
+      jawline: pickOf(JAWLINES, a.jawline),
+      cheekVolume: pickOf(LEVEL3, a.cheekVolume),
+      skinTone: pickOf(SKIN_TONES, a.skinTone),
+      defaultExpression: pickOf(EXPRESSIONS, a.expression),
+      vibe: typeof a.vibe === "string" && a.vibe.trim() ? a.vibe.trim().slice(0, 200) : undefined,
+      impression: typeof a.impression === "string" ? a.impression.trim().slice(0, 40) : undefined,
+      appeal: Number.isFinite(Number(a.appeal)) ? Math.max(0, Math.min(100, Math.round(Number(a.appeal)))) : undefined,
     },
   };
 }

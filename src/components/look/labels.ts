@@ -146,6 +146,7 @@ export const FIELD_LABEL: Record<string, string> = {
   frameType: "골격",
   fatDistribution: "살이 붙는 곳",
   faceType: "얼굴상",
+  size: "얼굴 크기",
   shape: "얼굴형",
   eyeSize: "눈 크기",
   eyeShape: "눈 모양",

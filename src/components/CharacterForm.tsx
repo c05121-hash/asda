@@ -63,7 +63,8 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     if (!initialId) return;
     fetch(`/api/looks/${initialId}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d?.look && setLook(d.look))
+      // 불러오는 사이 사용자가 이미 고치기 시작했으면 덮어쓰지 않는다
+      .then((d) => d?.look && setLook((prev) => prev ?? d.look))
       .catch(() => {});
   }, [initialId]);
 
@@ -98,7 +99,13 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     setDrawing(false);
     if (!res.ok) return setImageError(data.error ?? "이미지를 만들지 못했어요. 다시 시도해 주세요.");
     setV((prev) => ({ ...prev, imageUrl: data.url }));
-    if (data.look) setLook(data.look);
+    // 그리는 동안(30초~1분) 사용자가 외형을 고쳤으면 그 수정을 지킨다. 기준 이미지는 고친 외형과 안 맞으니 비워 두고 다음에 그릴 때 새로 만든다
+    if (data.look)
+      setLook((cur) => {
+        if (!cur) return data.look;
+        const key = (l: Look | null) => (l ? JSON.stringify([l.body, l.face, l.hair, l.fashion]) : "");
+        return key(cur) === key(srcLook) ? data.look : { ...cur, identity: {} };
+      });
   }
 
   // AI 세팅: 설정 전체를 AI가 채우고, 이어서 프로필 이미지도 그린다
