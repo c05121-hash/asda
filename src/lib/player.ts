@@ -171,6 +171,8 @@ export type DmTurn = { role: "user" | "model"; content: string; image?: string; 
 export type Owned = { id: string; goods: "car" | "house" | "watch" | "bag" | "fashion" | "electronics" | "etc"; title: string; provider: string; price: number; at: number; bragged?: boolean };
 
 export type ReplyPlan = {
+  /** 답장을 만드는 중인 시각 (두 곳에서 동시에 만들지 않게) */
+  claimedAt?: number;
   /** 계획을 세운 시각 (내가 첫 메시지를 보낸 때) */
   at: number;
   /** 읽음 표시가 뜨는 시각 (상대가 폰을 확인하는 때: 지금 하는 일에 따라 다르다) */

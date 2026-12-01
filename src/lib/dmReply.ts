@@ -270,17 +270,32 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
 
 /* ───────── 답장 시각이 되면 서버가 대신 보낸다 (화면을 보고 있든 말든) ───────── */
 
-const running = new Map<string, Promise<void>>();
+// 같은 답장 계획을 두 곳(서버 타이머·채팅방의 답장 받기)에서 동시에 만들면 같은 말이 두 번 온다.
+// 모듈마다 따로 생기는 변수 대신 globalThis에 두고, 플레이어 파일에도 '만드는 중' 표시(claimedAt)를 잠금 안에서 걸어 한 곳만 통과시킨다.
+const running = ((globalThis as unknown as { __darakReplyRunning?: Map<string, Promise<void>> }).__darakReplyRunning ??= new Map());
+const CLAIM_MS = 3 * 60_000;
+const norm = (t: string) => t.replace(/\s+/g, " ").trim();
 
-/** 한 사람에게 온 답장 계획이 때가 됐으면 답장을 만들어 받은 편지함에 넣는다. 이미 만드는 중이면 그걸 기다린다 */
+/** 답장을 실제로 만들어 받은 편지함에 넣는다 (때가 된 계획만) */
 export function deliverReply(playerId: string, characterId: string): Promise<void> {
   const key = `${playerId}:${characterId}`;
   const cur = running.get(key);
   if (cur) return cur;
   const job = (async () => {
-    const s = await loadPlayer(playerId);
-    const plan = s.replyPlans?.[characterId];
-    if (!plan || plan.replyAt > Date.now() + 1000 || !plan.history?.length) return;
+    // 잠금 안에서 계획을 가져가며 '만드는 중'으로 표시 (이미 누가 만들고 있으면 건너뜀)
+    const plan = await updatePlayer(playerId, (st) => {
+      const p = st.replyPlans?.[characterId];
+      if (!p || p.replyAt > Date.now() + 1000 || !p.history?.length) return null;
+      if (p.claimedAt && Date.now() - p.claimedAt < CLAIM_MS) return null;
+      p.claimedAt = Date.now();
+      return structuredClone(p);
+    });
+    if (!plan) return;
+    const release = () =>
+      updatePlayer(playerId, (st) => {
+        const p = st.replyPlans?.[characterId];
+        if (p) delete p.claimedAt;
+      });
     const c = await findCharacter(characterId, playerId);
     if (!c) {
       await updatePlayer(playerId, (st) => {
@@ -289,7 +304,19 @@ export function deliverReply(playerId: string, characterId: string): Promise<voi
       return;
     }
     try {
-      const prep = await prepareReply({ playerId, character: c, messages: plan.history, story: plan.story, planRev: plan.rev ?? 0 });
+      // 이미 보냈지만 아직 화면에 안 붙은 답장(받은 편지함)도 대화 기록에 넣는다: 모르면 같은 말을 또 한다
+      const st0 = await loadPlayer(playerId);
+      const sentNotSeen = (st0.inbox[characterId] ?? []).filter((i) => !i.ignored && i.text).map((i) => i.text);
+      const history = [...plan.history!];
+      const known = new Set(history.filter((m) => m.role === "model").map((m) => norm(m.content)));
+      const extra = sentNotSeen.flatMap((t) => t.split(/\n\s*\n/)).filter((b) => b.trim() && !known.has(norm(b)));
+      if (extra.length) {
+        const lastModel = history.findLastIndex((m) => m.role === "model");
+        const firstUserAfter = history.findIndex((m, i) => i > lastModel && m.role === "user");
+        const at = firstUserAfter < 0 ? history.length : firstUserAfter;
+        history.splice(at, 0, { role: "model", content: extra.join("\n\n") });
+      }
+      const prep = await prepareReply({ playerId, character: c, messages: history, story: plan.story, planRev: plan.rev ?? 0 });
       if (prep.kind === "ignored") {
         await updatePlayer(playerId, (st) => {
           (st.inbox[characterId] ??= []).push({ text: "", at: Date.now(), ignored: true });
@@ -298,11 +325,18 @@ export function deliverReply(playerId: string, characterId: string): Promise<voi
       }
       const res = await getGemini().models.generateContent({ model: getModel(), contents: prep.contents, config: { ...prep.config, abortSignal: AbortSignal.timeout(90_000) } });
       const done = await prep.finish(res.text ?? "");
-      if (!done.text && !done.photo) return;
+      // 최근에 보낸 말풍선과 똑같은 말은 빼고 보낸다 (같은 말 반복 방지)
+      const log = await readDmLog(playerId, characterId);
+      const recent = new Set([...log.filter((m) => m.role === "model").slice(-15).map((m) => norm(m.content)), ...extra.map(norm), ...sentNotSeen.flatMap((t) => t.split(/\n\s*\n/)).map(norm)]);
+      const text = done.text
+        .split(/\n\s*\n/)
+        .filter((b) => b.trim() && !recent.has(norm(b)))
+        .join("\n\n");
+      if (!text && !done.photo) return;
       // 답장 글은 바로 보내고, 사진은 따로 찍는다 (사진이 1분 넘게 걸려도 글과 다음 대화가 막히지 않게)
       const wantPhoto = done.photo && (DM_PHOTO_KINDS as readonly string[]).includes(done.photo.kind) ? done.photo : null;
       await updatePlayer(playerId, (st) => {
-        if (done.text) (st.inbox[characterId] ??= []).push({ text: done.text, at: Date.now(), reply: true });
+        if (text) (st.inbox[characterId] ??= []).push({ text, at: Date.now(), reply: true });
         if (wantPhoto) (st.photoJobs ??= {})[characterId] = { state: "queued", kind: wantPhoto.kind, at: Date.now() };
         notify(st, { kind: "dm", text: `${c.name}님이 메시지를 보냈어요.`, charId: characterId });
       });
@@ -313,10 +347,14 @@ export function deliverReply(playerId: string, characterId: string): Promise<voi
       await updatePlayer(playerId, (st) => {
         const p = st.replyPlans?.[characterId];
         if (!p) return;
+        delete p.claimedAt;
         p.tries = (p.tries ?? 0) + 1;
         if (p.tries >= 3) delete st.replyPlans![characterId];
         else p.replyAt = Date.now() + 30_000 * p.tries;
       });
+    } finally {
+      // 계획이 남아 있으면(답장을 쓰는 동안 새 메시지가 와서 이어서 답할 때) 다음 차례를 위해 표시를 푼다
+      await release().catch(() => {});
     }
   })().finally(() => running.delete(key));
   running.set(key, job);

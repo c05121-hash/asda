@@ -320,6 +320,18 @@ async function main() {
     );
   }
 
+  // 26. 같은 답장 계획을 여러 곳에서 동시에 만들어도 답장은 한 번 (같은 말 두 번 방지)
+  {
+    const ip = "10.0.0.26";
+    const now = Date.now();
+    seed(ip, baseState({ follows: { "cha-yuna": { status: "mutual", since: now } }, affinity: { "cha-yuna": 50 }, replyPlans: { "cha-yuna": { at: now - 60000, readAt: now - 30000, replyAt: now - 1000, reason: "시험", history: [{ role: "user", content: "선물 보냈어" }], rev: 0 } } }));
+    await Promise.all([1, 2, 3].map(() => call(ip, "POST", "/api/dm/cha-yuna/deliver")));
+    await sleep(2000);
+    const s = read(ip);
+    const items = (s.inbox["cha-yuna"] ?? []).filter((i) => i.text);
+    check("26. 답장 동시 생성 요청 3번 → 답장 1번만", items.length === 1 && !s.replyPlans?.["cha-yuna"], `답장 ${items.length}개`);
+  }
+
   console.log(`\n결과: ${pass} 통과 / ${fail} 실패`);
   writeFileSync(path.join(DATA, "regression-result.txt"), results.join("\n") + `\n\n${pass} 통과 / ${fail} 실패\n`);
   process.exit(fail ? 1 : 0);
