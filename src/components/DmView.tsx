@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { readDm, writeDm, type DmMessage } from "@/lib/chatIndex";
+import { SHOT_LABEL } from "@/lib/lookTypes";
 import Avatar from "./Avatar";
 import { affinityLabel, usePlayer } from "./PlayerProvider";
 
@@ -15,7 +16,7 @@ type Props = {
 
 type Photo = { kind: string; scene: string };
 const MAX_LEN = 2000;
-const PHOTO_LABEL: Record<string, string> = { selfie: "셀카", ootd_top: "OOTD", ootd_full: "전신 사진", daily: "사진" };
+const PHOTO_LABEL: Record<string, string> = SHOT_LABEL;
 
 export default function DmView({ character, stories }: Props) {
   const { player, refresh } = usePlayer();

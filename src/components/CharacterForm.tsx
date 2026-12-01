@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CharacterInput } from "@/lib/characters";
+import type { Look } from "@/lib/lookTypes";
+import AppearanceEditor from "./look/AppearanceEditor";
 
 type Props = {
   initial?: CharacterInput & { id: string };
@@ -54,6 +56,16 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
+  // 외형 데이터(체형·얼굴·머리·패션·촬영 습관). 없으면 프로필 이미지를 만들 때 자동으로 정한다
+  const [look, setLook] = useState<Look | null>(null);
+  const initialId = initial?.id;
+  useEffect(() => {
+    if (!initialId) return;
+    fetch(`/api/looks/${initialId}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.look && setLook(d.look))
+      .catch(() => {});
+  }, [initialId]);
 
   async function drawAvatar(src: CharacterInput = v) {
     setDrawing(true);
@@ -65,10 +77,14 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
         style: src.imageStyle,
         name: src.name,
         tagline: src.tagline,
-        description: `${src.age ? `${src.age}세, ` : ""}${src.job ? `${src.job}. ` : ""}${src.description}`,
+        description: src.description,
         personality: src.personality,
         scenario: src.scenario,
         gender: src.gender,
+        age: src.age,
+        job: src.job || undefined,
+        hobbies: (src === v ? hobbies.split(",") : src.hobbies ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 5),
+        look: look ?? undefined,
         matchMe: Boolean(fromEvent),
       }),
     });
@@ -76,6 +92,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     setDrawing(false);
     if (!res.ok) return setImageError(data.error ?? "이미지를 만들지 못했어요. 다시 시도해 주세요.");
     setV((prev) => ({ ...prev, imageUrl: data.url }));
+    if (data.look) setLook(data.look);
   }
 
   // AI 세팅: 설정 전체를 AI가 채우고, 이어서 프로필 이미지도 그린다
@@ -92,6 +109,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
     if (!res.ok) return setError(data.error ?? "AI 세팅에 실패했어요.");
     const next: CharacterInput = { ...v, ...data, imageUrl: null };
     setV(next);
+    setLook(null);
     setTags((data.tags ?? []).join(", "));
     setHobbies((data.hobbies ?? []).join(", "));
     drawAvatar(next);
@@ -105,6 +123,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
       ...v,
       tags: tags.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 5),
       hobbies: hobbies.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 5),
+      ...(look ? { look } : {}),
     };
     const res = await fetch(initial ? `/api/characters/${initial.id}` : "/api/characters", {
       method: initial ? "PATCH" : "POST",
@@ -210,9 +229,29 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
         </div>
       ))}
 
+      <details className="rounded-2xl border border-line px-4 py-3" open={Boolean(initial)}>
+        <summary className="cursor-pointer font-medium">외형 설정 (선택)</summary>
+        <p className="mt-1 mb-4 text-sm text-mist">키·체형·얼굴·머리·패션·사진 찍는 습관을 정해요. 비워 두면 나이와 직업, 취미에 맞게 자동으로 정하고, 모든 사진이 같은 사람으로 나오도록 기준 이미지를 만들어요.</p>
+        <AppearanceEditor
+          value={look}
+          onChange={setLook}
+          characterId={initial?.id}
+          basics={{
+            name: v.name,
+            age: v.age,
+            gender: v.gender,
+            job: v.job,
+            hobbies: hobbies.split(",").map((t) => t.trim()).filter(Boolean),
+            description: v.description,
+            personality: v.personality,
+            imageStyle: v.imageStyle,
+          }}
+        />
+      </details>
+
       <fieldset>
         <legend className="font-medium">프로필 이미지</legend>
-        <p className="mt-1 text-sm text-mist">위에 쓴 이름과 소개를 바탕으로 AI가 그려요. 마음에 들 때까지 다시 만들 수 있어요.</p>
+        <p className="mt-1 text-sm text-mist">외형 설정으로 얼굴 기준 사진을 먼저 만들고, 그 얼굴로 평소 찍을 법한 프로필 사진을 만들어요. 마음에 들 때까지 다시 만들 수 있어요.</p>
         <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-start">
           <div className="relative aspect-square w-40 shrink-0 overflow-hidden rounded-2xl border border-line bg-ink-raised">
             {v.imageUrl ? (
@@ -258,7 +297,7 @@ export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
               disabled={drawing || !v.name.trim() || !v.tagline.trim()}
               className="h-11 w-full rounded-xl border border-paper px-4 text-lamp-ink disabled:border-line disabled:text-mist"
             >
-              {drawing ? "그리는 중… (10초 정도)" : v.imageUrl ? "다시 만들기" : "이미지 만들기"}
+              {drawing ? "만드는 중… (30초~1분)" : v.imageUrl ? "다시 만들기" : "이미지 만들기"}
             </button>
             {!v.name.trim() || !v.tagline.trim() ? (
               <p className="text-sm text-mist">이름과 한 줄 소개를 먼저 채워 주세요.</p>
