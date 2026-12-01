@@ -102,6 +102,9 @@ export default function DmInbox({ people }: { people: InboxPerson[] }) {
               {label}
             </button>
           ))}
+          <Link href="/openchat" className="-mb-px flex h-10 items-center border-b-2 border-transparent text-sm font-semibold text-mist">
+            익명 오픈채팅
+          </Link>
         </div>
       </header>
 

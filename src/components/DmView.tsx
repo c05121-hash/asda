@@ -322,6 +322,17 @@ export default function DmView({ character, stories }: Props) {
   const [giftPick, setGiftPick] = useState<string | null>(null);
   const [giftNote, setGiftNote] = useState("");
   const [giftBusy, setGiftBusy] = useState(false);
+  /** DM에서 인스타 맞팔하기 (오픈채팅에서 넘어온 사람 등) */
+  const [following, setFollowing] = useState(false);
+  async function followBack() {
+    setFollowing(true);
+    const res = await fetch(`/api/follow/${character.id}`, { method: "POST" });
+    const d = await res.json().catch(() => ({}));
+    setFollowing(false);
+    setToast(d.status === "mutual" ? `${character.name}님과 맞팔했어요` : d.status === "requested" ? "팔로우 요청을 보냈어요" : (d.error ?? "팔로우하지 못했어요"));
+    refresh();
+  }
+
   async function giveGift(id: string) {
     const g = GIFTS.find((x) => x.id === id);
     if (!g || giftBusy) return;
@@ -402,6 +413,11 @@ export default function DmView({ character, stories }: Props) {
               <p className="truncate font-semibold leading-tight">{character.name}</p>
             </div>
           </Link>
+          {player && player.follows[character.id]?.status !== "mutual" && (
+            <button type="button" onClick={followBack} disabled={following} className="h-8 shrink-0 rounded-lg bg-brand px-3 text-xs font-semibold text-white disabled:opacity-50">
+              {following ? "요청 중…" : "인스타 맞팔하기"}
+            </button>
+          )}
         </div>
       </header>
 
