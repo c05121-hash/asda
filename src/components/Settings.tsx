@@ -162,8 +162,8 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 브라우저에만 저장된 값
-    setAdult(localStorage.getItem(ADULT_KEY) === "1");
-  }, []);
+    setAdult(localStorage.getItem(ADULT_KEY) === "1" || Boolean(player?.adultOk));
+  }, [player?.adultOk]);
 
   if (!player?.profile) return <p className="py-16 text-center text-mist">불러오는 중…</p>;
   const p = player;
@@ -175,10 +175,14 @@ export default function Settings() {
     setSaving(false);
   }
 
-  function toggleAdult() {
-    if (adult) localStorage.removeItem(ADULT_KEY);
-    else localStorage.setItem(ADULT_KEY, "1");
-    setAdult(!adult);
+  // 브라우저와 계정(서버)에 함께 저장한다
+  async function toggleAdult() {
+    const next = !adult;
+    if (next) localStorage.setItem(ADULT_KEY, "1");
+    else localStorage.removeItem(ADULT_KEY);
+    setAdult(next);
+    await fetch("/api/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ adultOk: next }) });
+    await refresh();
   }
 
   return (

@@ -24,6 +24,19 @@ export function writeDm(id: string, list: DmMessage[]) {
 /** 메시지 키: id가 없던 예전 기록은 역할·시각·내용 앞부분 (서버와 같은 규칙) */
 export const msgKey = (m: DmMessage) => m.id ?? `${m.role}:${m.at}:${m.content.slice(0, 24)}`;
 
+/**
+ * 상대가 먼저 말 걸기(nudge)를 해도 되는지: 내 메시지에 대한 답장 뒤에서 한 번만.
+ * 상대가 먼저 보낸 메시지(선디엠·이별 통보 등, id가 ib-) 뒤나 이미 먼저 말을 건(nudge-) 뒤에는 하지 않는다.
+ * 브라우저와 서버가 같은 규칙을 쓴다.
+ */
+export function canNudge(msgs: Pick<DmMessage, "role" | "id" | "at">[]): boolean {
+  const lu = msgs.findLastIndex((m) => m.role === "user");
+  if (lu < 0) return false;
+  const tail = msgs.slice(lu + 1);
+  if (!tail.length || tail.length > 4) return false;
+  return tail.every((m) => m.role === "model" && !m.id?.startsWith("nudge-") && !m.id?.startsWith("ib-"));
+}
+
 /** 브라우저 기록과 서버 기록을 합친다 (같은 키는 한 번, 시각 순) */
 export function mergeDm(a: DmMessage[], b: DmMessage[]): DmMessage[] {
   const map = new Map<string, DmMessage>();

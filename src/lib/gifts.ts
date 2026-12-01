@@ -29,4 +29,6 @@ export const DATE_DAYS = [
   [7, "다음 주"],
 ] as const;
 
-export type DatePlan = { id: string; charId: string; name?: string; date: string; place: string; status: "accepted" | "done" | "missed" };
+/** 19세 이상 확인을 켠 계정에만 보이는 데이트 장소 (서버도 확인) */
+export const ADULT_DATE_PLACES = ["모텔"] as const;
+export type DatePlan = { id: string; charId: string; name?: string; date: string; place: string; status: "accepted" | "done" | "missed"; /** 데이트 후 DM을 이미 보냈는지 (데이트마다 한 번) */ afterDm?: boolean };

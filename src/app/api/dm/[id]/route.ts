@@ -8,7 +8,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
   const { id } = await ctx.params;
   const playerId = await getPlayerId();
   const msgs = await updatePlayer(playerId, async (s) => {
-    const m = (s.inbox[id] ?? []).map((item, i) => ({ ...item, id: (item as { id?: string }).id ?? `ib-${item.at}-${i}` }));
+    const m = (s.inbox[id] ?? []).map((item, i) => ({ ...item, id: (item as { id?: string }).id ?? `${item.reply ? "rp" : "ib"}-${item.at}-${i}` }));
     if (m.length) {
       // 기록에 못 남기면 받은 편지함에서 지우지 않는다 (다음에 다시)
       try {

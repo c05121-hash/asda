@@ -45,6 +45,8 @@ export type DayView = {
 export type PlayerView = {
   dayOffset?: number;
   dates?: DatePlan[];
+  /** 계정에 저장한 19세 이상 확인 */
+  adultOk?: boolean;
   profile: Profile | null;
   follows: Record<string, { status: FollowStatus; since: number }>;
   affinity: Record<string, number>;

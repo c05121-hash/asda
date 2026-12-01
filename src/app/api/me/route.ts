@@ -35,6 +35,8 @@ export async function GET() {
   return Response.json({
     dayOffset: dayOffset(),
     dates: s.dates ?? [],
+    // 계정에 저장한 19세 이상 확인
+    adultOk: Boolean(s.adultOk),
     profile: s.profile,
     follows: s.follows,
     affinity: s.affinity,
@@ -89,6 +91,8 @@ const patchSchema = z.object({
   readNotifications: z.boolean().optional(),
   /** 월급 (만 원, 세전). 직장이 있을 때만 */
   jobSalary: z.number().int().min(0).max(100000).optional(),
+  /** 19세 이상 확인 (계정에 저장) */
+  adultOk: z.boolean().optional(),
 });
 
 /** 계정 공개 전환, 알림 읽음 처리 */
@@ -101,6 +105,7 @@ export async function PATCH(req: Request) {
       s.job = { ...s.job, salary: parsed.data.jobSalary };
     }
     if (parsed.data.isPublic !== undefined) s.isPublic = parsed.data.isPublic;
+    if (parsed.data.adultOk !== undefined) s.adultOk = parsed.data.adultOk;
     if (parsed.data.readNotifications) for (const n of s.notifications) n.read = true;
     return null;
   });

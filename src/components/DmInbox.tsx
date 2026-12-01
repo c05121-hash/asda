@@ -62,11 +62,13 @@ export default function DmInbox({ people }: { people: InboxPerson[] }) {
   }, [people]);
 
   const match = (p: InboxPerson) => !q.trim() || p.name.includes(q.trim()) || p.handle.includes(q.trim().toLowerCase());
+  // 맞팔이 끊겨도(헤어짐·언팔) 주고받은 대화나 안 읽은 DM이 있으면 메시지 목록에 남긴다
+  const talked = (p: InboxPerson) => p.status === "mutual" || (p.status !== "request_in" && (!!last[p.id] || (player?.inboxCount?.[p.id] ?? 0) > 0));
   const mutual = people
-    .filter((p) => p.status === "mutual" && match(p))
+    .filter((p) => talked(p) && match(p))
     .sort((a, b) => (last[b.id]?.at ?? b.since) - (last[a.id]?.at ?? a.since));
   const requests = people.filter((p) => p.status === "request_in" && match(p));
-  const pending = people.filter((p) => p.status !== "mutual" && p.status !== "request_in" && match(p));
+  const pending = people.filter((p) => !talked(p) && p.status !== "request_in" && match(p));
 
   return (
     <>

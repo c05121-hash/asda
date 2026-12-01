@@ -3,7 +3,7 @@ import { z } from "zod";
 import { loadClock } from "@/lib/clock";
 import { todayKST } from "@/lib/events";
 import { clampAffinity, getPlayerId, loadPlayer, updatePlayer } from "@/lib/player";
-import { compatFor, notify, scheduleAfterDate } from "@/lib/sim";
+import { compatFor, notify, scheduleAfterDate, sendAfterDateDm } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
 
 // 약속한 날 데이트하러 가기
@@ -27,6 +27,11 @@ export async function POST(req: Request) {
     notify(s, { kind: "dm", text: `${c.name}님과 ${plan.place} 데이트를 했어요.`, charId: c.id });
     return { delta, affinity: s.affinity[c.id] };
   });
-  after(() => scheduleAfterDate(playerId, c, plan.place).catch((e) => console.error("데이트 후 DM 실패", e)));
+  // 몇 초 뒤 상대가 먼저 데이트 후 DM (데이트마다 한 번), 한두 시간 뒤에 한 번 더
+  after(async () => {
+    await new Promise((r) => setTimeout(r, 6000));
+    await sendAfterDateDm(playerId, c, plan.id).catch((e) => console.error("데이트 직후 DM 실패", e));
+    await scheduleAfterDate(playerId, c, plan.place).catch((e) => console.error("데이트 후 DM 실패", e));
+  });
   return Response.json(res ?? { error: "약속을 찾지 못했어요." });
 }

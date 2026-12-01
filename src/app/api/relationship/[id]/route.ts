@@ -9,6 +9,7 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/relationship
     s.partners = s.partners.filter((p) => p !== id);
     s.affinity[id] = Math.min(s.affinity[id] ?? 0, 30);
     delete s.flirts[id];
+    (s.breakups ??= {})[id] = { at: Date.now(), by: "player", reason: "사용자가 먼저 헤어지자고 했다" };
     notify(s, { kind: "breakup", text: "연인과 헤어졌어요.", charId: id });
     return true;
   });

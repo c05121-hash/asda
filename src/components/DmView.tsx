@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { mergeDm, msgKey, newMsgId, readDm, writeDm, type DmMessage } from "@/lib/chatIndex";
-import { DATE_DAYS, DATE_PLACES, GIFT_CATEGORIES, GIFTS } from "@/lib/gifts";
+import { canNudge, mergeDm, msgKey, newMsgId, readDm, writeDm, type DmMessage } from "@/lib/chatIndex";
+import { todayKST } from "@/lib/events";
+import { ADULT_DATE_PLACES, DATE_DAYS, DATE_PLACES, GIFT_CATEGORIES, GIFTS } from "@/lib/gifts";
 import { SHOT_LABEL } from "@/lib/lookTypes";
 import Avatar from "./Avatar";
 import { usePlayer } from "./PlayerProvider";
@@ -39,6 +40,14 @@ export default function DmView({ character, stories }: Props) {
   const [dateDays, setDateDays] = useState<number>(1);
   const endRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<DmMessage[]>([]);
+  /**
+   * 메시지를 붙이고 그 캐릭터의 기록(localStorage)에 바로 저장한다.
+   * 방을 옮겨 이 화면이 숨겨져 있어도(효과가 안 도는 상태) 도착한 답장이 사라지지 않게.
+   */
+  const addMsg = (m: DmMessage) => {
+    writeDm(character.id, mergeDm(readDm(character.id), [m]));
+    setMessages((prev) => (prev.some((x) => msgKey(x) === msgKey(m)) ? prev : [...prev, m]));
+  };
   const storyRef = useRef<string | undefined>(undefined); // 스토리 답장이면 다음 답장 때 같이 보낼 스토리 내용
   const replyingRef = useRef(false);
   const affinity = player?.affinity[character.id] ?? 0;
@@ -64,6 +73,7 @@ export default function DmView({ character, stories }: Props) {
         if (!d) return;
         const local = readDm(character.id);
         const onServer = new Set(d.messages.map(msgKey));
+        writeDm(character.id, mergeDm(readDm(character.id), d.messages));
         setMessages((prev) => mergeDm(prev, d.messages));
         const missing = local.filter((m) => !onServer.has(msgKey(m)));
         for (let i = 0; i < missing.length; i += 500) {
@@ -147,17 +157,20 @@ export default function DmView({ character, stories }: Props) {
       if (item.ignored) {
         // 읽씹: 내 마지막 메시지에 읽음만 남는다
         setReadUpTo(Date.now());
-        setMessages((prev) => {
-          const h = prev.slice();
+        const markIgnored = (list: DmMessage[]) => {
+          const h = list.slice();
           const li = h.findLastIndex((m) => m.role === "user");
           if (li >= 0) h[li] = { ...h[li], noReply: true };
           return h;
-        });
+        };
+        // 그 사람 기록에도 바로 저장
+        writeDm(character.id, markIgnored(readDm(character.id)));
+        setMessages(markIgnored);
         continue;
       }
       setReadUpTo(Date.now());
       // 내 스토리에 단 답장: 스토리 사진을 인용해 먼저 보여 준다
-      if (item.storyImage) setMessages((prev) => [...prev, { id: `${item.id}:story`, role: "model", content: "내 스토리에 답장함", image: item.storyImage, at: item.at - 1 }]);
+      if (item.storyImage) addMsg({ id: `${item.id}:story`, role: "model", content: "내 스토리에 답장함", image: item.storyImage, at: item.at - 1 });
       const bubbles = item.text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
       const fresh = live && Date.now() - item.at < 120_000;
       if (fresh) setReplying(true);
@@ -165,12 +178,12 @@ export default function DmView({ character, stories }: Props) {
         // 말풍선은 한 번에 오지 않고 하나씩 쳐서 보낸다 (글이 길수록 조금 더 걸린다)
         if (fresh) await sleep(i === 0 ? 700 : Math.min(3200, 500 + bubbles[i].length * 45));
         const at = fresh ? Date.now() : item.at + i;
-        setMessages((prev) => [...prev, { id: `${item.id}:${i}`, role: "model", content: bubbles[i], at }]);
+        addMsg({ id: `${item.id}:${i}`, role: "model", content: bubbles[i], at });
       }
       // 사진 (서버가 따로 찍어서 보낸 것)
       if (item.image) {
         if (fresh) await sleep(900);
-        setMessages((prev) => [...prev, { id: `${item.id}:img`, role: "model", content: "", image: item.image, at: fresh ? Date.now() : item.at + bubbles.length }]);
+        addMsg({ id: `${item.id}:img`, role: "model", content: "", image: item.image, at: fresh ? Date.now() : item.at + bubbles.length });
       }
       if (fresh) setReplying(false);
       // 예전 방식(사진 찍기 요청만 온 것): 기다리지 않고 따로 찍는다 (그동안 대화는 계속)
@@ -217,8 +230,8 @@ export default function DmView({ character, stories }: Props) {
   const typedRef = useRef(0);
   useEffect(() => {
     if (!loaded || replying || plan || input || affinity < 30 || nudged.current) return;
-    const last = messages[messages.length - 1];
-    if (!last || last.role !== "model") return;
+    // 내 메시지에 대한 답장 뒤에서 한 번만 (다시 열 때마다 반복하지 않게, 선디엠·이별 통보 뒤에는 안 함)
+    if (!canNudge(messages)) return;
     const wait = affinity >= 60 ? 45_000 : 90_000;
     const t = setTimeout(() => {
       nudged.current = true;
@@ -233,7 +246,7 @@ export default function DmView({ character, stories }: Props) {
     if (input.length >= 4) typedRef.current = input.length;
     if (input || typedRef.current < 4 || replying || plan || affinity < 20 || nudged.current) return;
     const last = messagesRef.current[messagesRef.current.length - 1];
-    if (!last || last.role !== "model" || Date.now() - last.at > 5 * 60_000) return;
+    if (!last || !canNudge(messagesRef.current) || Date.now() - last.at > 5 * 60_000) return;
     const t = setTimeout(() => {
       typedRef.current = 0;
       nudged.current = true;
@@ -244,7 +257,8 @@ export default function DmView({ character, stories }: Props) {
   }, [input, replying, plan]);
 
   useEffect(() => {
-    if (loaded) writeDm(character.id, messages);
+    // 지금 화면 상태로 덮어쓰지 않고, 그 사람 기록과 합쳐서 저장 (다른 방 상태가 섞이지 않게)
+    if (loaded) writeDm(character.id, mergeDm(readDm(character.id), messages));
   }, [messages, loaded, character.id]);
 
   // 서버 기록에도 최근 메시지를 올린다 (같은 메시지는 서버가 한 번만 받는다). 사진·선물 메시지처럼 브라우저에서 생긴 것도 남게
@@ -276,11 +290,11 @@ export default function DmView({ character, stories }: Props) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setMessages((m) => [...m, { id: newMsgId(), role: "model", content: "", image: data.url, at: Date.now() }]);
+        addMsg({ id: newMsgId(), role: "model", content: "", image: data.url, at: Date.now() });
         if (story) setToast(`${character.name}님이 스토리에도 올렸어요`);
       } else {
         // 사진을 못 보냈으면 보낸 척으로 남지 않게 자연스럽게 알린다
-        setMessages((m) => [...m, { id: newMsgId(), role: "model", content: "아 사진이 안 보내지네ㅠ 이따 다시 보낼게", at: Date.now() }]);
+        addMsg({ id: newMsgId(), role: "model", content: "아 사진이 안 보내지네ㅠ 이따 다시 보낼게", at: Date.now() });
       }
     } finally {
       setPendingPhoto(null);
@@ -327,7 +341,7 @@ export default function DmView({ character, stories }: Props) {
       const bubbles = done.text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
       for (let i = 0; i < bubbles.length; i++) {
         await sleep(i === 0 ? 600 : Math.min(3200, 500 + bubbles[i].length * 45));
-        setMessages((prev) => [...prev, { id: newMsgId(), role: "model", content: bubbles[i], at: Date.now() }]);
+        addMsg({ id: `nudge-${newMsgId()}`, role: "model", content: bubbles[i], at: Date.now() });
       }
       setReplying(false);
       if (done.photo) void sendPhoto(done.photo, done.story, bubbles.at(-1) ?? "");
@@ -344,7 +358,7 @@ export default function DmView({ character, stories }: Props) {
     nudged.current = false;
     typedRef.current = 0;
     const msg = { ...input, id: input.id ?? newMsgId() };
-    setMessages((prev) => [...prev, msg]);
+    addMsg(msg);
     messagesRef.current = [...messagesRef.current, msg];
     requestPlan();
   }
@@ -380,6 +394,19 @@ export default function DmView({ character, stories }: Props) {
     refresh();
     post({ role: "user", content: `${g.emoji} ${g.name} 선물${note ? `
 "${note}"` : ""}`, at: Date.now() });
+  }
+
+  // 약속한 날: 채팅방 맨 위의 '데이트하러 가기'
+  const todayDate = player?.dates?.find((d) => d.charId === character.id && d.status === "accepted" && d.date === todayKST()) ?? null;
+  const [goingDate, setGoingDate] = useState(false);
+  async function goDate(id: string) {
+    setGoingDate(true);
+    const res = await fetch("/api/date/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+    const d = await res.json().catch(() => ({}));
+    setGoingDate(false);
+    if (!res.ok || d.error) return setError(d.error ?? "데이트를 진행하지 못했어요.");
+    setToast(`${character.name}님과 데이트했어요`);
+    refresh();
   }
 
   async function askDate(place: string) {
@@ -465,6 +492,16 @@ export default function DmView({ character, stories }: Props) {
       </header>
 
       <main className="flex-1 overflow-y-auto" aria-live="polite" aria-busy={replying}>
+        {todayDate && (
+          <div className="sticky top-0 z-10 mx-auto flex w-full max-w-2xl items-center gap-3 border-b border-line bg-ink px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm">
+              오늘 <span className="font-semibold">{character.name}</span>님과 {todayDate.place} 약속이 있어요
+            </p>
+            <button type="button" onClick={() => goDate(todayDate.id)} disabled={goingDate} className="h-9 shrink-0 rounded-lg bg-brand px-3 text-sm font-semibold text-white disabled:opacity-50">
+              {goingDate ? "데이트 중…" : "데이트하러 가기"}
+            </button>
+          </div>
+        )}
         <div className="mx-auto w-full max-w-2xl px-3 pt-6 pb-4">
           <div className="mb-8 flex flex-col items-center text-center">
             <Avatar name={character.name} id={character.id} imageUrl={character.imageUrl} size={88} />
@@ -602,9 +639,9 @@ export default function DmView({ character, stories }: Props) {
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {DATE_PLACES.map((pl) => (
+                  {[...DATE_PLACES, ...(player?.adultOk ? ADULT_DATE_PLACES : [])].map((pl) => (
                     <button key={pl} type="button" onClick={() => askDate(pl)} className="rounded-xl border border-line px-3 py-2 text-sm disabled:opacity-40">
-                      {pl}
+                      {(ADULT_DATE_PLACES as readonly string[]).includes(pl) ? `🔞 ${pl}` : pl}
                     </button>
                   ))}
                 </div>

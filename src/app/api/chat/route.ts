@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { canNudge } from "@/lib/chatIndex";
+import { readDmLog } from "@/lib/dmLog";
 import { prepareReply } from "@/lib/dmReply";
 import { getGemini, getModel } from "@/lib/gemini";
 import { getPlayerId, loadPlayer } from "@/lib/player";
@@ -55,7 +57,13 @@ export async function POST(req: Request) {
   const affinity = player.affinity[characterId] ?? (stranger ? 10 : 20);
   const last = messages[messages.length - 1];
   // 샘플 단계: 사용자별 메시지 한도 없음. 한 번에 보내는 글자 수만 제한.
-  if (nudge ? affinity < 20 : last.role !== "user" || !last.content.trim() || last.content.length > 2000) {
+  // 먼저 말 걸기는 조건이 안 맞으면 조용히 넘어간다 (엉뚱한 오류 문구 대신). 서버 기록으로 같은 규칙을 다시 확인
+  if (nudge) {
+    const log = await readDmLog(playerId, characterId);
+    if (affinity < 20 || (log.length > 0 && !canNudge(log))) {
+      return new Response(JSON.stringify({ done: true, skipped: true, text: "", affinityDelta: 0, affinity, photo: null, story: false }) + "\n", { headers: { "Content-Type": "application/x-ndjson; charset=utf-8" } });
+    }
+  } else if (last.role !== "user" || !last.content.trim() || last.content.length > 2000) {
     return Response.json({ error: "메시지는 2,000자까지 보낼 수 있습니다." }, { status: 400 });
   }
   // 답장 텀: 정해 둔 답장 시각 전에는 답하지 않는다

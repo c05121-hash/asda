@@ -1,3 +1,4 @@
+import { todayKST } from "./events";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { ThinkingLevel } from "@google/genai";
@@ -141,7 +142,7 @@ function checkCheating(s: PlayerState, byId: Map<string, Character>) {
   const name = c?.name ?? "연인";
   const rivals = s.partners.filter((p) => p !== victim).concat(Object.keys(s.flirts).filter((id) => id !== victim && s.flirts[id] > 0));
   const rivalName = byId.get(rivals[0])?.name;
-  breakUp(s, victim, `${name}님이 바람을 알아챘어요${rivalName ? ` (${rivalName}님과의 DM)` : ""}. 헤어졌고 소문이 퍼졌어요.`);
+  breakUp(s, victim, `${name}님이 바람을 알아챘어요${rivalName ? ` (${rivalName}님과의 DM)` : ""}. 헤어졌고 소문이 퍼졌어요.`, `사용자가 바람을 피운 걸 알고(${rivalName ? `${rivalName}와(과) 연락한 DM을 봄` : "다른 사람과 연락한 걸 알게 됨"}) 당신이 헤어지자고 했다`);
   pushInbox(s, victim, rivalName ? `${rivalName}이랑 연락하는 거 다 봤어.\n\n우리 그만하자. 연락하지 마.` : "다 알았어.\n\n우리 그만하자. 연락하지 마.");
   s.reputation = Math.max(0, s.reputation - 25);
   s.crowdFollowers = Math.round(s.crowdFollowers * 0.7);
@@ -157,7 +158,8 @@ function checkCheating(s: PlayerState, byId: Map<string, Character>) {
   s.flirts = {};
 }
 
-export function breakUp(s: PlayerState, id: string, text: string) {
+export function breakUp(s: PlayerState, id: string, text: string, reason = "당신이 헤어지자고 했다") {
+  (s.breakups ??= {})[id] = { at: Date.now(), by: "character", reason };
   s.partners = s.partners.filter((p) => p !== id);
   s.affinity[id] = 0;
   s.follows[id] = { status: "met", since: Date.now() };
@@ -409,9 +411,43 @@ export async function scheduleHello(playerId: string, c: Character) {
 }
 
 /** 데이트가 끝나고 한두 시간 뒤 상대가 먼저 연락한다 */
+/** 오늘 이 사람과 데이트했으면 그 분위기 (대화·데이트 후 DM에 같이 들어간다) */
+export function dateMoodText(s: PlayerState, charId: string, isAdultChar: boolean): string {
+  const today = todayKST();
+  const d = (s.dates ?? []).filter((x) => x.charId === charId && x.status === "done" && x.date === today).at(-1);
+  if (!d) return "";
+  const motel = d.place === "모텔";
+  const lines = [`[오늘 데이트] 오늘 사용자와 ${d.place} 데이트를 했다. 그 여운(설렘·아쉬움·장난)이 말투에 묻어난다.`];
+  if (s.adultOk) {
+    lines.push(
+      motel
+        ? "오늘 함께 밤을 보낸 사이다. 그 밤을 은근히 떠올리게 하는 진한 플러팅과 야릇한 말을 섞는다."
+        : "은근히 야릇한 농담·플러팅을 가끔 섞는다.",
+    );
+    lines.push(isAdultChar ? "성인 사이의 합의된 표현이라 수위를 조금 올려도 되지만 짧은 DM답게." : "노골적인 묘사 없이 암시에서 멈춘다.");
+  }
+  return lines.join(" ");
+}
+
+/** 데이트 직후(몇 초 뒤) 상대가 먼저 보내는 DM. 데이트마다 한 번만 */
+export async function sendAfterDateDm(playerId: string, c: Character, dateId: string) {
+  const s = await loadPlayer(playerId);
+  const d = s.dates?.find((x) => x.id === dateId);
+  if (!d || d.afterDm) return;
+  const mood = dateMoodText(s, c.id, c.isAdult);
+  const text = await opener(c, s, `방금 ${s.profile?.nickname ?? "상대"}와 ${d.place} 데이트를 하고 헤어져서 먼저 DM을 보낸다. ${mood}`);
+  await updatePlayer(playerId, (st) => {
+    const x = st.dates?.find((y) => y.id === dateId);
+    if (!x || x.afterDm) return;
+    x.afterDm = true;
+    pushInbox(st, c.id, text);
+    notify(st, { kind: "dm", text: `${c.name}님이 메시지를 보냈어요.`, charId: c.id });
+  });
+}
+
 export async function scheduleAfterDate(playerId: string, c: Character, place: string) {
   const s = await loadPlayer(playerId);
-  const text = await opener(c, s, `방금 ${s.profile?.nickname ?? "상대"}와 ${place} 데이트를 하고 집에 와서 먼저 DM을 보낸다`);
+  const text = await opener(c, s, `${s.profile?.nickname ?? "상대"}와 ${place} 데이트를 하고 한두 시간 지나 다시 생각나서 DM을 보낸다. ${dateMoodText(s, c.id, c.isAdult)}`);
   const at = Date.now() + Math.round((30 + Math.random() * 120) * 60_000);
   await updatePlayer(playerId, (st) => {
     (st.pending ??= []).push({ at, kind: "hello", charId: c.id, text });

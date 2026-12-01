@@ -258,6 +258,68 @@ async function main() {
     check("17. 캐릭터 외형(look) 파일 저장 유지", looks.length > 0, `${looks.length}개`);
   }
 
+  // 20·21. 19세 이상 확인(계정 저장) + 모텔은 확인한 계정만
+  {
+    const ip = "10.0.0.20";
+    seed(ip, baseState({ follows: { "cha-yuna": { status: "mutual", since: Date.now() } }, affinity: { "cha-yuna": 95 }, partners: ["cha-yuna"] }));
+    const no = await call(ip, "POST", "/api/date", { characterId: "cha-yuna", days: 1, place: "모텔" });
+    await call(ip, "PATCH", "/api/me", { adultOk: true });
+    const me20 = await call(ip, "GET", "/api/me");
+    const yes = await call(ip, "POST", "/api/date", { characterId: "cha-yuna", days: 1, place: "모텔" });
+    check("20. 19세 이상 확인이 계정(서버)에 저장", me20.data.adultOk === true);
+    check("21. 모텔: 확인 안 한 계정은 거절(403), 확인한 계정은 신청 가능", no.status === 403 && yes.status === 200, `미확인 ${no.status} / 확인 ${yes.status} 수락=${yes.data.accepted}`);
+  }
+
+  // 22. 약속한 날 데이트하러 가기 → 몇 초 뒤 데이트 후 DM (한 번만)
+  {
+    const ip = "10.0.0.22";
+    const today = kstToday((await call(ip, "GET", "/api/me")).data.dayOffset ?? 0); // 7번에서 날짜가 넘어갔으니 다시 읽는다
+    seed(ip, baseState({ follows: { "cha-yuna": { status: "mutual", since: Date.now() } }, affinity: { "cha-yuna": 60 }, dates: [{ id: "d1", charId: "cha-yuna", name: "차유나", date: today, place: "카페", status: "accepted" }] }));
+    const go = await call(ip, "POST", "/api/date/go", { id: "d1" });
+    const again = await call(ip, "POST", "/api/date/go", { id: "d1" });
+    let s = read(ip);
+    for (let i = 0; i < 40 && !s.dates[0].afterDm; i++) {
+      await sleep(1000);
+      s = read(ip);
+    }
+    const inbox = (s.inbox["cha-yuna"] ?? []).length;
+    check("22. 데이트하러 가기 → 호감도 상승, 몇 초 뒤 데이트 후 DM 한 번", go.data.delta > 0 && again.status === 400 && s.dates[0].afterDm === true && inbox === 1, `+${go.data.delta}, 재요청 ${again.status}, DM ${inbox}개`);
+  }
+
+  // 23. 헤어지기 → 이별 기록 저장 (대화에서 냉담하게)
+  {
+    const ip = "10.0.0.23";
+    seed(ip, baseState({ follows: { "cha-yuna": { status: "mutual", since: Date.now() } }, affinity: { "cha-yuna": 80 }, partners: ["cha-yuna"] }));
+    const r = await call(ip, "DELETE", "/api/relationship/cha-yuna");
+    const s = read(ip);
+    check("23. 헤어진 기록 저장", r.status === 200 && s.breakups?.["cha-yuna"]?.by === "player" && !s.partners.includes("cha-yuna"));
+  }
+
+  // 24. 먼저 말 걸기: 상대가 먼저 보낸 메시지(ib-) 뒤에는 서버가 조용히 건너뜀
+  {
+    const ip = "10.0.0.24";
+    seed(ip, baseState({ follows: { "cha-yuna": { status: "mutual", since: Date.now() } }, affinity: { "cha-yuna": 70 } }));
+    await call(ip, "POST", "/api/dm/cha-yuna/log", { messages: [{ id: "u1", role: "user", content: "머해", at: Date.now() - 60000 }, { id: "ib-1-0", role: "model", content: "우리 그만하자", at: Date.now() - 30000 }] });
+    const r = await call(ip, "POST", "/api/chat", { characterId: "cha-yuna", nudge: "idle", messages: [{ role: "user", content: "머해" }, { role: "model", content: "우리 그만하자" }], requestId: `${RUN_ID}-n` });
+    const line = typeof r.data === "string" ? JSON.parse(r.data.trim().split("\n").pop()) : r.data;
+    check("24. 선디엠·이별 통보 뒤에는 먼저 말 걸기를 조용히 건너뜀", r.status === 200 && line.skipped === true, `status ${r.status}`);
+  }
+
+  // 25. 시험용 스크립트: forgive.mjs / adult-on.mjs (시험 데이터에만)
+  {
+    const { execFileSync } = await import("node:child_process");
+    const ip = "10.0.0.25";
+    seed(ip, baseState({ profile: { ...baseState().profile, nickname: "스크립트시험" }, reputation: 20, flirts: { "seo-dain": 3 }, follows: { "cha-yuna": { status: "met", since: 1 }, "seo-dain": { status: "mutual", since: 1 } }, affinity: { "cha-yuna": 0, "seo-dain": 30 }, partners: [], breakups: { "cha-yuna": { at: 1, by: "character", reason: "바람" } }, inbox: { "cha-yuna": [{ text: "다 알았어.\n\n우리 그만하자. 연락하지 마.", at: 1 }] }, notifications: [{ id: "x", kind: "caught", text: "차유나님이 바람을 알아챘어요", at: 1, read: false }] }));
+    const env = { ...process.env, DATA_DIR: DATA };
+    execFileSync(process.execPath, ["scripts/forgive.mjs", "스크립트시험", "차유나", "--max-all"], { env, stdio: "pipe" });
+    execFileSync(process.execPath, ["scripts/adult-on.mjs", "스크립트시험"], { env, stdio: "pipe" });
+    const s = read(ip);
+    check(
+      "25. forgive.mjs·adult-on.mjs (평판 70·연인 복구·이별 DM 삭제·모든 호감도 100·19+ 켬)",
+      s.reputation === 70 && s.partners.includes("cha-yuna") && s.follows["cha-yuna"].status === "mutual" && !s.breakups["cha-yuna"] && (s.inbox["cha-yuna"] ?? []).length === 0 && s.notifications.length === 0 && s.affinity["seo-dain"] === 100 && s.adultOk === true,
+    );
+  }
+
   console.log(`\n결과: ${pass} 통과 / ${fail} 실패`);
   writeFileSync(path.join(DATA, "regression-result.txt"), results.join("\n") + `\n\n${pass} 통과 / ${fail} 실패\n`);
   process.exit(fail ? 1 : 0);

@@ -102,6 +102,10 @@ export type PlayerState = {
   /** 서버가 대신 받아 둔 DM (선디엠, 스토리 답장 등). DM 창을 열면 옮겨 간다 */
   inbox: Record<string, InboxItem[]>;
   /** DM 사진 작업 (캐릭터 ID → 상태). 답장 글은 먼저 보내고 사진은 따로 찍어서 다 되면 받은 편지함에 넣는다 */
+  /** 헤어진 기록 (다시 사귀면 지운다). 캐릭터가 왜 헤어졌는지 알고 냉담하게 반응하게 */
+  breakups?: Record<string, { at: number; by: "player" | "character"; reason: string }>;
+  /** 계정에 저장한 19세 이상 확인 (브라우저 확인과 함께) */
+  adultOk?: boolean;
   /** 말 높이 단계 (0 존댓말 ~ 3 편한 반말). 가장 가까웠던 단계를 기억한다 */
   speechStage?: Record<string, number>;
   /** 오늘 오른 호감도 (사람마다 하루 상한) */
@@ -150,6 +154,8 @@ export type PlayerState = {
 export type InboxItem = {
   text: string;
   at: number;
+  /** 내 메시지에 대한 답장(과 그 사진)인지. 아니면 상대가 먼저 보낸 메시지 (선디엠·이별 통보 등) */
+  reply?: boolean;
   /** 답장과 함께 온 사진 (서버가 이미 찍어 둔 것) */
   image?: string;
   /** (예전 방식) 답장과 함께 보낼 사진 요청 */

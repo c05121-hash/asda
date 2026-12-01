@@ -14,7 +14,7 @@ import { DM_PHOTO_KINDS, type DmPhotoKind } from "./lookTypes";
 import { takePhoto } from "./photoPipeline";
 import { addStory } from "./social";
 import { replyGap, unanswered } from "./replyTiming";
-import { compatFor, followsBack, isBirthday, notify, snsFacts, strangerReserve } from "./sim";
+import { compatFor, dateMoodText, followsBack, isBirthday, notify, snsFacts, strangerReserve } from "./sim";
 import { readDmLog } from "./dmLog";
 import { maybeUpdateMemory, memoryText } from "./dmMemory";
 import { applySpeechHabits, speechBlock, speechProfileOf } from "./speechProfile";
@@ -171,6 +171,10 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
     snsFacts(player, { follower: status === "mutual" || status === "follower" }),
     stranger ? "[메시지 요청] 사용자는 아직 서로 팔로우하지 않은 사람입니다. 모르는 사람에게서 온 DM처럼 반응하세요 (경계하거나, 궁금해하거나, 성격대로). 마음에 들면 대화를 이어 갑니다." : "",
     isPartner ? "[연인] 사용자는 당신의 연인입니다. 연인답게 다정하고 질투도 합니다." : "",
+    dateMoodText(player, characterId, character.isAdult),
+    !isPartner && player.breakups?.[characterId]
+      ? `[헤어진 사이] ${new Date(player.breakups[characterId].at + 9 * 3600_000).toISOString().slice(0, 10)}에 헤어졌다: ${player.breakups[characterId].reason}. 아직 마음이 정리되지 않았거나 상처가 있다. 냉담하고 짧게, 쉽게 풀어 주지 않는다. 예전처럼 다정하게 굴지 않는다.`
+      : "",
     isBirthday(player) ? "[생일] 오늘은 사용자의 생일입니다. 친한 사이라면 대화 중에 자연스럽게 축하하세요. 호감도가 낮으면 모를 수도 있습니다." : "",
     player.reputation < 50 ? "[소문] 사용자에게 바람을 피웠다는 소문이 돌고 있습니다. 경계하고 쉽게 마음을 주지 않습니다." : "",
     toneRule({ charGender: genderOf(character), playerGender: player.profile?.gender, romance: compat.romance, affinity, partner: isPartner, stranger }),
@@ -236,6 +240,8 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
       if (meta.couple && compat.romance && affinity >= 70 && !st.partners.includes(characterId)) {
         st.partners.push(characterId);
         coupled = true;
+        // 다시 사귀면 헤어진 기록은 지운다
+        if (st.breakups) delete st.breakups[characterId];
         if (others.length) st.flirts[characterId] = (st.flirts[characterId] ?? 0) + 3;
         notify(st, { kind: "info", text: `${character.name}님과 사귀기 시작했어요.${others.length ? " 그런데 이미 연인이 있죠… 들키지 않게 조심하세요." : ""}`, charId: characterId });
       }
@@ -296,7 +302,7 @@ export function deliverReply(playerId: string, characterId: string): Promise<voi
       // 답장 글은 바로 보내고, 사진은 따로 찍는다 (사진이 1분 넘게 걸려도 글과 다음 대화가 막히지 않게)
       const wantPhoto = done.photo && (DM_PHOTO_KINDS as readonly string[]).includes(done.photo.kind) ? done.photo : null;
       await updatePlayer(playerId, (st) => {
-        if (done.text) (st.inbox[characterId] ??= []).push({ text: done.text, at: Date.now() });
+        if (done.text) (st.inbox[characterId] ??= []).push({ text: done.text, at: Date.now(), reply: true });
         if (wantPhoto) (st.photoJobs ??= {})[characterId] = { state: "queued", kind: wantPhoto.kind, at: Date.now() };
         notify(st, { kind: "dm", text: `${c.name}님이 메시지를 보냈어요.`, charId: characterId });
       });
@@ -353,7 +359,7 @@ async function sendDmPhoto(playerId: string, c: Character, photo: { kind: string
   }
   await updatePlayer(playerId, (st) => {
     delete st.photoJobs?.[c.id];
-    if (image) (st.inbox[c.id] ??= []).push({ text: "", at: Date.now(), image });
+    if (image) (st.inbox[c.id] ??= []).push({ text: "", at: Date.now(), image, reply: true });
     else (st.inbox[c.id] ??= []).push({ text: ["아 사진이 안 올라가네ㅠ 이따 다시 보낼게", "헐 사진 전송 실패함 이따 보내줄게", "아 사진 안 보내져 잠만"][Math.floor(Math.random() * 3)], at: Date.now() });
     notify(st, { kind: "dm", text: `${c.name}님이 ${image ? "사진을" : "메시지를"} 보냈어요.`, charId: c.id });
   });
