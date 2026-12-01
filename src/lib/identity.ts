@@ -8,7 +8,7 @@ import { IDENTITY_SHOTS, type IdentityPack, type IdentityShot, type Look, type Q
 import { saveMeta } from "./photoMeta";
 import { buildIdentityPrompt, hairCheckText, type PromptSubject } from "./photoPrompt";
 import { DEFAULT_LOOKS, appealText } from "./lookGen";
-import { checkPhoto, qaRank } from "./photoQA";
+import { checkPhoto, qaRank, rankCandidates } from "./photoQA";
 
 // 캐릭터 기준 이미지(Identity Pack): 정면 → 45도 → 옆 → 상반신 → 전신.
 // 정면을 먼저 만들고, 나머지는 정면 이미지를 실제 입력으로 넣어 같은 사람으로 만든다.
@@ -22,7 +22,33 @@ const maxRetries = () => Math.max(0, Math.min(3, Number(process.env.IMAGE_MAX_RE
 const qaOn = () => process.env.IMAGE_QA !== "off";
 
 /** 기준 이미지 한 장 (품질 검사 후 한 번까지 다시 생성) */
-export async function generateIdentityShot(shot: IdentityShot, s: IdentitySubject, look: Look, refs: { front?: Buffer | null; upper?: Buffer | null }, opts: { urgent?: boolean } = {}): Promise<ShotResult> {
+/** 외모 '예쁨' 이상이면 정면 마스터를 몇 장 만들어 가장 나은 것을 고른다 (IMAGE_MASTER_CANDIDATES, 기본 3, 최대 4) */
+const masterCandidates = (appeal: number) => Math.max(1, Math.min(4, Number(process.env.IMAGE_MASTER_CANDIDATES) || (appeal >= 88 ? 4 : 3)));
+/** 후보 고르기: 외모 수준 점수를 가장 크게 보고, 치명적인 문제(손·해부학·머리 불일치 등)는 크게 깎는다 */
+const masterScore = (r: ShotResult) => (r.qa?.scores.appeal ?? 5) * 20 + qaRank(r.qa) - ((r.qa?.scores.hairMatch ?? 10) < 7 ? 30 : 0);
+
+export async function generateIdentityShot(
+  shot: IdentityShot,
+  s: IdentitySubject,
+  look: Look,
+  refs: { front?: Buffer | null; upper?: Buffer | null },
+  opts: { urgent?: boolean; single?: boolean } = {},
+): Promise<ShotResult> {
+  const k = shot === "front" && !opts.single && (look.face.appeal ?? DEFAULT_LOOKS) >= 75 ? masterCandidates(look.face.appeal ?? DEFAULT_LOOKS) : 1;
+  if (k > 1) {
+    const cands = (await Promise.allSettled(Array.from({ length: k }, () => generateIdentityShot(shot, s, look, refs, { ...opts, single: true })))).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    if (!cands.length) throw new Error("정면 마스터 후보를 하나도 만들지 못했어요.");
+    // 치명적인 문제(해부학·손·머리 불일치 등)가 있는 후보는 빼고, 나머지를 나란히 비교해 가장 예쁜 것을 고른다
+    const ok = cands.filter((c) => !c.qa || (qaRank(c.qa) >= (c.qa.overall ?? 0) - 1 && (c.qa.scores.hairMatch ?? 10) >= 7));
+    const pool = ok.length ? ok : cands;
+    const order = await rankCandidates(
+      pool.map((c) => c.bytes),
+      { face: look.face.description, appeal: appealText(look.face.appeal ?? DEFAULT_LOOKS, s), vibe: look.face.vibe },
+    );
+    const chosen = order ? pool[order[0]] : pool.sort((a, b) => masterScore(b) - masterScore(a))[0];
+    console.log(`[마스터] ${s.name}: 후보 ${cands.length}장 (문제 없는 후보 ${ok.length}장) → ${order ? `비교 순위 ${order.map((i) => i + 1).join(">")}` : "개별 점수"}로 선택`);
+    return chosen;
+  }
   const front = shot === "front" ? null : (refs.front ?? null);
   const images = [front, shot === "full" ? (refs.upper ?? null) : null].filter((b): b is Buffer => Boolean(b));
   const base = buildIdentityPrompt(shot, s, look, Boolean(front));
@@ -31,7 +57,9 @@ export async function generateIdentityShot(shot: IdentityShot, s: IdentitySubjec
   // 정면은 이후 모든 사진의 머리 기준이라 머리(특히 앞머리)를 더 엄격하게 보고 한 번 더 기회를 준다
   const strictHair = shot === "front";
   const rank = (qa: QaResult | null) => qaRank(qa) - (strictHair && qa && (qa.scores.hairMatch ?? 10) < 8 ? 15 : 0);
-  for (let n = 0; n <= maxRetries() + (strictHair ? 1 : 0); n++) {
+  // 마스터 후보는 다시 찍지 않고 한 번씩만 (여러 장 중에서 고르므로)
+  const tries = opts.single ? 0 : maxRetries() + (strictHair ? 1 : 0);
+  for (let n = 0; n <= tries; n++) {
     const text = fix ? `${base.text}\nCORRECTIONS FROM THE PREVIOUS ATTEMPT (apply these): ${fix}` : base.text;
     const res = await generateImage([...images.map((b) => inlineWebp(b)), { text }], base.aspect, { urgent: opts.urgent });
     const bytes = await sharp(res.bytes).resize(base.size[0], base.size[1], { fit: "cover" }).webp({ quality: 86 }).toBuffer();

@@ -75,7 +75,7 @@ export const bodySchema = z.object({
   levels: z.partialRecord(z.enum(BODY_DIMS), z.enum(BODY_LEVELS)).optional(),
   underbustCm: num(60, 110).optional(),
   cup: z.enum(CUPS).optional(),
-  description: str(1500).optional().default(""),
+  description: str(6000).optional().default(""),
 });
 
 export const faceSchema = z.object({
@@ -110,7 +110,7 @@ export const faceSchema = z.object({
   appeal: num(0, 100).optional(),
   size: z.enum(FACE_SIZES).optional(),
   vibe: str(200).optional(),
-  description: str(2000).optional().default(""),
+  description: str(8000).optional().default(""),
 });
 
 export const hairSchema = z.object({
@@ -124,7 +124,7 @@ export const hairSchema = z.object({
   texture: z.enum(HAIR_TEXTURES),
   usualStyle: str(200),
   situational: z.object({ workout: str(200), home: str(200), date: str(200), work: str(200) }),
-  description: str(1000).optional().default(""),
+  description: str(4000).optional().default(""),
 });
 
 export const fashionSchema = z.object({
@@ -136,7 +136,7 @@ export const fashionSchema = z.object({
   palette: z.array(str(30)).max(8),
   avoid: z.array(str(120)).max(10),
   notes: str(200),
-  makeup: str(800),
+  makeup: str(1500),
   exposure: z.enum(EXPOSURE_LEVELS).optional(),
 });
 
@@ -212,7 +212,7 @@ export const lookBasicsSchema = z.object({
   gender: z.enum(["남성", "여성"]).default("여성"),
   job: str(40).optional(),
   hobbies: z.array(str(20)).max(5).optional(),
-  description: str(1000).optional(),
+  description: str(4000).optional(),
   personality: str(1000).optional(),
   imageStyle: z.enum(["anime", "realistic"]).default("realistic"),
   looks: num(0, 100).optional(),

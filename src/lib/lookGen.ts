@@ -463,21 +463,63 @@ function ageBand(age: number) {
 
 // 외모 수준 묘사는 "얼마나 예쁘고 다듬어졌는지"만 말한다. 눈·쌍꺼풀·입술·얼굴형·얼굴 크기 같은 구조는 넣지 않는다
 // (넣으면 사용자가 고른 무쌍·작은 얼굴·분위기와 부딪혀 매번 같은 얼굴이 나온다)
-/** 요즘 한국 인스타 셀카 화장 (사용자가 '정답'으로 보낸 레퍼런스의 공통점). 눈·코·입 구조는 FACE를 따르고 화장만 정한다 */
-export const ULZZANG_MAKEUP =
-  "trendy Korean Instagram selfie makeup: pale dewy 'glass skin' base with a soft-focus finish, strong soft-pink blush across both cheeks and the bridge of the nose, a tiny glowing highlight on the nose tip, softly highlighted aegyo-sal (the puffy fold under the eyes), defined lower lashes and a short soft puppy eyeliner, light-brown circle lenses that make the eyes look big and glossy, natural straight brows, small plump glossy pink gradient lips";
-export const ULZZANG_LIGHT =
-  "light Korean Instagram selfie makeup: dewy pale base, soft pink blush on the cheeks and nose, softly highlighted aegyo-sal, light-brown circle lenses, glossy pink gradient lips";
-/** 예전에 저장된 외형의 화장 문구 (불러올 때 새 화장으로 바꾼다) */
-const OLD_PRETTY_MAKEUP = "polished but natural makeup: luminous light base, soft contour, light shimmer on the lids, a subtle eyeliner wing, glossy rosy or berry lips";
-const OLD_LIGHT_MAKEUP = "light natural Korean daily makeup: light dewy base, natural flush on the cheeks, soft straight brows, glossy pink or coral gradient lips";
+/**
+ * 요즘 한국 인스타 셀카 화장. 캐릭터마다 다르게: 얼굴상·분위기에 맞는 계열을 고른다 (모두 같은 화장이면 얼굴도 같아 보인다).
+ * 눈·코·입 구조는 FACE를 따르고 화장만 정한다. 모두 "Korean selfie makeup — " 로 시작한다 (사진 프롬프트가 이걸로 알아본다).
+ */
+export const MAKEUP_PRESETS = {
+  pinkBlush:
+    "Korean selfie makeup — pink ulzzang: pale dewy 'glass skin' base with a soft-focus finish, strong soft-pink blush across both cheeks and the bridge of the nose, a tiny glowing highlight on the nose tip, softly highlighted aegyo-sal, defined lower lashes and a short soft puppy eyeliner, light-brown circle lenses, natural straight brows, small plump glossy pink gradient lips",
+  coolChic:
+    "Korean selfie makeup — cool chic: matte-satin porcelain base, cool-toned taupe shadow, a sharp extended black eyeliner flick that lifts the outer corners, separated lashes, light grey or no lenses, defined straight brows, very little blush, a soft contour under the cheekbones, MLBB rose or deep red blurred lips",
+  glassNatural:
+    "Korean selfie makeup — clean glass skin: luminous thin base where real skin texture still shows, barely-there peach flush, brown mascara, a thin tight-line liner, softly brushed-up brows, a hint of aegyo-sal shimmer, sheer coral or nude-pink juicy lip oil",
+  warmBrown:
+    "Korean selfie makeup — warm brown: satin base, warm brown and orange shadow blended softly, a smudged brown liner, apricot blush high on the cheeks, groomed natural brows, a matte brick-orange or MLBB brown lip",
+  dollyGlitter:
+    "Korean selfie makeup — dolly glitter: bright pale base, peachy-pink blush on the apples and nose tip, sparkling glitter on the aegyo-sal and lid center, a long puppy eyeliner, fluttery lower lashes, big light-brown circle lenses, soft arched brows, a glossy plump jelly pink lip",
+} as const;
+export type MakeupPreset = keyof typeof MAKEUP_PRESETS;
+export const LIGHT_SELFIE_MAKEUP =
+  "Korean selfie makeup — light daily: dewy pale base, soft pink or peach flush on the cheeks and nose, softly highlighted aegyo-sal, brown mascara, glossy pink gradient lips";
 
-/** 예전 기본 화장 문구를 쓰는 여성 외형을 요즘 셀카 화장으로 바꾼다 (사용자가 직접 정한 화장은 그대로) */
-export function upgradeMakeup(look: Look, b: Pick<LookBasics, "gender" | "age">): Look {
+/** 얼굴상·분위기로 화장 계열을 고른다 (같은 시드면 같은 결과) */
+export function pickMakeupPreset(face: Pick<Face, "faceType" | "vibe" | "impression">, seed: string): MakeupPreset {
+  const v = `${face.vibe ?? ""} ${face.impression ?? ""}`;
+  // 청순·맑은 분위기를 먼저 본다 ("calm", "cool water" 같은 말 때문에 시크 화장으로 가지 않게)
+  if (/pure|innocent|clean|fresh|natural|청순|맑|순수|단아/i.test(v)) return "glassNatural";
+  if (/cold|chic|aloof|sharp|도도|시크|차가/i.test(v)) return "coolChic";
+  if (/warm|retro|vintage|따뜻|레트로/i.test(v)) return "warmBrown";
+  if (/cute|lovely|playful|귀여|러블리|발랄/i.test(v)) return rng(`mk:${seed}`)() < 0.5 ? "dollyGlitter" : "pinkBlush";
+  const byType: Record<FaceType, MakeupPreset[]> = {
+    고양이상: ["coolChic", "coolChic", "warmBrown"],
+    여우상: ["coolChic", "warmBrown", "coolChic"],
+    강아지상: ["pinkBlush", "dollyGlitter", "glassNatural"],
+    토끼상: ["dollyGlitter", "pinkBlush", "pinkBlush"],
+    사슴상: ["glassNatural", "pinkBlush", "glassNatural"],
+    곰상: ["glassNatural", "warmBrown", "pinkBlush"],
+    공룡상: ["warmBrown", "coolChic", "glassNatural"],
+  };
+  const list = byType[face.faceType] ?? ["pinkBlush"];
+  return list[Math.floor(rng(`mk:${seed}`)() * list.length) % list.length];
+}
+
+/** 예전에 저장된 외형의 기본 화장 문구들 (불러올 때 캐릭터에 맞는 계열로 바꾼다) */
+const OLD_DEFAULT_MAKEUPS = new Set([
+  "polished but natural makeup: luminous light base, soft contour, light shimmer on the lids, a subtle eyeliner wing, glossy rosy or berry lips",
+  "light natural Korean daily makeup: light dewy base, natural flush on the cheeks, soft straight brows, glossy pink or coral gradient lips",
+  "trendy Korean Instagram selfie makeup: pale dewy 'glass skin' base with a soft-focus finish, strong soft-pink blush across both cheeks and the bridge of the nose, a tiny glowing highlight on the nose tip, softly highlighted aegyo-sal (the puffy fold under the eyes), defined lower lashes and a short soft puppy eyeliner, light-brown circle lenses that make the eyes look big and glossy, natural straight brows, small plump glossy pink gradient lips",
+  "light Korean Instagram selfie makeup: dewy pale base, soft pink blush on the cheeks and nose, softly highlighted aegyo-sal, light-brown circle lenses, glossy pink gradient lips",
+]);
+
+/** 예전 기본 화장 문구를 쓰는 여성 외형을 그 캐릭터에 맞는 셀카 화장 계열로 바꾼다 (사용자가 직접 정한 화장은 그대로) */
+export function upgradeMakeup(look: Look, b: Pick<LookBasics, "gender" | "age" | "looks">): Look {
   if (gk(b) !== "F" || b.age > 31) return look;
-  const m = look.fashion?.makeup;
-  const next = m === OLD_PRETTY_MAKEUP ? ULZZANG_MAKEUP : m === OLD_LIGHT_MAKEUP ? ULZZANG_LIGHT : m;
-  return next === m ? look : { ...look, fashion: { ...look.fashion, makeup: next } };
+  const m = look.fashion?.makeup ?? "";
+  if (!OLD_DEFAULT_MAKEUPS.has(m)) return look;
+  const tier = appealTier(look.face?.appeal ?? looksOf(b));
+  const next = tier === "pretty" || tier === "veryPretty" ? MAKEUP_PRESETS[pickMakeupPreset(look.face, look.seed)] : LIGHT_SELFIE_MAKEUP;
+  return { ...look, fashion: { ...look.fashion, makeup: next } };
 }
 
 const MID_F =
@@ -509,13 +551,13 @@ export function appealText(appeal: number, b: Pick<LookBasics, "age" | "gender">
 /* ───────── 얼굴 ───────── */
 
 const FACE_TYPE_EN: Record<FaceType, string> = {
-  고양이상: "cat-like (sharp, slightly upturned eyes)",
-  여우상: "fox-like (long narrow upturned eyes, sleek features)",
-  강아지상: "puppy-like (soft, slightly droopy round eyes, gentle)",
-  토끼상: "bunny-like (big round eyes, small face, cute)",
-  곰상: "bear-like (soft rounded features, warm and sturdy)",
-  사슴상: "deer-like (large clear eyes, slim gentle face)",
-  공룡상: "dinosaur-like (strong long features, sharp eyes, defined jaw)",
+  고양이상: "cat-like: sharp almond eyes with clearly lifted outer corners, a cool intense gaze, defined cheekbones, a slim V-line jaw and a small mouth with a defined cupid's bow — chic and a little aloof",
+  여우상: "fox-like: long narrow eyes sweeping upward at the outer corners, a sleek straight nose, a sharp slim jaw and a long elegant face — seductive and sophisticated",
+  강아지상: "puppy-like: big round eyes with gently drooping outer corners, soft rounded cheeks, a short rounded nose tip and a soft jaw — warm, friendly and a little innocent",
+  토끼상: "bunny-like: big round sparkling eyes, a short mid-face, a small rounded nose, a small mouth with slightly prominent front teeth when smiling and a short chin — bright and cute",
+  곰상: "bear-like: soft rounded features, gentle smaller eyes, full cheeks and a calm warm look — cozy and sturdy",
+  사슴상: "deer-like: large clear moist eyes with a straight eye line, a slim gentle oval face, a slender neck and a delicate nose — pure, calm and elegant",
+  공룡상: "dinosaur-like: long strong features, sharp eyes, a high nose bridge and a defined long jaw — bold and striking",
 };
 const FACE_TYPE_KO: Record<FaceType, string[]> = {
   고양이상: ["새침한", "도도해 보이는", "눈매가 또렷한"],
@@ -972,9 +1014,9 @@ export function generateFashion(b: LookBasics, seed: string): FashionProfile {
   let makeup = "no makeup (maybe sunscreen and lip balm)";
   if (F) {
     if (tier === "plain") makeup = "simple basic makeup: light cushion base, filled-in brows, a little mascara and a lip tint — nothing elaborate";
-    else if (tier === "veryPretty" || tier === "pretty") makeup = age <= 31 ? ULZZANG_MAKEUP : "polished but natural makeup: luminous light base, soft contour, light shimmer on the lids, a subtle eyeliner wing, glossy rosy or berry lips";
+    else if (tier === "veryPretty" || tier === "pretty") makeup = age <= 31 ? "__PRESET__" : "polished but natural makeup: luminous light base, soft contour, light shimmer on the lids, a subtle eyeliner wing, glossy rosy or berry lips";
     else if (s.gymJob || athleticOf(s) > 0.6) makeup = "minimal makeup: sunscreen, tinted lip balm, groomed brows";
-    else if (age <= 25) makeup = pretty || tier === "average" ? ULZZANG_LIGHT : "light everyday makeup: soft tinted lips, natural brows, thin or no eyeliner, real skin texture visible";
+    else if (age <= 25) makeup = pretty || tier === "average" ? LIGHT_SELFIE_MAKEUP : "light everyday makeup: soft tinted lips, natural brows, thin or no eyeliner, real skin texture visible";
     else if (age <= 29) makeup = "light-to-moderate everyday makeup: even base, soft eyeliner, MLBB lips";
     else makeup = "minimal neat makeup: light base, natural brows, nude lips";
   }
@@ -1171,7 +1213,9 @@ export function generateLook(
     fixes.push(...g.fixes);
   }
   const face = want("face") || !base?.face ? generateFace(b, seed) : base.face;
-  const fashion = want("fashion") || !base?.fashion ? generateFashion(b, seed) : base.fashion;
+  let fashion = want("fashion") || !base?.fashion ? generateFashion(b, seed) : base.fashion;
+  // 화장 계열은 얼굴상·분위기를 보고 정한다 (패션을 만들 때는 아직 얼굴을 모른다)
+  if (fashion.makeup === "__PRESET__") fashion = { ...fashion, makeup: MAKEUP_PRESETS[pickMakeupPreset(face, seed)] };
   const wardrobe = want("fashion") || !base?.wardrobe?.length ? generateWardrobe(b, fashion, seed) : base.wardrobe;
   const hair = want("hair") || !base?.hair ? generateHair(b, seed, fashion.interest) : base.hair;
   const photography = want("photography") || !base?.photography ? generatePhotography(b, fashion, seed) : base.photography;

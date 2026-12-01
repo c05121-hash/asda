@@ -296,8 +296,10 @@ export function decideMakeup(o: { look: Look; gender: PromptSubject["gender"]; o
     return { level: "light", text: MAKEUP_HOME };
   }
   if (o.occasion === "gym") return { level: "minimal", text: MAKEUP_GYM };
-  if (o.occasion === "goingOut") return { level: "full", text: `${MAKEUP_DAILY[tier]} ${MAKEUP_GOING_OUT}` };
-  return { level: "light", text: MAKEUP_DAILY[tier] };
+  // 캐릭터마다 정해 둔 화장 계열이 있으면 그걸 쓴다 (등급별 공통 화장을 쓰면 모두 같은 얼굴처럼 보인다)
+  const own = isUlzzang(o.look) ? `Her own makeup style: ${o.look.fashion.makeup}.` : MAKEUP_DAILY[tier];
+  if (o.occasion === "goingOut") return { level: "full", text: `${own} ${MAKEUP_GOING_OUT}` };
+  return { level: "light", text: own };
 }
 
 /* ───────── 노출 정도 ───────── */
@@ -310,18 +312,32 @@ const SWIM_RE = /\b(beach|pool|swim(ming)?|resort|waterpark|ocean|seaside)\b|바
 const EXPOSURE_TEXT = {
   covered: "Covered, modest styling: necklines at the collarbone or higher, no crop tops, no off-shoulder tops, skirts and shorts at knee length or longer.",
   everyday: "Everyday Korean fashion exactly as listed; no deliberately revealing styling and no chest-focused framing.",
-  fittedF: "Fitted, figure-flattering styling: the top is worn fitted or slightly cropped, with a square or V neckline or off the shoulder; stylish and confident, not deliberately revealing.",
+  fittedF: "Fitted, figure-flattering styling: the top is worn fitted or slightly cropped (a fitted ribbed knit, a V-neck tee, a square-neck top or off the shoulder); stylish and confident, not deliberately revealing.",
   fittedM: "Fitted clothes that show the build: a fitted tee or knit with the sleeves pushed up or an open collar (sleeveless at the gym); nothing more revealing.",
 };
 
-function revealingText(o: { occasion: Occasion; indoor: boolean; scene?: string }): string {
-  const tail = "Visible cleavage is fine; tasteful, confident Instagram style — not explicit, no sexualized posing.";
+const OPEN_TOPS = [
+  "a deep V-neck chiffon blouse with the top buttons open",
+  "a fitted deep V-neck T-shirt",
+  "a body-hugging ribbed knit with a low scoop or V neckline",
+  "a square-neck fitted top",
+  "a wrap blouse tied at the waist",
+  "a cropped fitted top",
+  "a sleeveless fitted top with a low neckline",
+];
+function pickTop(o: { seed?: string }): string {
+  const r = rng(`top:${o.seed ?? ""}`)();
+  return OPEN_TOPS[Math.floor(r * OPEN_TOPS.length) % OPEN_TOPS.length];
+}
+
+function revealingText(o: { occasion: Occasion; indoor: boolean; scene?: string; seed?: string }): string {
+  const tail = "Natural cleavage that follows from the neckline and her fixed body proportions is fine (do not enlarge or change her body); ordinary tasteful adult Instagram fashion — not explicit, no lingerie, no sexualized posing, no school uniform.";
   if (o.scene && SWIM_RE.test(o.scene)) return `A bikini or a swimsuit with a deep neckline, as is normal at a beach or pool. ${tail}`;
   if (o.occasion === "gym") return `Training wear: a sports bra or a cropped fitted training top with leggings. ${tail}`;
   if (o.occasion === "home") return `Homewear she feels confident in: a fitted low-cut camisole or tank top with thin straps instead of the listed top. ${tail}`;
   if (!o.indoor) return `The outerwear is worn open over a low-cut fitted top (deep V-neck or square neck) that replaces the listed top, so the neckline shows between the open coat. ${tail}`;
-  if (o.occasion === "goingOut") return `A low-cut fitted going-out top (deep V-neck, square neck or off-shoulder) or a bodycon dress in her outfit's colors instead of the listed top. ${tail}`;
-  return `A fitted low-cut top (deep V-neck, square neck or off-shoulder) instead of the listed top, in her outfit's colors. ${tail}`;
+  if (o.occasion === "goingOut") return `A going-out version of her outfit: ${pickTop(o)}, or a fitted dress with a V or square neckline, in her outfit's colors instead of the listed top. ${tail}`;
+  return `One of these ordinary adult tops instead of the listed top, in her outfit's colors: ${pickTop(o)}. ${tail}`;
 }
 
 /**
@@ -352,9 +368,8 @@ export function decideExposure(o: {
   // bold
   if (male) return plan("fitted", EXPOSURE_TEXT.fittedM);
   const fitted = plan("fitted", EXPOSURE_TEXT.fittedF);
-  if (o.purpose === "feed" || o.purpose === "profile") return fitted;
-  const aff = o.affinity ?? 0;
-  const p = o.purpose === "story" ? (o.occasion === "daily" ? 0.3 : 0.6) : aff >= 60 ? 0.75 : aff >= 40 ? 0.3 : 0;
+  // 과감한 성인 캐릭터의 취향대로 (호감도가 높다고 노출을 올리지 않는다). 게시물·프로필도 가끔은 파인 옷을 입는다
+  const p = o.purpose === "profile" ? 0.25 : o.purpose === "feed" ? 0.4 : o.purpose === "story" ? (o.occasion === "daily" ? 0.35 : 0.55) : o.occasion === "gym" ? 0.4 : 0.5;
   return r < p ? plan("revealing", revealingText(o)) : fitted;
 }
 
@@ -401,8 +416,8 @@ export function presentationText(look: Look): string {
   const tier = appealTier(look.face.appeal ?? DEFAULT_LOOKS);
   if (tier === "plain") return "An everyday, unpolished but clean and neat look in an ordinary phone photo; do not beautify the face beyond the APPEARANCE LEVEL in FACE.";
   const ulzzang =
-    look.fashion?.makeup?.startsWith("trendy Korean Instagram selfie makeup") || look.fashion?.makeup?.startsWith("light Korean Instagram selfie makeup")
-      ? " Current Korean Instagram 'ulzzang' selfie look: the face looks small and delicate, framed by hair over the outer cheeks; pale dewy skin with the pink blush from MAKEUP; big glossy eyes; in selfies the phone is a little above eye level (about 35–45 cm away, never so close that the face looks wide) with the chin slightly down and the head tilted; a beauty-app soft-focus filter with low contrast and a soft pink or warm tint."
+    isUlzzang(look)
+      ? " Current Korean Instagram selfie look: the face looks small and delicate, framed by hair over the outer cheeks; skin and colors exactly as in MAKEUP (each character has her own makeup style); in selfies the phone is a little above eye level (about 35–45 cm away, never so close that the face looks wide) with the chin slightly down and the head tilted; a beauty-app soft-focus filter with low contrast and a soft pink or warm tint."
       : "";
   return `Match the APPEARANCE LEVEL in FACE${tier === "veryPretty" ? " (a striking, memorable face)" : ""}. Flattering soft light where the scene allows, good phone-camera quality (sharp focus on the face, clean exposure), glossy well-kept hair. Youthful Korean Instagram selfie feel with phone-camera realism (slight grain, soft-focus edges, sometimes a mild warm or pastel filter).${ulzzang} Not a studio, stage, ad or idol photoshoot.`;
 }
@@ -622,16 +637,16 @@ const IDENTITY_SHOT_TEXT: Record<IdentityShot, string> = {
 };
 
 /** 요즘 인스타 셀카 화장을 쓰는 외형인지 (예쁨 이상 여성) */
-export const isUlzzang = (look: Look) => /^(trendy|light) Korean Instagram selfie makeup/.test(look.fashion?.makeup ?? "");
+export const isUlzzang = (look: Look) => /^Korean selfie makeup — /.test(look.fashion?.makeup ?? "");
 
 // 셀카 스타일 기준 이미지: '기준 사진'이라고 하면 모델이 증명사진처럼 밋밋하게 그려서, 예쁜 인스타 셀카로 찍는다
 const ULZ_SHOT_TEXT: Record<IdentityShot, string> = {
   front:
-    "Close front-camera selfie in the style of a trendy Korean Instagram selfie: the phone held a little ABOVE eye level about 35–45 cm away, the face toward the lens with both eyes looking into it, chin tucked slightly down, head tilted about 10–15 degrees, strands of hair falling over the outer cheeks so the face looks small, one hand may lightly touch the cheek or hair without covering the eyes, nose or mouth; her usual expression (soft and cute, a slight pout or a faint smile); framed from the top of the head to the collarbones; plain soft pink or white wall; soft daylight; beauty-app soft-focus filter with a soft pink tint.",
+    "Close front-camera selfie in the style of a trendy Korean Instagram selfie: the phone held a little ABOVE eye level about 35–45 cm away, the face turned only about 10 degrees off-center (so it never looks flat and wide) with both eyes looking into the lens, chin tucked slightly down, head tilted about 10–15 degrees, strands of hair falling over the outer cheeks so the face looks small, one hand may lightly touch the cheek or hair without covering the eyes, nose or mouth; her usual expression (soft and cute, a slight pout or a faint smile); framed from the top of the head to the collarbones; plain soft pink or white wall; soft daylight; beauty-app soft-focus filter with a soft pink tint.",
   threeQuarter: "Close front-camera selfie with the head turned about 45 degrees and the eyes back toward the lens, chin slightly down, hair framing the face, same wall and soft daylight; framed from the top of the head to the collarbones.",
   side: "Photo a friend took of her side profile (90 degrees) from shoulder height, top of the head to the collarbones, showing the forehead, nose, lips, chin and jaw line and hairline; same wall and soft daylight; 2x portrait lens.",
-  upper: "Waist-up photo a friend took with a 2x lens from about 2 m: standing relaxed and cute, facing the camera, one hand touching her hair; same wall and soft daylight; the face clearly visible and sharp.",
-  full: "Full-body photo a friend took from about 3.5 m with a normal lens (no wide-angle stretch): head to shoes, standing naturally with the weight on one leg and a cute relaxed pose, facing the camera, plain fitted top, straight jeans and white sneakers, plain wall and floor, soft daylight; the face clearly visible.",
+  upper: "Waist-up candid photo a friend took with a 2x lens from about 2 m in front of a clean light cafe wall: standing relaxed, facing the camera with a soft smile, one hand touching her hair; soft daylight; the face clearly visible and sharp; wearing a simple fitted plain top (not revealing).",
+  full: "Full-body OOTD-style photo a friend took on a quiet Seoul sidewalk next to a clean light storefront, from about 3.5 m with a normal lens held at chest height (no wide-angle stretch, legs not elongated): head to shoes, standing naturally with the weight on one leg, facing the camera with a relaxed pretty expression; wearing a simple fitted plain top, straight jeans and white sneakers (not revealing) so the body proportions are readable; soft overcast daylight; the face clearly visible.",
 };
 
 /** 셀카 스타일 기준 이미지용 짧은 얼굴 묘사: 피부 결·비대칭 같은 세부 대신 구조와 분위기만 */

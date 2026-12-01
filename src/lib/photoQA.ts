@@ -26,7 +26,7 @@ const WEIGHT: Record<QaKey, number> = {
   handLogic: 1.5,
   cleanDetails: 1,
   cameraHolder: 2,
-  appeal: 1.5,
+  appeal: 2.5,
 };
 // 이 점수 아래면 다시 만든다
 const CRITICAL: Partial<Record<QaKey, number>> = { identity: 6, ageStyle: 7, hairMatch: 6, notCommercial: 5, smartphoneFeel: 5, anatomy: 5, hands: 4, noText: 6, renderStyle: 6, mirror: 5, composition: 5, handLogic: 6, cleanDetails: 5, cameraHolder: 6, appeal: 5 };
@@ -40,7 +40,7 @@ const DESCRIPTION: Record<QaKey, string> = {
   hairMatch: "Hair matches HAIR and the identity reference: same color shade (not lighter, darker, redder or more orange), same bangs (present/absent and type), parting, length and texture. Be strict. -1 if hair not visible.",
   composition: "Matches the requested photo type and camera setup (e.g. top-down self-taken, mirror selfie, friend-taken full body).",
   smartphoneFeel: "Looks like a real smartphone photo an ordinary person took (or for 2D: a casual SNS moment), with natural imperfections.",
-  notCommercial: "NOT an ad, stock photo, fashion editorial, studio shoot or professional model pose. 10 = clearly ordinary personal photo.",
+  notCommercial: "NOT an ad, stock photo, fashion editorial, studio shoot or professional model pose. 10 = clearly a personal phone photo. A pretty person, good makeup or a flattering selfie filter is NOT a reason to lower this score — judge only the photo setup.",
   anatomy: "Anatomy is correct (limbs, neck, posture, proportions).",
   hands: "Hands and fingers are correct (5 fingers, natural grip). -1 if no hands visible.",
   mirror: "Mirror reflection is physically correct (phone and hand in the reflection, orientation). -1 if not a mirror shot.",
@@ -50,7 +50,7 @@ const DESCRIPTION: Record<QaKey, string> = {
   handLogic: "Hands are physically possible for who holds the camera (see HAND RULE): count the character's visible hands; if the character holds the phone, at most one OTHER hand may be visible and the phone is only visible in a mirror reflection. -1 if there is no HAND RULE.",
   cleanDetails: "No stray cords, strings, loose drawstrings or dangling straps on the clothes; no duplicated garments; background people do NOT wear the character's distinctive outfit items (same cap, jacket or bag).",
   cameraHolder: "Who appears to hold the camera matches CAMERA HOLDER: a self-taken shot must read as taken by the character herself (front camera at arm's length, her reflection holding the phone, or her own raised arm for a top-down shot) — not by a third person, tripod or drone; a friend-taken shot must read as taken by someone else. -1 if there is no CAMERA HOLDER.",
-  appeal: "The face matches APPEARANCE LEVEL (plain-but-neat, typical pretty, or striking) for this character — neither prettier nor plainer than described — while staying a natural phone photo of a real adult (no caricature, no idol/ad retouching). -1 if the face is not visible.",
+  appeal: "How well the face reaches APPEARANCE LEVEL. Be strict about attractiveness: for a 'high' level, 10 = a striking face at the level of a top Korean idol visual or a very popular Korean influencer, 7 = clearly pretty but not striking, 5 or below = ordinary, plain, wide-faced, dull or passport-photo-like; also judge whether the face type described in FACE (cat/fox/puppy/bunny/deer…) clearly reads. For a 'plain' level, judge that it is plain but neat. Still a real person, not a doll, wax figure or CGI face. -1 if the face is not visible.",
 };
 
 const schema = {
@@ -203,5 +203,45 @@ List concrete issues (short English). Give one fix instruction for the image mod
   } catch (err) {
     console.error("품질 검사 실패", err instanceof Error ? err.message : err);
     return { scores: {}, overall: 0, pass: true, issues: [], fix: "", checkedAt, error: "QA_FAILED" };
+  }
+}
+
+/**
+ * 정면 마스터 후보 여러 장을 한 번에 보여 주고 외모 순서를 매긴다.
+ * 한 장씩 점수를 매기면 모두 10점을 주어 고르지 못하므로, 나란히 비교해 순위를 받는다.
+ * 실패하면 null (호출한 쪽이 개별 점수로 고른다)
+ */
+export async function rankCandidates(images: Buffer[], expect: { face: string; appeal?: string; vibe?: string }): Promise<number[] | null> {
+  if (images.length < 2) return images.map((_, i) => i);
+  try {
+    const parts = [
+      ...images.map((b) => ({ inlineData: { mimeType: "image/webp", data: b.toString("base64") } })),
+      {
+        text: `These ${images.length} images (numbered 1 to ${images.length} in order) are candidate master photos of the same FICTIONAL adult Korean woman for a game. Rank them from best to worst.
+Most important: which face is the most attractive and striking — the level of a top Korean idol visual or a very popular Korean influencer — with a small, delicate face that is not wide, and that clearly shows the intended face type and mood. Then: natural real-person skin and eyes (not doll-like, waxy or CGI), correct anatomy and hands, matches the description.
+FACE: ${expect.face}
+${expect.appeal ? `APPEARANCE LEVEL: ${expect.appeal}\n` : ""}${expect.vibe ? `MOOD: ${expect.vibe}\n` : ""}Return the order as image numbers.`,
+      },
+    ];
+    const res = await getGemini().models.generateContent({
+      model: process.env.GEMINI_QA_MODEL || getModel(),
+      contents: [{ role: "user", parts }],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: { type: Type.OBJECT, properties: { order: { type: Type.ARRAY, items: { type: Type.INTEGER } }, reason: { type: Type.STRING } }, required: ["order"] },
+        temperature: 0,
+        abortSignal: AbortSignal.timeout(60_000),
+      },
+    });
+    const d = JSON.parse(res.text ?? "{}");
+    const order = (d.order ?? []).map((n: unknown) => Number(n) - 1).filter((i: number) => Number.isInteger(i) && i >= 0 && i < images.length);
+    const seen = new Set<number>();
+    const uniq = order.filter((i: number) => (seen.has(i) ? false : (seen.add(i), true)));
+    for (let i = 0; i < images.length; i++) if (!seen.has(i)) uniq.push(i);
+    console.log("[마스터 비교]", uniq.map((i: number) => i + 1).join(" > "), "—", String(d.reason ?? "").slice(0, 160));
+    return uniq;
+  } catch (err) {
+    console.error("후보 비교 실패", err instanceof Error ? err.message : err);
+    return null;
   }
 }

@@ -3,7 +3,7 @@
 // 순수 함수만 있으므로 서버·클라이언트 어디서나 쓸 수 있다.
 
 import type { Gender } from "./compat";
-import { BMI_RANGE, generateLook, MUSCLE_RANGE, normalizeFace, overrideHair, SHAPE_ADJ, validateBody } from "./lookGen";
+import { BMI_RANGE, generateLook, MAKEUP_PRESETS, MUSCLE_RANGE, normalizeFace, overrideHair, pickMakeupPreset, SHAPE_ADJ, validateBody } from "./lookGen";
 import { BODY_DIMS, BODY_TYPES, CUP_DIFF, CUPS, UNDERBUSTS, type Body, type BodyDim, type BodyLevel, type BodyType, type Cup, type Face, type Hair, type Look, type LookBasics } from "./lookTypes";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -153,7 +153,10 @@ export function lookFromAppearance(
   // 얼굴: 서술에서 정한 값만 덮어쓰고(외모 수준 기준 얼굴로 바뀌지 않게) 묘사를 다시 만든다
   const facePatch = Object.fromEntries(Object.entries(a.face ?? {}).filter(([, v]) => v !== undefined && v !== "")) as Partial<Face>;
   const face = normalizeFace({ ...look.face, ...facePatch }, { ...basics, looks: facePatch.appeal ?? basics.looks });
-  return { ...look, body, face, hair: overrideHair(look.hair, a.hair, basics) };
+  // 화장 계열은 서술로 정한 얼굴상·분위기를 보고 다시 고른다 (자동 생성 얼굴로 고른 계열이 남지 않게)
+  const presets = Object.values(MAKEUP_PRESETS) as string[];
+  const fashion = presets.includes(look.fashion.makeup) ? { ...look.fashion, makeup: MAKEUP_PRESETS[pickMakeupPreset(face, look.seed)] } : look.fashion;
+  return { ...look, body, face, fashion, hair: overrideHair(look.hair, a.hair, basics) };
 }
 
 /** 화면에 보여 줄 몸매 단어 */
