@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import CharacterForm from "@/components/CharacterForm";
-import { getCreatorId } from "@/lib/creator";
+import { getPlayerId } from "@/lib/player";
 import { findCharacter } from "@/lib/store";
 
 async function Edit({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const viewer = await getCreatorId();
+  const viewer = await getPlayerId();
   const c = await findCharacter(id, viewer);
   if (!c || !viewer || c.creatorId !== viewer) notFound();
   const initial = {
@@ -24,6 +24,9 @@ async function Edit({ params }: { params: Promise<{ id: string }> }) {
     isAdult: c.isAdult,
     imageUrl: c.imageUrl,
     imageStyle: c.imageStyle,
+    age: c.age,
+    job: c.job,
+    hobbies: c.hobbies,
   };
   return <CharacterForm initial={initial} />;
 }

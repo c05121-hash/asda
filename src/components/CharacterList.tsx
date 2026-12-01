@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { CharacterSummary } from "@/lib/characters";
 import Avatar from "./Avatar";
+import FollowBadge from "./FollowBadge";
 
 export default function CharacterList({ items, empty }: { items: CharacterSummary[]; empty?: React.ReactNode }) {
   if (items.length === 0) return <>{empty}</>;
@@ -15,9 +16,11 @@ export default function CharacterList({ items, empty }: { items: CharacterSummar
                 <h3 className="truncate font-serif text-xl group-hover:text-lamp">{c.name}</h3>
                 {c.isAdult && <span className="rounded border border-lamp/60 px-1.5 text-[11px] text-lamp">19</span>}
                 {c.visibility === "private" && <span className="text-xs text-mist">비공개</span>}
+                <FollowBadge id={c.id} />
               </div>
+              <p className="mt-0.5 text-sm text-mist">{[c.age && `${c.age}세`, c.job].filter(Boolean).join(" · ")}</p>
               <p className="mt-1 line-clamp-2 text-sm text-paper/85">{c.tagline}</p>
-              {c.tags.length > 0 && <p className="mt-2 text-xs text-mist">{c.tags.join(", ")}</p>}
+              {c.hint && <p className="mt-2 text-xs text-mist">{c.hint}</p>}
             </div>
           </Link>
         </li>

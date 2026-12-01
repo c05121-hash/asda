@@ -1,24 +1,29 @@
-// 로그인 전까지 대화 기록은 브라우저(localStorage)에 저장한다.
-export type ChatMeta = { id: string; name: string; imageUrl?: string | null; last: string; updatedAt: number };
+// 로그인 전까지 DM 기록은 브라우저(localStorage)에 저장한다.
+export type DmMessage = { role: "user" | "model"; content: string; image?: string; at: number };
 
-export const chatKey = (id: string) => `darak:chat:${id}`;
-const INDEX = "darak:chats";
+export const dmKey = (id: string) => `darak:dm:${id}`;
 
-export function readIndex(): ChatMeta[] {
+export function readDm(id: string): DmMessage[] {
   try {
-    const list = JSON.parse(localStorage.getItem(INDEX) ?? "[]") as ChatMeta[];
-    return list.sort((a, b) => b.updatedAt - a.updatedAt);
+    return JSON.parse(localStorage.getItem(dmKey(id)) ?? "[]");
   } catch {
     return [];
   }
 }
 
-export function touchIndex(meta: ChatMeta) {
-  const rest = readIndex().filter((m) => m.id !== meta.id);
-  localStorage.setItem(INDEX, JSON.stringify([meta, ...rest]));
+export function writeDm(id: string, list: DmMessage[]) {
+  localStorage.setItem(dmKey(id), JSON.stringify(list));
 }
 
-export function removeFromIndex(id: string) {
-  localStorage.setItem(INDEX, JSON.stringify(readIndex().filter((m) => m.id !== id)));
-  localStorage.removeItem(chatKey(id));
+export function lastDm(id: string): DmMessage | null {
+  const list = readDm(id);
+  return list[list.length - 1] ?? null;
+}
+
+export function timeAgo(t: number) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "방금";
+  if (m < 60) return `${m}분`;
+  if (m < 60 * 24) return `${Math.round(m / 60)}시간`;
+  return `${Math.round(m / 1440)}일`;
 }

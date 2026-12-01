@@ -3,16 +3,19 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
+import PlayerProvider, { OnboardingGuard } from "./PlayerProvider";
 
 const NAV = [
   { href: "/", label: "탐색", icon: "M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" },
-  { href: "/chats", label: "대화", icon: "M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" },
-  { href: "/create", label: "만들기", icon: "M12 5v14M5 12h14" },
-  { href: "/me", label: "내 캐릭터", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0" },
+  { href: "/today", label: "오늘", icon: "M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm-1 5h16M8 3v5m8-5v5" },
+  { href: "/dm", label: "DM", icon: "M21 4 3 11l7 2.5L12.5 21 21 4Zm-11 9.5L21 4" },
+  { href: "/me", label: "내 정보", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0" },
 ];
 
 function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" || pathname.startsWith("/characters") : pathname.startsWith(href);
+  if (href === "/") return pathname === "/" || pathname.startsWith("/characters");
+  if (href === "/me") return pathname.startsWith("/me") || pathname.startsWith("/create");
+  return pathname.startsWith(href);
 }
 
 function Icon({ d }: { d: string }) {
@@ -51,7 +54,7 @@ function SideNav() {
 // 모바일 하단 탭. 대화 화면에서는 입력창을 위해 숨긴다.
 function BottomNav() {
   const pathname = usePathname();
-  if (pathname.startsWith("/chat/")) return null;
+  if (pathname.startsWith("/dm/") || pathname === "/welcome") return null;
   return (
     <>
       <div aria-hidden className="h-20 md:hidden" />
@@ -80,6 +83,10 @@ function BottomNav() {
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
+    <PlayerProvider>
+    <Suspense fallback={null}>
+      <OnboardingGuard />
+    </Suspense>
     <div className="flex min-h-dvh">
       {/* PC: 왼쪽 사이드바 */}
       <nav aria-label="주 메뉴" className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-line px-4 py-8 md:flex">
@@ -98,5 +105,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </Suspense>
       </div>
     </div>
+    </PlayerProvider>
   );
 }

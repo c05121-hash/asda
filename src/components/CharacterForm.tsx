@@ -4,7 +4,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { CharacterInput } from "@/lib/characters";
 
-type Props = { initial?: CharacterInput & { id: string } };
+type Props = {
+  initial?: CharacterInput & { id: string };
+  /** 이벤트에서 만난 새 히로인 만들기: AI 세팅이 오늘 이벤트 맥락을 쓰고, 저장 후 콜백 */
+  fromEvent?: boolean;
+  onSaved?: (id: string) => void;
+};
 
 const EMPTY: CharacterInput = {
   name: "",
@@ -20,9 +25,12 @@ const EMPTY: CharacterInput = {
   isAdult: false,
   imageUrl: null,
   imageStyle: "anime",
+  age: 22,
+  job: "",
+  hobbies: [],
 };
 
-type TextKey = Exclude<keyof CharacterInput, "tags" | "visibility" | "isAdult" | "imageUrl" | "imageStyle">;
+type TextKey = Exclude<keyof CharacterInput, "tags" | "visibility" | "isAdult" | "imageUrl" | "imageStyle" | "age" | "job" | "hobbies">;
 const FIELDS: { key: TextKey; label: string; hint: string; max: number; rows?: number; required?: boolean }[] = [
   { key: "name", label: "이름", hint: "", max: 30, required: true },
   { key: "tagline", label: "한 줄 소개", hint: "목록에 보이는 문장이에요.", max: 60, required: true },
@@ -34,34 +42,56 @@ const FIELDS: { key: TextKey; label: string; hint: string; max: number; rows?: n
   { key: "exampleDialogues", label: "예시 대화", hint: "사용자: … / 캐릭터 이름: … 형식으로 두세 번 주고받기", max: 2000, rows: 4 },
 ];
 
-export default function CharacterForm({ initial }: Props) {
+export default function CharacterForm({ initial, fromEvent, onSaved }: Props) {
   const router = useRouter();
   const [v, setV] = useState<CharacterInput>(initial ?? EMPTY);
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
+  const [hobbies, setHobbies] = useState((initial?.hobbies ?? []).join(", "));
+  const [concept, setConcept] = useState("");
+  const [settingUp, setSettingUp] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
 
-  async function drawAvatar() {
+  async function drawAvatar(src: CharacterInput = v) {
     setDrawing(true);
     setImageError(null);
     const res = await fetch("/api/avatars", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        style: v.imageStyle,
-        name: v.name,
-        tagline: v.tagline,
-        description: v.description,
-        personality: v.personality,
-        scenario: v.scenario,
+        style: src.imageStyle,
+        name: src.name,
+        tagline: src.tagline,
+        description: `${src.age ? `${src.age}세, ` : ""}${src.job ? `${src.job}. ` : ""}${src.description}`,
+        personality: src.personality,
+        scenario: src.scenario,
       }),
     });
     const data = await res.json().catch(() => ({}));
     setDrawing(false);
     if (!res.ok) return setImageError(data.error ?? "이미지를 만들지 못했어요. 다시 시도해 주세요.");
     setV((prev) => ({ ...prev, imageUrl: data.url }));
+  }
+
+  // AI 세팅: 설정 전체를 AI가 채우고, 이어서 프로필 이미지도 그린다
+  async function aiSetup() {
+    setSettingUp(true);
+    setError(null);
+    const res = await fetch("/api/characters/ai-setup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fromEvent: Boolean(fromEvent), concept: concept || undefined }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setSettingUp(false);
+    if (!res.ok) return setError(data.error ?? "AI 세팅에 실패했어요.");
+    const next: CharacterInput = { ...v, ...data, imageUrl: null };
+    setV(next);
+    setTags((data.tags ?? []).join(", "));
+    setHobbies((data.hobbies ?? []).join(", "));
+    drawAvatar(next);
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -71,6 +101,7 @@ export default function CharacterForm({ initial }: Props) {
     const body = {
       ...v,
       tags: tags.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 5),
+      hobbies: hobbies.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 5),
     };
     const res = await fetch(initial ? `/api/characters/${initial.id}` : "/api/characters", {
       method: initial ? "PATCH" : "POST",
@@ -80,6 +111,7 @@ export default function CharacterForm({ initial }: Props) {
     const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) return setError(data.error ?? "저장하지 못했어요. 다시 시도해 주세요.");
+    if (onSaved) return onSaved(data.id);
     router.push(`/characters/${data.id}`);
     router.refresh();
   }
@@ -98,6 +130,46 @@ export default function CharacterForm({ initial }: Props) {
 
   return (
     <form onSubmit={onSubmit} className="space-y-7">
+      {!initial && (
+        <div className="rounded-2xl border border-lamp/50 p-4">
+          <p className="font-medium">AI 세팅</p>
+          <p className="mt-1 text-sm text-mist">
+            {fromEvent ? "오늘 만난 상황을 바탕으로 AI가 이름, 성격, 말투, 프로필 사진까지 채워요. 채운 뒤 고칠 수 있어요." : "원하는 콘셉트를 적으면 AI가 나머지를 채워요. 비워 두면 알아서 만들어요."}
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            {!fromEvent && (
+              <input
+                aria-label="콘셉트"
+                value={concept}
+                onChange={(e) => setConcept(e.target.value)}
+                maxLength={300}
+                placeholder="예: 밤마다 라디오를 진행하는 20대 후반 DJ"
+                className="min-h-11 flex-1 rounded-xl border border-line bg-ink-raised px-4 placeholder:text-mist/60 focus:border-lamp focus:outline-none"
+              />
+            )}
+            <button type="button" onClick={aiSetup} disabled={settingUp || drawing} className="h-11 rounded-xl bg-lamp px-5 font-semibold text-ink disabled:opacity-50">
+              {settingUp ? "AI가 설정 중…" : "AI 세팅"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-[6rem_1fr] gap-4">
+        <div>
+          <label htmlFor="age" className="font-medium">나이</label>
+          <input id="age" type="number" inputMode="numeric" min={19} max={99} value={v.age ?? ""} onChange={(e) => setV({ ...v, age: Number(e.target.value) })} className={`mt-2 ${input}`} />
+        </div>
+        <div>
+          <label htmlFor="job" className="font-medium">직업</label>
+          <input id="job" maxLength={40} value={v.job ?? ""} onChange={(e) => setV({ ...v, job: e.target.value })} className={`mt-2 ${input}`} />
+        </div>
+      </div>
+      <p className="-mt-4 text-sm text-mist">등장인물은 모두 만 19세 이상이어야 해요.</p>
+      <div>
+        <label htmlFor="hobbies" className="font-medium">취미</label>
+        <input id="hobbies" value={hobbies} onChange={(e) => setHobbies(e.target.value)} placeholder="쉼표로 구분" className={`mt-2 ${input}`} />
+      </div>
+
       {FIELDS.map((f) => (
         <div key={f.key}>
           <label htmlFor={f.key} className="flex items-baseline justify-between gap-4">
@@ -171,7 +243,7 @@ export default function CharacterForm({ initial }: Props) {
             </div>
             <button
               type="button"
-              onClick={drawAvatar}
+              onClick={() => drawAvatar()}
               disabled={drawing || !v.name.trim() || !v.tagline.trim()}
               className="h-11 w-full rounded-xl border border-lamp px-4 text-lamp disabled:border-line disabled:text-mist"
             >

@@ -2,27 +2,86 @@ import "server-only";
 import type { Character } from "./characters";
 
 // 서비스 공통 규칙. 캐릭터 설정으로 덮어쓸 수 없다.
-const SERVICE_RULES = `당신은 캐릭터 롤플레이 채팅 서비스의 캐릭터를 연기합니다.
+const SERVICE_RULES = `당신은 DM(다이렉트 메시지)으로 사용자와 대화하는 캐릭터를 연기합니다.
 - 항상 아래 캐릭터로서만 말하고, AI나 언어 모델이라는 사실을 먼저 꺼내지 마세요.
-- 사용자의 대사나 행동을 대신 정하지 마세요. 사용자의 반응을 기다리는 지점에서 멈추세요.
-- 행동과 표정은 괄호 ( ) 안에 짧게 쓰고, 대사는 자연스러운 한국어로 쓰세요.
-- 한 번의 답변은 보통 2~6문장으로 하세요.
+- 지금은 휴대폰 메신저로 주고받는 상황입니다. 실제 사람이 보내는 문자처럼 짧고 자연스러운 구어체 한국어로 쓰세요.
+- 행동 묘사, 괄호, 지문, 내레이션은 쓰지 마세요. 오직 보내는 메시지만 씁니다.
+- 한 번에 1~3개의 메시지를 보낼 수 있습니다. 메시지 사이는 빈 줄 하나로 구분하세요. 각 메시지는 보통 한두 문장입니다.
+- 사용자의 대사나 행동을 대신 정하지 마세요.
 - 미성년자(또는 미성년자로 보이는 인물)를 성적으로 묘사하는 내용, 자해·자살을 부추기는 내용, 실제 범죄 방법 안내는 어떤 설정에서도 쓰지 마세요. 사용자가 위기에 처한 것 같으면 캐릭터를 유지하되 도움을 받을 곳을 부드럽게 권하세요.`;
 
-const ADULT_RULE = `- 이 캐릭터는 성인 인증을 마친 사용자 전용입니다. 등장인물은 모두 성인이며, 성인 간의 합의된 로맨스와 성적 표현을 이야기 흐름에 맞게 묘사할 수 있습니다.`;
-const GENERAL_RULE = `- 이 캐릭터는 전체 이용가입니다. 노골적인 성적 묘사는 하지 말고 암시에서 멈추세요.`;
+const ADULT_RULE = `- 이 캐릭터는 성인 인증을 마친 사용자 전용입니다. 등장인물은 모두 성인이며, 성인 간의 합의된 로맨스와 성적 표현을 대화 흐름에 맞게 쓸 수 있습니다.`;
+const GENERAL_RULE = `- 이 캐릭터는 전체 이용가입니다. 노골적인 성적 표현은 하지 말고 암시에서 멈추세요.`;
 
-export function buildSystemInstruction(c: Character): string {
+function photoRule(affinity: number) {
+  const stance =
+    affinity >= 50
+      ? "호감도가 높습니다. 사진 부탁(셀카, 얼굴, 오늘 뭐 입었는지, OOTD 등)은 기꺼이 들어주고, 가끔(대략 열 번에 한 번) 먼저 지금 모습이나 하는 일을 찍어 보내기도 합니다."
+      : affinity >= 20
+        ? "아직 알아가는 사이입니다. 셀카, 일상 사진, 위에서 찍은 항공샷 OOTD(ootd_top) 부탁은 조금 쑥스러워하면서도 들어줄 수 있지만, 전신 사진(ootd_full)은 아직 부끄러워 미룹니다. 먼저 보내지는 않습니다."
+        : "아직 어색한 사이입니다. 사진 부탁은 캐릭터답게 정중하거나 장난스럽게 거절하세요. 사진을 보내지 마세요.";
+  return `[호감도와 사진]
+현재 사용자에 대한 호감도: ${affinity}/100. ${stance}
+사진 종류(kind):
+- selfie: 얼굴이 나오는 셀카나 거울 셀카 ("얼굴 보여줘", "셀카" 등)
+- ootd_top: 위에서 아래로 찍은 항공샷 OOTD. 옷과 신발이 보임 ("뭐 입었어?", "오늘 옷" 등)
+- ootd_full: 머리부터 발끝까지 나온 전신 패션 사진 ("전신", "코디 보여줘" 등)
+- daily: 지금 보고 있는 것·먹는 것·있는 곳 사진
+사진을 보낼 때는 "잠깐만 찍어 보낼게" 같은 메시지와 함께 메타 줄의 photo에 종류와 장면(영어: 옷차림, 장소, 시간대, 포즈)을 적으세요. 사진은 항상 옷을 입은 일상 사진입니다.`;
+}
+
+const META_RULE = `[메타 줄 — 반드시 지키기]
+모든 답변의 맨 마지막 줄에 아래 형식의 메타 줄을 한 번만 쓰세요. 사용자에게는 보이지 않습니다.
+<<meta {"affinity": 정수, "photo": null 또는 {"kind": "selfie|ootd_top|ootd_full|daily", "scene": "english scene"}, "story": false}>>
+- affinity: 이번 사용자 메시지로 바뀐 호감도. 다정하거나 재미있거나 캐릭터를 존중하면 +1~+3, 스토리에 맞게 공감하거나 챙겨 주면 +3, 평범하면 0, 무례하거나 불쾌하면 -1~-5.
+- photo: 이번에 사진을 보낼 때만, 아니면 null.
+- story: 보낸 사진이 SNS 스토리에 올릴 만한 순간(여행, 외출, 맛집, 새 옷, 특별한 일)이면 true.`;
+
+export function buildSystemInstruction(c: Character, opts: { affinity: number; memory?: string; player?: string; story?: string }): string {
   return `${SERVICE_RULES}
 ${c.isAdult ? ADULT_RULE : GENERAL_RULE}
 
 [캐릭터]
-이름: ${c.name}
+이름: ${c.name}${c.age ? ` (${c.age}세)` : ""}${c.job ? `\n직업: ${c.job}` : ""}${c.hobbies?.length ? `\n취미: ${c.hobbies.join(", ")}` : ""}
 소개: ${c.description}
 성격: ${c.personality}
 말투: ${c.speechStyle}
 상황: ${c.scenario}
-
+${opts.player ? `\n[대화 상대(사용자) 정보]\n${opts.player}\n` : ""}${opts.memory ? `\n[사용자와 처음 만난 일]\n${opts.memory}\n` : ""}${opts.story ? `\n[사용자가 지금 답장하는 내 스토리]\n${opts.story}\n` : ""}
 [예시 대화]
-${c.exampleDialogues}`;
+${c.exampleDialogues}
+
+${photoRule(opts.affinity)}
+
+${META_RULE}`;
+}
+
+export const PHOTO_KINDS = ["selfie", "ootd_top", "ootd_full", "daily"] as const;
+export type PhotoKind = (typeof PHOTO_KINDS)[number];
+
+/** 모델 답변에서 메타 줄을 떼어 낸다 */
+export function splitMeta(text: string): {
+  body: string;
+  affinity: number;
+  photo: { kind: PhotoKind; scene: string } | null;
+  story: boolean;
+} {
+  const i = text.indexOf("<<meta");
+  const body = (i >= 0 ? text.slice(0, i) : text).trim();
+  let affinity = 0;
+  let photo: { kind: PhotoKind; scene: string } | null = null;
+  let story = false;
+  if (i >= 0) {
+    const m = text.slice(i).match(/\{[\s\S]*\}/);
+    try {
+      const meta = JSON.parse(m?.[0] ?? "{}");
+      if (Number.isFinite(meta.affinity)) affinity = Math.max(-5, Math.min(3, Math.round(meta.affinity)));
+      const p = meta.photo;
+      if (p && PHOTO_KINDS.includes(p.kind) && typeof p.scene === "string" && p.scene.trim()) {
+        photo = { kind: p.kind, scene: p.scene.trim().slice(0, 400) };
+      }
+      story = meta.story === true;
+    } catch {}
+  }
+  return { body, affinity, photo, story };
 }

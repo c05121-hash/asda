@@ -1,0 +1,82 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { usePlayer, type Profile } from "./PlayerProvider";
+
+const EMPTY: Profile = { nickname: "", age: 20, gender: "밝히지 않음", job: "", hobbies: "", personality: "", appearance: "", intro: "" };
+
+const FIELDS: { key: keyof Profile; label: string; hint?: string; max: number; rows?: number }[] = [
+  { key: "job", label: "직업", hint: "대학생, 직장인, 프리랜서 등", max: 40 },
+  { key: "hobbies", label: "취미·관심사", hint: "쉼표로 구분", max: 100 },
+  { key: "personality", label: "성격", max: 200, rows: 2 },
+  { key: "appearance", label: "외모·스타일", hint: "상대가 나를 어떻게 보는지에 쓰여요", max: 200, rows: 2 },
+  { key: "intro", label: "한마디 소개", max: 300, rows: 3 },
+];
+
+export default function ProfileForm({ submitLabel, next }: { submitLabel: string; next?: string }) {
+  const { player, refresh } = usePlayer();
+  const router = useRouter();
+  const [v, setV] = useState<Profile>(player?.profile ?? EMPTY);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+    const res = await fetch("/api/me", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) });
+    const data = await res.json().catch(() => ({}));
+    setSaving(false);
+    if (!res.ok) return setError(data.error ?? "저장하지 못했어요.");
+    await refresh();
+    setSaved(true);
+    if (next) router.push(next);
+  }
+
+  const input = "mt-2 w-full rounded-xl border border-line bg-ink-raised px-4 py-3 placeholder:text-mist/60 focus:border-lamp focus:outline-none";
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-6">
+      <div className="grid gap-6 sm:grid-cols-[1fr_8rem]">
+        <div>
+          <label htmlFor="nickname" className="font-medium">닉네임<span className="ml-1 text-lamp" aria-hidden>*</span></label>
+          <input id="nickname" required maxLength={20} value={v.nickname} onChange={(e) => setV({ ...v, nickname: e.target.value })} className={input} />
+        </div>
+        <div>
+          <label htmlFor="age" className="font-medium">나이<span className="ml-1 text-lamp" aria-hidden>*</span></label>
+          <input id="age" type="number" inputMode="numeric" required min={19} max={99} value={v.age} onChange={(e) => setV({ ...v, age: Number(e.target.value) })} className={input} />
+        </div>
+      </div>
+      <fieldset>
+        <legend className="font-medium">성별</legend>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {(["남성", "여성", "기타", "밝히지 않음"] as const).map((g) => (
+            <label key={g} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm ${v.gender === g ? "border-lamp" : "border-line text-mist"}`}>
+              <input type="radio" name="gender" className="sr-only" checked={v.gender === g} onChange={() => setV({ ...v, gender: g })} />
+              {g}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {FIELDS.map((f) => (
+        <div key={f.key}>
+          <label htmlFor={f.key} className="font-medium">{f.label}</label>
+          {f.hint && <p className="mt-1 text-sm text-mist">{f.hint}</p>}
+          {f.rows ? (
+            <textarea id={f.key} rows={f.rows} maxLength={f.max} value={String(v[f.key])} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} className={input} />
+          ) : (
+            <input id={f.key} maxLength={f.max} value={String(v[f.key])} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} className={input} />
+          )}
+        </div>
+      ))}
+      {error && <p role="alert" className="text-lamp">{error}</p>}
+      <div className="flex items-center gap-4">
+        <button type="submit" disabled={saving} className="h-12 rounded-xl bg-lamp px-6 font-semibold text-ink disabled:opacity-50">{submitLabel}</button>
+        {saved && !next && <p role="status" className="text-sm text-mist">저장했어요.</p>}
+      </div>
+    </form>
+  );
+}

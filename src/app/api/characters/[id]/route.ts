@@ -1,10 +1,10 @@
-import { getCreatorId } from "@/lib/creator";
+import { getPlayerId } from "@/lib/player";
 import { deleteCharacter, updateCharacter } from "@/lib/store";
 import { characterInputSchema } from "@/lib/validation";
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/characters/[id]">) {
   const { id } = await ctx.params;
-  const creatorId = await getCreatorId();
+  const creatorId = await getPlayerId();
   if (!creatorId) return Response.json({ error: "수정 권한이 없습니다." }, { status: 403 });
   const parsed = characterInputSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -17,7 +17,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/characters/[id
 
 export async function DELETE(_req: Request, ctx: RouteContext<"/api/characters/[id]">) {
   const { id } = await ctx.params;
-  const creatorId = await getCreatorId();
+  const creatorId = await getPlayerId();
   if (!creatorId || !(await deleteCharacter(id, creatorId))) {
     return Response.json({ error: "삭제 권한이 없습니다." }, { status: 403 });
   }
