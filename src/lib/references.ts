@@ -102,6 +102,7 @@ export const COMPOSITION_CARDS: RefCard[] = [
     tags: ["indoor", "home", "night", "faceVisible"],
     text: "Lying in bed, close-up front-camera selfie from above, a hand near the mouth, one eye half closed, knit sleeve visible, pillow and blanket texture, dim warm bedside light.",
     noteKo: "(h) 침대에 누워 찍은 근접 셀카, 한쪽 눈 감음",
+    needs: ["home"],
   },
   {
     id: "desk-head-rest",
