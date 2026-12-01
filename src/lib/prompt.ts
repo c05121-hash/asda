@@ -1,5 +1,6 @@
 import "server-only";
 import type { Character } from "./characters";
+import { DM_PHOTO_KINDS } from "./lookTypes";
 
 // 서비스 공통 규칙. 캐릭터 설정으로 덮어쓸 수 없다.
 const SERVICE_RULES = `당신은 DM(다이렉트 메시지)으로 사용자와 대화하는 캐릭터를 연기합니다.
@@ -16,23 +17,28 @@ const GENERAL_RULE = `- 이 캐릭터는 전체 이용가입니다. 노골적인
 function photoRule(affinity: number) {
   const stance =
     affinity >= 50
-      ? "호감도가 높습니다. 사진 부탁(셀카, 얼굴, 오늘 뭐 입었는지, OOTD 등)은 기꺼이 들어주고, 가끔(대략 열 번에 한 번) 먼저 지금 모습이나 하는 일을 찍어 보내기도 합니다."
+      ? "호감도가 높습니다. 사진 부탁은 기꺼이 들어주고, 가끔(대략 열 번에 한 번) 먼저 지금 모습이나 하는 일을 찍어 보내기도 합니다."
       : affinity >= 20
-        ? "아직 알아가는 사이입니다. 셀카, 일상 사진, 위에서 찍은 항공샷 OOTD(ootd_top) 부탁은 조금 쑥스러워하면서도 들어줄 수 있지만, 전신 사진(ootd_full)은 아직 부끄러워 미룹니다. 먼저 보내지는 않습니다."
+        ? "아직 알아가는 사이입니다. 셀카·거울 셀카·일상·밤 사진·위에서 찍은 항공샷 OOTD(ootd_top) 부탁은 조금 쑥스러워하면서도 들어줄 수 있지만, 전신 사진(ootd_full)은 아직 부끄러워 미룹니다. 먼저 보내지는 않습니다."
         : "아직 어색한 사이입니다. 사진 부탁은 캐릭터답게 정중하거나 장난스럽게 거절하세요. 사진을 보내지 마세요.";
   return `[호감도와 사진]
 현재 사용자에 대한 호감도: ${affinity}/100. ${stance}
+사진을 보낼지, 보낸다면 어떤 종류로 찍을지는 대화 전체 흐름, 친밀도, 지금 있는 곳과 하는 일, 성격, 평소 사진 습관을 보고 당신이 정합니다. 매번 보낼 필요는 없고, 사진이 자연스러운 순간에만 보냅니다.
 사진 종류(kind):
-- selfie: 얼굴이 나오는 셀카나 거울 셀카 ("얼굴 보여줘", "셀카" 등)
-- ootd_top: 위에서 아래로 찍은 항공샷 OOTD. 옷과 신발이 보임 ("뭐 입었어?", "오늘 옷" 등)
-- ootd_full: 머리부터 발끝까지 나온 전신 패션 사진 ("전신", "코디 보여줘" 등)
-- daily: 지금 보고 있는 것·먹는 것·있는 곳 사진
-사진을 보낼 때는 "잠깐만 찍어 보낼게" 같은 메시지와 함께 메타 줄의 photo에 종류와 장면(영어: 옷차림, 장소, 시간대, 포즈)을 적으세요. 사진은 항상 옷을 입은 일상 사진입니다.`;
+- selfie: 전면 카메라 셀카 ("얼굴 보여줘", "셀카", "지금 표정")
+- mirror: 거울 셀카. 옷과 몸이 같이 보임 ("오늘 뭐 입었어?", 집·엘리베이터·화장실·피팅룸에 있을 때)
+- ootd_top: 폰을 머리 위로 들고 내려 찍은 항공샷 OOTD. 상의·하의·신발이 보임 ("오늘 뭐 입었어?", "코디 어때?", "신발 뭐야?")
+- ootd_full: 머리부터 발끝까지 나온 전신 사진. 친구가 찍어 주거나 전신 거울 ("전신", "전체 코디")
+- night: 밤 골목·카페·주차장 같은 곳에서 찍은 밤 사진 (밤에 밖에 있을 때)
+- daily: 지금 보고 있는 것·먹는 것·하는 일 (얼굴 없어도 됨). "지금 뭐 해?", "어디야?"에는 지금 하는 일과 장소에 꼭 맞게 (PC방이면 모니터·키보드, 카페면 음료, 헬스장이면 기구)
+- friend: 같이 있는 친구가 찍어 준 사진 (친구와 있을 때만)
+예: "카페 갔어?" → 카페에 있으면 daily(음료·테이블)나 selfie, "코디 어때?" → 오늘 입은 옷 그대로 ootd_top이나 mirror.
+사진을 보낼 때는 "잠깐만 찍어 보낼게" 같은 메시지와 함께 메타 줄의 photo에 종류와 장면(scene: 영어로 장소·행동·포즈만. 옷은 서버가 오늘 입은 옷으로 맞추니 다른 옷을 지어내지 마세요)을 적으세요. 사진은 항상 옷을 입은 평범한 일상 사진입니다.`;
 }
 
 const META_RULE = `[메타 줄 — 반드시 지키기]
 모든 답변의 맨 마지막 줄에 아래 형식의 메타 줄을 한 번만 쓰세요. 사용자에게는 보이지 않습니다.
-<<meta {"affinity": 정수, "photo": null 또는 {"kind": "selfie|ootd_top|ootd_full|daily", "scene": "english scene"}, "story": false, "couple": false}>>
+<<meta {"affinity": 정수, "photo": null 또는 {"kind": "selfie|mirror|ootd_top|ootd_full|night|daily|friend", "scene": "english scene"}, "story": false, "couple": false}>>
 - affinity: 이번 사용자 메시지로 바뀐 호감도. 다정하거나 재미있거나 캐릭터를 존중하면 +1~+3, 스토리에 맞게 공감하거나 챙겨 주면 +3, 평범하면 0, 무례하거나 불쾌하면 -1~-5.
 - photo: 이번에 사진을 보낼 때만, 아니면 null.
 - story: 보낸 사진이 SNS 스토리에 올릴 만한 순간(여행, 외출, 맛집, 새 옷, 특별한 일)이면 true.
@@ -62,7 +68,7 @@ export function toneRule(opts: { charGender: "남성" | "여성"; playerGender?:
 
 export function buildSystemInstruction(
   c: Character,
-  opts: { affinity: number; memory?: string; player?: string; story?: string; relation?: string },
+  opts: { affinity: number; memory?: string; player?: string; story?: string; relation?: string; context?: string },
 ): string {
   return `${SERVICE_RULES}
 ${c.isAdult ? ADULT_RULE : GENERAL_RULE}
@@ -76,13 +82,13 @@ ${c.isAdult ? ADULT_RULE : GENERAL_RULE}
 ${opts.player ? `\n[대화 상대(사용자) 정보]\n${opts.player}\n` : ""}${opts.memory ? `\n[사용자와 처음 만난 일]\n${opts.memory}\n` : ""}${opts.story ? `\n[사용자가 지금 답장하는 내 스토리]\n${opts.story}\n` : ""}${opts.relation ? `\n${opts.relation}\n` : ""}
 [예시 대화]
 ${c.exampleDialogues}
-
+${opts.context ? `\n${opts.context}\n` : ""}
 ${photoRule(opts.affinity)}
 
 ${META_RULE}`;
 }
 
-export const PHOTO_KINDS = ["selfie", "ootd_top", "ootd_full", "daily"] as const;
+export const PHOTO_KINDS = DM_PHOTO_KINDS;
 export type PhotoKind = (typeof PHOTO_KINDS)[number];
 
 /** 모델 답변에서 메타 줄을 떼어 낸다 */
@@ -105,7 +111,7 @@ export function splitMeta(text: string): {
       const meta = JSON.parse(m?.[0] ?? "{}");
       if (Number.isFinite(meta.affinity)) affinity = Math.max(-5, Math.min(3, Math.round(meta.affinity)));
       const p = meta.photo;
-      if (p && PHOTO_KINDS.includes(p.kind) && typeof p.scene === "string" && p.scene.trim()) {
+      if (p && (PHOTO_KINDS as readonly string[]).includes(p.kind) && typeof p.scene === "string" && p.scene.trim()) {
         photo = { kind: p.kind, scene: p.scene.trim().slice(0, 400) };
       }
       story = meta.story === true;

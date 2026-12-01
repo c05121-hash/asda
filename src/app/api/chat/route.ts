@@ -5,6 +5,7 @@ import { getGemini, getModel } from "@/lib/gemini";
 import { genderOf, idealOf } from "@/lib/characters";
 import { attitudeFor, FACE_TYPES } from "@/lib/compat";
 import { buildSystemInstruction, splitMeta, toneRule } from "@/lib/prompt";
+import { situationText } from "@/lib/outfit";
 import { compatFor, notify } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
 
@@ -123,6 +124,9 @@ export async function POST(req: Request) {
     ...(nudge ? [{ role: "user" as const, parts: [{ text: NUDGE[nudge] }] }] : []),
   ];
 
+  // 지금 하는 일·장소·오늘 옷·사진 습관 (대화와 사진이 서로 맞게)
+  const context = await situationText(character);
+
   let stream: AsyncGenerator<{ text?: string }>;
   try {
     stream = await getGemini().models.generateContentStream({
@@ -135,6 +139,7 @@ export async function POST(req: Request) {
           player: [describeProfile(player.profile), face].filter(Boolean).join("\n"),
           story,
           relation,
+          context,
         }),
         temperature: 0.9,
         // 캐릭터 대화는 빠른 응답이 중요해서 생각(thinking)을 최소로 둔다
@@ -193,7 +198,7 @@ export async function POST(req: Request) {
           }
           return st.affinity[characterId];
         });
-        // 사진 규칙을 서버에서도 강제: 20 미만은 사진 없음, 50 미만은 전신 사진 대신 항공샷
+        // 사진 규칙을 서버에서도 강제: 20 미만은 사진 없음, 50 미만은 전신 사진(ootd_full) 대신 항공샷
         let photo = meta.photo;
         if (affinity < 20) photo = null;
         else if (affinity < 50 && photo?.kind === "ootd_full") photo = { ...photo, kind: "ootd_top" };

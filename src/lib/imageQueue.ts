@@ -1,0 +1,88 @@
+import "server-only";
+import { getGemini } from "./gemini";
+
+// 이미지 API 호출을 한 줄로 세운다 (프로세스 전체에서 동시에 1~2개).
+// 이미지 모델은 429(분당 한도)를 자주 돌려주므로 지수 백오프로 다시 시도하고,
+// 그림 없이 글만 돌려주는 경우도 몇 번 다시 시도한다.
+
+export function getImageModel() {
+  return process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+}
+
+type Task = { run: () => Promise<void> };
+type QueueState = { active: number; waiting: Task[] };
+
+// 개발 서버의 HMR에도 큐가 하나만 있도록 globalThis에 둔다
+const g = globalThis as unknown as { __darakImageQueue?: QueueState };
+const q: QueueState = (g.__darakImageQueue ??= { active: 0, waiting: [] });
+
+const concurrency = () => Math.max(1, Math.min(2, Number(process.env.IMAGE_CONCURRENCY) || 1));
+
+function pump() {
+  while (q.active < concurrency() && q.waiting.length) {
+    const t = q.waiting.shift()!;
+    q.active++;
+    t.run().finally(() => {
+      q.active--;
+      pump();
+    });
+  }
+}
+
+/** 이미지 작업을 큐에 넣고 차례가 오면 실행한다 */
+export function enqueueImage<T>(fn: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    q.waiting.push({
+      run: () => fn().then(resolve, reject),
+    });
+    pump();
+  });
+}
+
+export function queueStatus() {
+  return { active: q.active, waiting: q.waiting.length, concurrency: concurrency() };
+}
+
+export type InlinePart = { inlineData: { mimeType: string; data: string } };
+export type TextPart = { text: string };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const retryable = (err: unknown) => {
+  const s = (err as { status?: number }).status;
+  const msg = String((err as Error)?.message ?? "");
+  return s === 429 || s === 500 || s === 503 || /RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded/i.test(msg);
+};
+
+export type ImageResult = { bytes: Buffer; model: string; tries: number; ms: number };
+
+/** 이미지 한 장 생성 (큐 + 백오프). 이미지들은 앞에, 글은 마지막에 넣는다 */
+export async function generateImage(parts: (InlinePart | TextPart)[], aspectRatio: string): Promise<ImageResult> {
+  return enqueueImage(async () => {
+    const model = getImageModel();
+    const start = Date.now();
+    const maxTries = Math.max(1, Number(process.env.IMAGE_RATE_RETRIES) || 6);
+    let empty = 0;
+    for (let tries = 1; tries <= maxTries; tries++) {
+      try {
+        const res = await getGemini().models.generateContent({
+          model,
+          contents: [{ role: "user", parts }],
+          config: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio } },
+        });
+        const data = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;
+        if (data) return { bytes: Buffer.from(data, "base64"), model, tries, ms: Date.now() - start };
+        console.warn("이미지 없음", res.candidates?.[0]?.finishReason);
+        if (++empty >= 3) break;
+      } catch (err) {
+        if (!retryable(err) || tries === maxTries) throw err;
+        // 5초, 10초, 20초, 40초… (최대 60초) + 흔들기
+        const wait = Math.min(60_000, 5000 * 2 ** (tries - 1)) * (0.8 + Math.random() * 0.4);
+        console.warn(`이미지 API 한도·일시 오류, ${Math.round(wait / 1000)}초 뒤 다시 시도 (${tries}/${maxTries})`);
+        await sleep(wait);
+      }
+    }
+    throw new Error("NO_IMAGE");
+  });
+}
+
+export const inlineWebp = (buf: Buffer, mimeType = "image/webp"): InlinePart => ({ inlineData: { mimeType, data: buf.toString("base64") } });

@@ -1,0 +1,162 @@
+import "server-only";
+import { Type } from "@google/genai";
+import sharp from "sharp";
+import { getGemini, getModel } from "./gemini";
+import { QA_KEYS, type QaKey, type QaResult, type ShotKind } from "./lookTypes";
+
+// 생성된 사진의 품질 검사. Gemini 비전 모델이 0~10점으로 매긴 추정치일 뿐이다.
+// (실제 나이·키·몸무게를 잰 값이 아니다.) 점수가 낮으면 고칠 점(fix)을 다음 생성에 붙인다.
+
+const WEIGHT: Record<QaKey, number> = {
+  identity: 3,
+  ageStyle: 2,
+  faceStructure: 1.5,
+  bodyProportion: 1.5,
+  outfitMatch: 1,
+  hairMatch: 1,
+  composition: 1.5,
+  smartphoneFeel: 2,
+  notCommercial: 2,
+  anatomy: 2,
+  hands: 1.5,
+  mirror: 1.5,
+  context: 1,
+  noText: 1.5,
+  renderStyle: 2,
+};
+// 이 점수 아래면 다시 만든다
+const CRITICAL: Partial<Record<QaKey, number>> = { identity: 6, ageStyle: 7, notCommercial: 5, smartphoneFeel: 5, anatomy: 5, hands: 4, noText: 6, renderStyle: 6, mirror: 5, composition: 5 };
+
+const DESCRIPTION: Record<QaKey, string> = {
+  identity: "Same person as the identity reference (face geometry, eyes, nose, lips, jaw, skin tone, marks; for a cropped face judge hair, build and visible features). -1 if no identity reference was given.",
+  ageStyle: "Looks and is styled like the stated age and life stage (not aged-up, not childlike).",
+  faceStructure: "Face matches the described face structure; natural asymmetry, not a generic doll face. -1 if no face visible.",
+  bodyProportion: "Body proportions/build match the described body (not elongated legs, consistent frame). -1 if body not visible.",
+  outfitMatch: "Clothing matches the described current outfit, with no item duplicated (e.g. wearing a jacket while also holding a second copy of it). -1 if no outfit was specified or clothing is not visible.",
+  hairMatch: "Hair color/length/style matches. -1 if hair not visible.",
+  composition: "Matches the requested photo type and camera setup (e.g. top-down self-taken, mirror selfie, friend-taken full body).",
+  smartphoneFeel: "Looks like a real smartphone photo an ordinary person took (or for 2D: a casual SNS moment), with natural imperfections.",
+  notCommercial: "NOT an ad, stock photo, fashion editorial, studio shoot or professional model pose. 10 = clearly ordinary personal photo.",
+  anatomy: "Anatomy is correct (limbs, neck, posture, proportions).",
+  hands: "Hands and fingers are correct (5 fingers, natural grip). -1 if no hands visible.",
+  mirror: "Mirror reflection is physically correct (phone and hand in the reflection, orientation). -1 if not a mirror shot.",
+  context: "Background/location/time match the described context.",
+  noText: "No readable text, captions, watermarks, logos, borders or circular frames/masks. 10 = none.",
+  renderStyle: "Rendering style matches the requirement (photorealistic vs the fixed 2D art style) and the identity reference's style.",
+};
+
+const schema = {
+  type: Type.OBJECT,
+  properties: {
+    scores: {
+      type: Type.OBJECT,
+      properties: Object.fromEntries(QA_KEYS.map((k) => [k, { type: Type.INTEGER, description: DESCRIPTION[k] }])),
+      required: [...QA_KEYS],
+    },
+    issues: { type: Type.ARRAY, items: { type: Type.STRING }, maxItems: "6" },
+    fix: { type: Type.STRING, description: "One short English instruction (max 60 words) for the image model to fix the most important problems on the next attempt. Empty if nothing to fix." },
+    apparentAge: { type: Type.STRING, description: "Rough impression like 'looks early 20s' (an estimate, not a measurement)" },
+  },
+  required: ["scores", "issues", "fix", "apparentAge"],
+};
+
+export type QaExpect = {
+  kind: ShotKind | "identity";
+  /** 무엇을 요청했는지 짧게 (영어) */
+  request: string;
+  age: number;
+  renderStyle: "realistic" | "anime";
+  artStyle?: string;
+  face?: string;
+  body?: string;
+  hair?: string;
+  outfit?: string;
+  context?: string;
+};
+
+const NA: Partial<Record<ShotKind | "identity", QaKey[]>> = {
+  daily: ["identity", "faceStructure", "bodyProportion", "hairMatch", "mirror"],
+  selfie: ["mirror", "bodyProportion"],
+  night: ["mirror"],
+  ootd_top: ["mirror", "faceStructure"],
+  friend: ["mirror"],
+  profile: [],
+  identity: ["mirror", "outfitMatch"],
+};
+
+/** 여러 번 만든 것 중 고를 때 쓰는 점수: 꼭 지켜야 할 항목(구도·나이·얼굴 등)을 어긴 만큼 크게 깎는다 */
+export function qaRank(qa: QaResult | null | undefined): number {
+  if (!qa) return 0;
+  let v = qa.overall;
+  for (const [k, min] of Object.entries(CRITICAL)) {
+    const s = qa.scores[k as QaKey];
+    if (s != null && s < (min as number)) v -= 25;
+  }
+  return v;
+}
+
+export function qaThreshold() {
+  return Math.max(0, Math.min(100, Number(process.env.IMAGE_QA_MIN) || 70));
+}
+
+/** 생성된 이미지를 검사한다. 실패하면 error를 담아 통과로 돌려준다 (검사 때문에 사진을 못 보내지 않게) */
+export async function checkPhoto(image: Buffer, identityRefs: Buffer[], expect: QaExpect): Promise<QaResult> {
+  const checkedAt = new Date().toISOString();
+  try {
+    const small = (b: Buffer) => sharp(b).resize(640, 640, { fit: "inside" }).jpeg({ quality: 82 }).toBuffer();
+    const refs = await Promise.all(identityRefs.slice(0, 2).map(small));
+    const img = await small(image);
+    const parts = [
+      ...refs.map((r) => ({ inlineData: { mimeType: "image/jpeg", data: r.toString("base64") } })),
+      { inlineData: { mimeType: "image/jpeg", data: img.toString("base64") } },
+      {
+        text: `You are a strict quality checker for a game that generates photos of FICTIONAL adult characters.
+${refs.length ? `The first ${refs.length} image(s) are the character's IDENTITY REFERENCE. The LAST image is the generated photo to check.` : "There is no identity reference; the single image is the generated photo to check."}
+Score each criterion 0-10 (10 = perfect). Use -1 only where the criterion says so. Be critical: ad-like, studio-like, model-like or aged-up results must score low on notCommercial/smartphoneFeel/ageStyle.
+REQUEST: ${expect.request}
+STATED AGE: ${expect.age} (judge only the visual impression; this is an estimate, not a measurement)
+REQUIRED RENDERING: ${expect.renderStyle === "anime" ? `2D illustration, fixed art style: ${expect.artStyle ?? "anime"}` : "photorealistic smartphone photo"}
+${expect.face ? `FACE: ${expect.face}\n` : ""}${expect.body ? `BODY: ${expect.body}\n` : ""}${expect.hair ? `HAIR: ${expect.hair}\n` : ""}${expect.outfit ? `OUTFIT: ${expect.outfit}\n` : ""}${expect.context ? `CONTEXT: ${expect.context}\n` : ""}
+List concrete issues (short English). Give one fix instruction for the image model.`,
+      },
+    ];
+    const res = await getGemini().models.generateContent({
+      model: process.env.GEMINI_QA_MODEL || getModel(),
+      contents: [{ role: "user", parts }],
+      config: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.2 },
+    });
+    const d = JSON.parse(res.text ?? "{}");
+    const na = new Set<QaKey>(NA[expect.kind] ?? []);
+    if (!refs.length) na.add("identity");
+    if (expect.kind !== "mirror" && expect.kind !== "ootd_full") na.add("mirror");
+    if (!expect.outfit) na.add("outfitMatch");
+    const scores: Partial<Record<QaKey, number | null>> = {};
+    let sum = 0;
+    let wsum = 0;
+    for (const k of QA_KEYS) {
+      const v = Number(d.scores?.[k]);
+      if (na.has(k) || !Number.isFinite(v) || v < 0) {
+        scores[k] = null;
+        continue;
+      }
+      const s = Math.max(0, Math.min(10, Math.round(v)));
+      scores[k] = s;
+      sum += s * WEIGHT[k];
+      wsum += WEIGHT[k];
+    }
+    const overall = wsum ? Math.round((sum / wsum) * 10) : 0;
+    const critical = Object.entries(CRITICAL).some(([k, min]) => scores[k as QaKey] != null && (scores[k as QaKey] as number) < (min as number));
+    return {
+      scores,
+      overall,
+      pass: overall >= qaThreshold() && !critical,
+      issues: (d.issues ?? []).map(String).slice(0, 6),
+      fix: String(d.fix ?? "").slice(0, 500),
+      apparentAge: String(d.apparentAge ?? "").slice(0, 60),
+      checkedAt,
+    };
+  } catch (err) {
+    console.error("품질 검사 실패", err instanceof Error ? err.message : err);
+    return { scores: {}, overall: 0, pass: true, issues: [], fix: "", checkedAt, error: "QA_FAILED" };
+  }
+}
