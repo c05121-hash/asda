@@ -71,9 +71,11 @@ export function toneRule(opts: { charGender: "남성" | "여성"; playerGender?:
 
 export function buildSystemInstruction(
   c: Character,
-  opts: { affinity: number; memory?: string; player?: string; story?: string; relation?: string; context?: string },
+  opts: { affinity: number; devoted?: boolean; memory?: string; player?: string; story?: string; relation?: string; context?: string },
 ): string {
-  return `${SERVICE_RULES}
+  // 순종·헌신 설정 캐릭터는 "모든 제안을 받아 주지 않는다"를 빼고 설정을 따른다
+  const rules = opts.devoted ? SERVICE_RULES.replace("- 무조건 맞장구치거나 모든 제안을 받아 주지 않습니다. 취향과 의견이 분명하고, 거절할 땐 자연스럽고 분명하게 거절합니다.", "- 취향과 의견은 있지만, 사용자의 부탁·제안은 캐릭터 설정대로 받아 줍니다.") : SERVICE_RULES;
+  return `${rules}
 ${c.isAdult ? ADULT_RULE : GENERAL_RULE}
 
 [캐릭터]

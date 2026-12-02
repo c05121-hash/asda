@@ -1,4 +1,5 @@
 import "server-only";
+import { devotionBlock, isDevotedTo } from "./devotion";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { HarmBlockThreshold, HarmCategory, ThinkingLevel, type Content, type GenerateContentConfig } from "@google/genai";
@@ -116,6 +117,8 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
   const affinity = player.affinity[characterId] ?? (stranger ? 10 : 20);
   const compat = compatFor(character, player);
   const isPartner = player.partners.includes(characterId);
+  // 만든 사람이 "이 사용자에게 순종·헌신"으로 설정한 캐릭터: 설정이 공통 현실성 규칙보다 우선
+  const devoted = isDevotedTo(character, player, playerId);
   if (status === "request_in") {
     await updatePlayer(playerId, (st) => {
       st.follows[characterId] = { status: "mutual", since: Date.now() };
@@ -123,9 +126,9 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
   }
   // 수준·궁합이 안 맞으면 읽고 답하지 않는다 (읽씹)
   // 친구(맞팔)·연인·요청 수락된 사이는 읽씹하지 않는다. 읽씹은 모르는 사람에게만 (맞팔인데 궁합 때문에 안 읽으면 채팅이 죽은 것처럼 보인다)
-  const base = nudge || isPartner || !stranger ? 0 : compat.ignoreChance * (affinity >= 60 ? 0.4 : 1);
+  const base = nudge || isPartner || devoted || !stranger ? 0 : compat.ignoreChance * (affinity >= 60 ? 0.4 : 1);
   // 모르는 사람의 DM: 성격이 닫혀 있을수록, 호감도가 낮을수록 읽씹. 외모가 좋거나 이상형이면 답한다
-  const ignoreChance = stranger ? (followsBack(character, player) ? Math.min(base, 0.1) : Math.min(0.95, base + strangerReserve(character) + (affinity < 20 ? 0.15 : 0))) : base;
+  const ignoreChance = devoted ? 0 : stranger ? (followsBack(character, player) ? Math.min(base, 0.1) : Math.min(0.95, base + strangerReserve(character) + (affinity < 20 ? 0.15 : 0))) : base;
   if (Math.random() < ignoreChance) {
     if (!nudge) await updatePlayer(playerId, (st) => closePlan(st, characterId, input.planRev));
     return { kind: "ignored", affinity };
@@ -159,7 +162,7 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
   }
   // 기분 상함: 12시간이 지나면 풀린다. 2 이상이면 한동안 냉담·짧게
   const irr = player.irritation?.[characterId];
-  const irritated = !!irr && Date.now() - irr.at < 12 * 3600_000 && irr.level >= 2;
+  const irritated = !devoted && !!irr && Date.now() - irr.at < 12 * 3600_000 && irr.level >= 2;
   // 대화 피로: 최근 30분 동안 상대가 보낸 메시지가 많으면 답이 짧아지고 슬슬 마무리하려 한다
   const recentLog = await readDmLog(playerId, characterId);
   const since = Date.now() - 30 * 60_000;
@@ -174,7 +177,7 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
     memory,
     `[당신의 취향 (속으로만 앎)]\n${idealPrompt(idealOf(character))}`,
     IDEAL_RULE,
-    attitudeFor(compat),
+    devoted ? devotionBlock(player.profile?.nickname ?? "", !!character.isAdult && !!player.adultOk) : attitudeFor(compat),
     // 내 SNS에 실제로 있는 것 (없는 게시물을 봤다고 말하지 않게). 상대가 나를 팔로우하면 비공개여도 보인다
     snsFacts(player, { follower: status === "mutual" || status === "follower" }),
     stranger ? "[메시지 요청] 사용자는 아직 서로 팔로우하지 않은 사람입니다. 모르는 사람에게서 온 DM처럼 반응하세요 (경계하거나, 궁금해하거나, 성격대로). 마음에 들면 대화를 이어 갑니다." : "",
@@ -187,11 +190,11 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
       : "",
     isBirthday(player) ? "[생일] 오늘은 사용자의 생일입니다. 친한 사이라면 대화 중에 자연스럽게 축하하세요. 호감도가 낮으면 모를 수도 있습니다." : "",
     player.reputation < 50 ? "[소문] 사용자에게 바람을 피웠다는 소문이 돌고 있습니다. 경계하고 쉽게 마음을 주지 않습니다." : "",
-    toneRule({ charGender: genderOf(character), playerGender: player.profile?.gender, romance: compat.romance, affinity, partner: isPartner, stranger }),
+    toneRule({ charGender: genderOf(character), playerGender: player.profile?.gender, romance: compat.romance || devoted, affinity, partner: isPartner, stranger }),
     // 말투 프로필(존댓말 단계·대답 표현·유행어 성향) + 비슷한 상황의 DM 예시 (레퍼런스 V2)
     dmStyleBlock(character, { affinity, stranger, partner: isPartner, stage, lastUser: [...input.messages].reverse().find((m) => m.role === "user")?.content ?? "" }),
     speechBlock(speech, speechSit),
-    compat.romance && affinity >= 70 && !isPartner ? "[고백] 호감도가 높습니다. 사용자가 고백하면 받아 줄 수 있고, 분위기가 좋으면 먼저 사귀자고 할 수도 있습니다." : "",
+    (compat.romance || devoted) && (affinity >= 70 || devoted) && !isPartner ? "[고백] 호감도가 높습니다. 사용자가 고백하면 받아 줄 수 있고, 분위기가 좋으면 먼저 사귀자고 할 수도 있습니다." : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -212,7 +215,9 @@ export async function prepareReply(input: ReplyInput): Promise<Prepared> {
   if (contents[contents.length - 1]?.role === "user" && lastPart && lastPart.text) lastPart.text = `${lastPart.text}\n\n${TONE_CHECK}`;
   const config: GenerateContentConfig = {
     systemInstruction: buildSystemInstruction(character, {
-      affinity,
+      // 순종 설정 캐릭터는 사진 부탁도 들어준다
+      affinity: devoted ? Math.max(affinity, 60) : affinity,
+      devoted,
       memory: player.memories[characterId],
       player: [describeProfile(player.profile), face].filter(Boolean).join("\n"),
       story,

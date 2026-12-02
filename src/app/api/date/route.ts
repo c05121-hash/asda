@@ -6,6 +6,7 @@ import { loadClock } from "@/lib/clock";
 import { getPlayerId, updatePlayer } from "@/lib/player";
 import { compatFor, followsBack } from "@/lib/sim";
 import { findCharacter } from "@/lib/store";
+import { isDevotedTo } from "@/lib/devotion";
 
 const schema = z.object({ characterId: z.string().min(1).max(64), days: z.number().int(), place: z.enum([...DATE_PLACES, ...ADULT_DATE_PLACES]) });
 const isAdultPlace = (p: string) => (ADULT_DATE_PLACES as readonly string[]).includes(p);
@@ -28,8 +29,12 @@ export async function POST(req: Request) {
     const aff = s.affinity[c.id] ?? 0;
     const cp = compatFor(c, s);
     const partner = s.partners.includes(c.id);
+    // 만든 사람이 "이 사용자에게 순종·헌신"으로 설정한 캐릭터는 데이트를 거절하지 않는다 (모텔은 성인 캐릭터만)
+    const devoted = isDevotedTo(c, s, playerId) && (!motel || !!c.isAdult);
     // 모텔: 연인이면서 호감도가 높을수록 잘 받아 준다(최대 90%). 연인이 아니면 85 이상 50%, 70 이상 20%, 그 밑은 거의 거절
-    const chance = motel
+    const chance = devoted
+      ? 1
+      : motel
       ? partner
         ? Math.min(0.9, Math.max(0.1, (aff - 40) / 60) * 0.9 + 0.05)
         : aff >= 85
