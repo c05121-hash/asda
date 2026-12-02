@@ -1,0 +1,19 @@
+{
+  "posts": [
+    {
+      "id": "be9d1cbd",
+      "image": "/characters/park-junhyuk/d3eebdeb.webp",
+      "caption": "미팅 가기 전 엘베샷. 오늘 제발 계약 가자.. #판교 #영업",
+      "kind": "mirror",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "ea216a46",
+      "image": "/characters/park-junhyuk/7fc8db4f.webp",
+      "caption": "롤 듀오 할 사람? 어제 축구 보고 받은 스트레스 게임으로 푼다.",
+      "kind": "ootd_top",
+      "date": "2026-11-21"
+    }
+  ],
+  "highlights": []
+}

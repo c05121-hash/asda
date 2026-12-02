@@ -1,0 +1,19 @@
+{
+  "posts": [
+    {
+      "id": "0e9b1a62",
+      "image": "/characters/lee-doyoon/1b15ec10.webp",
+      "caption": "오늘도 오운완! 운동 끝나고 마시는 단백질이 세상에서 제일 맛있다. #오운완 #득근",
+      "kind": "mirror",
+      "date": "2026-11-28"
+    },
+    {
+      "id": "2a4e42e3",
+      "image": "/characters/lee-doyoon/169489e5.webp",
+      "caption": "날씨가 갑자기 너무 추워졌네. 다들 감기 조심하고 오늘도 열운합시다! #체대생 #겨울",
+      "kind": "selfie",
+      "date": "2026-11-21"
+    }
+  ],
+  "highlights": []
+}

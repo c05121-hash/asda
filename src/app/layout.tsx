@@ -17,11 +17,11 @@ const plex = IBM_Plex_Sans_KR({
   display: "swap",
 });
 
-export const viewport = { themeColor: "#191b2e", viewportFit: "cover" };
+export const viewport = { themeColor: "#ffffff", viewportFit: "cover" };
 
 export const metadata: Metadata = {
   title: "다락",
-  description: "이야기 속 인물과 이어 가는 대화",
+  description: "사진을 올리고, 팔로우하고, DM으로 가까워지는 동네 SNS",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

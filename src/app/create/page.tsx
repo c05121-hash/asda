@@ -1,13 +1,37 @@
-import CharacterForm from "@/components/CharacterForm";
+import Link from "next/link";
+import { TopBar } from "@/components/AppShell";
+import { CameraIcon, PeopleIcon, PlusSquareIcon } from "@/components/icons";
 
-export const metadata = { title: "캐릭터 만들기 · 다락" };
+export const metadata = { title: "만들기 · 다락" };
+
+const ITEMS = [
+  { href: "/create/post", icon: PlusSquareIcon, title: "게시물", desc: "" },
+  { href: "/create/post?kind=story", icon: CameraIcon, title: "스토리", desc: "" },
+  { href: "/create/character", icon: PeopleIcon, title: "캐릭터", desc: "" },
+  { href: "/create/photo", icon: CameraIcon, title: "사진 만들기", desc: "캐릭터 사진을 장면을 정해 직접 찍어요" },
+];
 
 export default function CreatePage() {
   return (
-    <main className="mx-auto w-full max-w-2xl px-5 pt-10 pb-16 sm:px-8 md:pt-16">
-      <h1 className="font-serif text-3xl">캐릭터 만들기</h1>
-      <p className="mt-3 mb-10 text-mist">채운 내용이 그대로 캐릭터의 기억과 말투가 돼요. 별표 항목만 채워도 시작할 수 있어요.</p>
-      <CharacterForm />
-    </main>
+    <>
+      <TopBar title="만들기" back="/" />
+      <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-16">
+        <ul className="divide-y divide-line">
+          {ITEMS.map(({ href, icon: I, title, desc }) => (
+            <li key={href}>
+              <Link href={href} className="flex items-center gap-4 py-4">
+                <span className="grid size-12 shrink-0 place-items-center rounded-full bg-ink-raised">
+                  <I className="size-6" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-semibold">{title}</span>
+                  {desc && <span className="block text-sm text-mist">{desc}</span>}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </main>
+    </>
   );
 }

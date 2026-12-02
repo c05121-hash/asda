@@ -1,0 +1,19 @@
+{
+  "posts": [
+    {
+      "id": "a89d0e9b",
+      "image": "/characters/cha-yuna/0fc2f453.webp",
+      "caption": "출근하자마자 따뜻한 라떼 한 잔. 오늘 첫 손님은 기분 좋은 예감이 드는 분이었어요. ☕️ #망원동카페",
+      "kind": "mirror",
+      "date": "2026-11-28"
+    },
+    {
+      "id": "15a8c6d3",
+      "image": "/characters/cha-yuna/a99ac9a7.webp",
+      "caption": "작업실에서의 긴 밤. 이번 앨범 노래들이 조금씩 모양을 갖춰가는 중이에요. 🎸 #오후정전",
+      "kind": "night",
+      "date": "2026-11-22"
+    }
+  ],
+  "highlights": []
+}

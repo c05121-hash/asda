@@ -1,0 +1,648 @@
+{
+  "version": 1,
+  "seed": "cha-yuna",
+  "renderStyle": "realistic",
+  "body": {
+    "heightCm": 165,
+    "weightKg": 61,
+    "bodyType": "하체 발달",
+    "frameType": "large",
+    "shoulderWidthCm": 37.5,
+    "chestCm": 89.7,
+    "waistCm": 72.1,
+    "hipCm": 101.4,
+    "armLengthCm": 72.1,
+    "legRatio": 0.46,
+    "upperLowerRatio": 1.17,
+    "headToBody": 7.2,
+    "neckLength": "short",
+    "muscleLevel": 53,
+    "fatDistribution": "lower",
+    "thighCm": 59.2,
+    "calfCm": 37,
+    "handSize": "large",
+    "silhouette": "A",
+    "description": "165 cm, about 61 kg (BMI 22.4): lower-body-heavy (strong thighs and hips) build on a large frame, A-shaped silhouette. Average-width shoulders, a clearly defined waist, fuller hips, solid thighs; toned, with athletic definition visible in the arms and legs; softness concentrated in the hips and thighs. Legs about 46% of height (realistic, NOT elongated), roughly 7.2-heads-tall proportions of an ordinary Korean early-twenties woman, short neck, large hands."
+  },
+  "face": {
+    "shape": "oval",
+    "ratio": 1.35,
+    "foreheadWidth": "large",
+    "foreheadHeight": "high",
+    "eyeSize": "large",
+    "eyeSpacing": "wide",
+    "eyeTilt": "up",
+    "eyeShape": "almond",
+    "eyelid": "inner double",
+    "browShape": "straight",
+    "browThickness": "medium",
+    "noseLength": "short",
+    "noseHeight": "high",
+    "noseTip": "pointed",
+    "lipThickness": "thick",
+    "lipWidth": "medium",
+    "philtrum": "short",
+    "jawline": "v-line",
+    "chinLength": "medium",
+    "cheekbones": "high",
+    "cheekVolume": "medium",
+    "skinTone": "fair neutral",
+    "skinTexture": "clear, smooth with a natural glow",
+    "marks": [
+      "a tiny mole near the right eyebrow tail"
+    ],
+    "asymmetry": "smile lifts a bit more on the left side",
+    "defaultExpression": "slight closed-mouth smile",
+    "impression": "눈매가 또렷한 고양이상",
+    "faceType": "고양이상",
+    "appeal": 86,
+    "description": "Oval face (length-to-width about 1.35), large high-set forehead; large almond eyes with inner (tapered) double eyelids, slightly upturned outer corners, wide spacing; medium straight brows; short nose with a high bridge and pointed tip; full medium-width lips, short philtrum; v-line jawline with a medium chin, high cheekbones and medium cheek volume; fair neutral skin, clear, smooth with a natural glow. Distinctive marks: a tiny mole near the right eyebrow tail. Natural asymmetry: smile lifts a bit more on the left side (barely noticeable). Korean \"cat-like (sharp, slightly upturned eyes)\" impression. Usual expression: slight closed-mouth smile. early-twenties adult face (age 24), youthful but clearly adult, no aging lines. APPEARANCE LEVEL (high): an early-to-mid-20s Korean woman with a striking, memorable 'visual center' beauty that stands out at first glance: a very small face, a sharp V-line jaw with a slim pointed chin and a long slender neck; flawless luminous porcelain skin (fine natural texture still visible); large eyes with defined double lids and long lashes — slightly upturned cat-like or deep doe eyes — with a subtle eyeliner wing; a high straight nose bridge with a small refined tip; full, well-defined lips with a glossy rosy or berry tint; polished but natural makeup (soft contour, light shimmer on the lids); every feature delicate and refined, the eyes the clear focal point — the kind of face people turn to look at, yet still a real person, a little softer and less glamorous than the very top level. Still a real adult person in a natural phone photo — not a stage, magazine or ad look, and not resembling any real celebrity."
+  },
+  "hair": {
+    "length": "chest",
+    "color": "soft black",
+    "dyed": false,
+    "bangs": "see-through",
+    "parting": "center",
+    "thickness": "medium",
+    "volume": "medium",
+    "texture": "straight",
+    "usualStyle": "long straight hair worn down with airy see-through bangs over the forehead, a few flyaways",
+    "situational": {
+      "workout": "tied up in a high ponytail with a plain hair tie, loose strands at the temples",
+      "home": "loose and a little messy, unstyled",
+      "date": "freshly styled with soft curled ends",
+      "work": "tied back in a low ponytail"
+    },
+    "description": "soft black hair, chest length, straight, medium strands with medium volume, see-through bangs, center part. Usually: long straight hair worn down with airy see-through bangs over the forehead, a few flyaways."
+  },
+  "fashion": {
+    "primary": "아메카지",
+    "secondary": "걸리시",
+    "interest": 88,
+    "budget": "low",
+    "fit": "mixed",
+    "palette": [
+      "olive",
+      "brown",
+      "navy",
+      "baby pink",
+      "cream"
+    ],
+    "avoid": [
+      "office suits or blazers as everyday wear",
+      "luxury designer head-to-toe looks",
+      "long formal coats as the default outer",
+      "corporate business attire",
+      "heavy formal makeup",
+      "fashion-editorial styling"
+    ],
+    "notes": "20대 초중반: 트렌디한 캐주얼·스트릿·미니멀·빈티지, 평범한 SNS 사용자 느낌",
+    "makeup": "polished but natural makeup: luminous light base, soft contour, light shimmer on the lids, a subtle eyeliner wing, glossy rosy or berry lips",
+    "exposure": "bold"
+  },
+  "wardrobe": [
+    {
+      "id": "top-1",
+      "category": "top",
+      "name": "white oversized graphic t-shirt (abstract graphic, no lettering)",
+      "nameKo": "흰색 오버핏 그래픽 티",
+      "color": "white",
+      "material": "heavy cotton jersey",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus",
+        "home"
+      ],
+      "priceTier": "low",
+      "preference": 2,
+      "warmth": 0
+    },
+    {
+      "id": "top-2",
+      "category": "top",
+      "name": "cream oversized hoodie",
+      "nameKo": "크림 오버핏 후드티",
+      "color": "cream",
+      "material": "cotton fleece",
+      "seasons": [
+        "spring",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "casual",
+        "home",
+        "night"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 2
+    },
+    {
+      "id": "top-3",
+      "category": "top",
+      "name": "white oxford button-down shirt worn loose",
+      "nameKo": "흰색 옥스퍼드 셔츠",
+      "color": "white",
+      "material": "cotton oxford",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "casual",
+        "work",
+        "date"
+      ],
+      "priceTier": "mid",
+      "preference": 5,
+      "warmth": 1
+    },
+    {
+      "id": "top-4",
+      "category": "top",
+      "name": "cream plain long-sleeve t-shirt",
+      "nameKo": "크림 무지 긴팔 티",
+      "color": "cream",
+      "material": "cotton jersey",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus",
+        "work",
+        "home"
+      ],
+      "priceTier": "low",
+      "preference": 2,
+      "warmth": 1
+    },
+    {
+      "id": "top-5",
+      "category": "top",
+      "name": "cream half-zip fleece pullover",
+      "nameKo": "크림 하프집업 플리스",
+      "color": "cream",
+      "material": "polar fleece",
+      "seasons": [
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus",
+        "travel"
+      ],
+      "priceTier": "mid",
+      "preference": 4,
+      "warmth": 2
+    },
+    {
+      "id": "top-6",
+      "category": "top",
+      "name": "ivory square-neck knit top with a cardigan layer",
+      "nameKo": "아이보리 스퀘어넥 니트",
+      "color": "ivory",
+      "material": "soft knit",
+      "seasons": [
+        "spring",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "date",
+        "casual"
+      ],
+      "priceTier": "mid",
+      "preference": 3,
+      "warmth": 1
+    },
+    {
+      "id": "top-7",
+      "category": "top",
+      "name": "baby pink soft cropped cardigan buttoned up",
+      "nameKo": "연핑크 크롭 가디건",
+      "color": "baby pink",
+      "material": "mohair-blend knit",
+      "seasons": [
+        "spring",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "casual",
+        "date"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 2
+    },
+    {
+      "id": "bottom-8",
+      "category": "bottom",
+      "name": "mid-wash straight-leg jeans",
+      "nameKo": "중청 일자 청바지",
+      "color": "mid-wash",
+      "material": "denim",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus",
+        "date",
+        "work"
+      ],
+      "priceTier": "mid",
+      "preference": 4,
+      "warmth": 1
+    },
+    {
+      "id": "bottom-9",
+      "category": "bottom",
+      "name": "navy pleated mini skirt worn with thick black tights",
+      "nameKo": "네이비 플리츠 미니스커트 + 검정 스타킹",
+      "color": "navy",
+      "material": "wool blend",
+      "seasons": [
+        "spring",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "date",
+        "casual"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 1
+    },
+    {
+      "id": "bottom-10",
+      "category": "bottom",
+      "name": "navy chino pants",
+      "nameKo": "네이비 치노 팬츠",
+      "color": "navy",
+      "material": "cotton twill",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "work",
+        "campus"
+      ],
+      "priceTier": "mid",
+      "preference": 5,
+      "warmth": 1
+    },
+    {
+      "id": "bottom-11",
+      "category": "bottom",
+      "name": "brown corduroy pants",
+      "nameKo": "브라운 골덴 바지",
+      "color": "brown",
+      "material": "corduroy",
+      "seasons": [
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus"
+      ],
+      "priceTier": "mid",
+      "preference": 4,
+      "warmth": 2
+    },
+    {
+      "id": "bottom-12",
+      "category": "bottom",
+      "name": "charcoal flared black slacks",
+      "nameKo": "차콜 부츠컷 슬랙스",
+      "color": "charcoal",
+      "material": "poly-wool",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "date",
+        "campus"
+      ],
+      "priceTier": "low",
+      "preference": 2,
+      "warmth": 1
+    },
+    {
+      "id": "outer-13",
+      "category": "outer",
+      "name": "light-wash oversized denim trucker jacket over a hoodie",
+      "nameKo": "연청 데님 재킷",
+      "color": "light-wash",
+      "material": "denim",
+      "seasons": [
+        "spring",
+        "fall"
+      ],
+      "occasions": [
+        "casual",
+        "campus"
+      ],
+      "priceTier": "low",
+      "preference": 4,
+      "warmth": 1
+    },
+    {
+      "id": "outer-14",
+      "category": "outer",
+      "name": "brown fleece zip-up jacket",
+      "nameKo": "브라운 플리스 집업",
+      "color": "brown",
+      "material": "boa fleece",
+      "seasons": [
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "casual",
+        "home"
+      ],
+      "priceTier": "mid",
+      "preference": 5,
+      "warmth": 2
+    },
+    {
+      "id": "outer-15",
+      "category": "outer",
+      "name": "navy short puffer jacket",
+      "nameKo": "네이비 숏패딩",
+      "color": "navy",
+      "material": "nylon down",
+      "seasons": [
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "casual",
+        "night",
+        "travel"
+      ],
+      "priceTier": "mid",
+      "preference": 2,
+      "warmth": 3
+    },
+    {
+      "id": "shoes-16",
+      "category": "shoes",
+      "name": "black sheepskin-style short winter boots",
+      "nameKo": "검정 어그 부츠",
+      "color": "black",
+      "material": "suede and wool lining",
+      "seasons": [
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus",
+        "home"
+      ],
+      "priceTier": "mid",
+      "preference": 4,
+      "warmth": 3
+    },
+    {
+      "id": "shoes-17",
+      "category": "shoes",
+      "name": "brown suede short boots",
+      "nameKo": "브라운 스웨이드 앵클부츠",
+      "color": "brown",
+      "material": "suede",
+      "seasons": [
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "date"
+      ],
+      "priceTier": "mid",
+      "preference": 4,
+      "warmth": 2
+    },
+    {
+      "id": "shoes-18",
+      "category": "shoes",
+      "name": "black penny loafers with white socks",
+      "nameKo": "검정 페니 로퍼",
+      "color": "black",
+      "material": "leather",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "date",
+        "work"
+      ],
+      "priceTier": "mid",
+      "preference": 4,
+      "warmth": 0
+    },
+    {
+      "id": "hat-19",
+      "category": "hat",
+      "name": "cream fluffy ear-flap trapper hat",
+      "nameKo": "크림 귀달이 모자",
+      "color": "cream",
+      "material": "faux fur",
+      "seasons": [
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "night"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 2
+    },
+    {
+      "id": "bag-20",
+      "category": "bag",
+      "name": "silver small shoulder bag",
+      "nameKo": "실버 숄더백",
+      "color": "silver",
+      "material": "faux leather",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "date",
+        "casual"
+      ],
+      "priceTier": "mid",
+      "preference": 3,
+      "warmth": 0
+    },
+    {
+      "id": "bag-21",
+      "category": "bag",
+      "name": "ivory canvas tote bag",
+      "nameKo": "아이보리 에코백",
+      "color": "ivory",
+      "material": "canvas",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "casual"
+      ],
+      "priceTier": "low",
+      "preference": 2,
+      "warmth": 0
+    },
+    {
+      "id": "accessory-22",
+      "category": "accessory",
+      "name": "cream knit gloves",
+      "nameKo": "크림 니트 장갑",
+      "color": "cream",
+      "material": "knit",
+      "seasons": [
+        "winter"
+      ],
+      "occasions": [
+        "casual",
+        "campus"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 1
+    },
+    {
+      "id": "accessory-23",
+      "category": "accessory",
+      "name": "white wired earphones",
+      "nameKo": "흰색 유선 이어폰",
+      "color": "white",
+      "material": "plastic",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "campus",
+        "casual"
+      ],
+      "priceTier": "low",
+      "preference": 3,
+      "warmth": 0
+    },
+    {
+      "id": "accessory-24",
+      "category": "accessory",
+      "name": "black barista apron (plain, no logo)",
+      "nameKo": "검정 바리스타 앞치마",
+      "color": "black",
+      "material": "canvas",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "occasions": [
+        "work"
+      ],
+      "priceTier": "low",
+      "preference": 5,
+      "warmth": 0
+    }
+  ],
+  "photography": {
+    "phone": "recent generic smartphone with a multi-lens rear camera, plain clear or matte case, no visible brand logo",
+    "frontCamera": 82,
+    "mirrorSelfie": 63,
+    "topDown": 78,
+    "fullBody": 46,
+    "faceExposure": "full",
+    "editing": "moderate",
+    "flash": "never",
+    "angles": [
+      "low angle from chest height while walking",
+      "frame tilted about 10 degrees"
+    ],
+    "colorTone": "faded",
+    "postFreq": {
+      "photo": "daily",
+      "story": "few_days",
+      "feed": "weekly"
+    },
+    "expressions": [
+      "neutral pout",
+      "soft closed-mouth smile",
+      "laughing with eyes crinkled"
+    ],
+    "tidiness": "normal",
+    "textOverlay": "sometimes",
+    "profilePic": "natural_selfie",
+    "subjects": [
+      "coffee and cafe tables",
+      "instruments and records",
+      "shopping bags and outfits"
+    ],
+    "notes": "SNS 활동 77/100. 거울 셀카를 자주 찍고, 위에서 찍는 OOTD도 즐겨 올린다. 얼굴은 잘 보여 주는 편."
+  },
+  "locks": {},
+  "identity": {
+    "front": "/characters/cha-yuna/identity/front.webp",
+    "threeQuarter": "/characters/cha-yuna/identity/threeQuarter.webp",
+    "side": "/characters/cha-yuna/identity/side.webp",
+    "upper": "/characters/cha-yuna/identity/upper.webp",
+    "full": "/characters/cha-yuna/identity/full.webp",
+    "generatedAt": "2026-12-01T13:45:53.717Z",
+    "model": "gemini-2.5-flash-image"
+  },
+  "events": [],
+  "updatedAt": "2026-12-01T13:45:53.718Z"
+}

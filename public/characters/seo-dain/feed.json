@@ -1,0 +1,19 @@
+{
+  "posts": [
+    {
+      "id": "179d9678",
+      "image": "/characters/seo-dain/7a7771b5.webp",
+      "caption": "공복 유산소 완료! 오늘 회원님들 열정 보니까 저도 더 힘나네요. #오운완",
+      "kind": "mirror",
+      "date": "2026-11-28"
+    },
+    {
+      "id": "ac419077",
+      "image": "/characters/seo-dain/06c849c1.webp",
+      "caption": "주말에도 수업 끝. 날씨 추워지니까 다들 감기 조심하세요! #데일리룩",
+      "kind": "ootd_top",
+      "date": "2026-11-19"
+    }
+  ],
+  "highlights": []
+}

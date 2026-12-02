@@ -1,0 +1,19 @@
+{
+  "posts": [
+    {
+      "id": "eb133268",
+      "image": "/characters/yoon-sohee/01bef22c.webp",
+      "caption": "야식은 역시 신상 디저트지. 이거 진짜 맛있다.. 당 충전 완료!",
+      "kind": "selfie",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "2689dd07",
+      "image": "/characters/yoon-sohee/b0aee490.webp",
+      "caption": "과제 지옥 탈출하고 싶다... 오늘 야작 확정 #미대생 #과제의늪",
+      "kind": "mirror",
+      "date": "2026-11-26"
+    }
+  ],
+  "highlights": []
+}
